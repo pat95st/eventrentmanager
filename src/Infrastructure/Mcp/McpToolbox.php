@@ -138,6 +138,10 @@ final class McpToolbox
     private function articleTools(): array
     {
         $articleUrl = static fn (McpToolContext $ctx, string $id): string => $ctx->url('/artikel/' . rawurlencode($id));
+        $inspectionFields = [
+            'inspection_type_ids' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Ids of the inspection types (Prüfungen) the units need (see list_inspection_types).'],
+            'inspection_intervals' => ['type' => 'object', 'additionalProperties' => ['type' => ['string', 'null']], 'description' => 'Article specific interval in months per inspection type id; empty = default of the type.'],
+        ];
 
         return [
             new McpTool(
@@ -211,7 +215,7 @@ final class McpToolbox
                 McpSchemas::input('ArticleInput', [
                     'manufacturer_id' => McpSchemas::id('Manufacturer id (see list_manufacturers).'),
                     'category_id' => McpSchemas::id('Category id (see list_categories).'),
-                ]),
+                ] + $inspectionFields),
                 [S::ArticlesWrite],
                 false,
                 function (array $args, McpToolContext $ctx) use ($articleUrl): array {
@@ -225,7 +229,7 @@ final class McpToolbox
                 'update_article',
                 'Update article',
                 'Changes an article. Only the fields sent are changed. Sending "bundle_components" replaces all components of a bundle.',
-                McpSchemas::input('ArticlePatch', ['article_id' => McpSchemas::id('Article id.')], ['article_id']),
+                McpSchemas::input('ArticlePatch', ['article_id' => McpSchemas::id('Article id.')] + $inspectionFields, ['article_id']),
                 [S::ArticlesWrite],
                 false,
                 function (array $args, McpToolContext $ctx) use ($articleUrl): array {

@@ -12,7 +12,6 @@ use App\Application\Query\QueryBus;
 use App\Application\Rental\Query\ListRentalHistoryForInventoryNumber;
 use App\Application\Sale\Command\SellInventoryNumber;
 use App\Domain\Customer\CustomerRepositoryInterface;
-use App\Domain\ElectricalInspection\ElectricalInspectionRepositoryInterface;
 use App\Domain\Exception\ConflictException;
 use App\Domain\Exception\NotFoundException;
 use App\Domain\Exception\ValidationException;
@@ -34,7 +33,8 @@ final class InventoryNumberController
         private readonly CommandBus $commands,
         private readonly SupplierRepositoryInterface $suppliers,
         private readonly RmaRepositoryInterface $rmas,
-        private readonly ElectricalInspectionRepositoryInterface $electricalInspections,
+        // Inspection states of the unit (migration 190)
+        private readonly \App\Application\Inspection\InspectionStatusService $inspectionStatus,
         private readonly CustomerRepositoryInterface $customers,
         private readonly SaleRepositoryInterface $sales,
     ) {
@@ -58,8 +58,7 @@ final class InventoryNumberController
 
         $rentalHistory = $this->queries->ask(new ListRentalHistoryForInventoryNumber($id));
         $rmaCount = $this->rmas->countByInventoryNumber($id);
-        $electricalInspectionCount = $this->electricalInspections->countByInventoryNumber($id);
-        $latestElectricalInspection = $this->electricalInspections->findLatestByInventoryNumber($id);
+        $inspectionStates = $this->inspectionStatus->statesForUnits([$id => $context->article->id], new \DateTimeImmutable('today'))[$id] ?? [];
         $labelPrinters = $this->queries->ask(new ListLabelPrinters());
         $sale = $this->sales->findByInventoryNumber($id);
         $customers = $sale === null ? $this->customers->findAll() : [];
@@ -69,8 +68,7 @@ final class InventoryNumberController
             'supplier' => $supplier,
             'rentalHistory' => $rentalHistory,
             'rmaCount' => $rmaCount,
-            'electricalInspectionCount' => $electricalInspectionCount,
-            'latestElectricalInspection' => $latestElectricalInspection,
+            'inspectionStates' => $inspectionStates,
             'labelPrinters' => $labelPrinters,
             'sale' => $sale,
             'saleCustomer' => $sale?->customerId !== null ? $this->customers->findById($sale->customerId) : null,

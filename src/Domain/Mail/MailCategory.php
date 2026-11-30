@@ -31,6 +31,7 @@ enum MailCategory: string
     case TechnicianNotification = 'technician_notification';
     case DatevExport = 'datev_export';
     case StorageFolderShare = 'storage_folder_share';
+    case InspectionNotification = 'inspection_notification';
 
     public function label(): string
     {
@@ -52,6 +53,7 @@ enum MailCategory: string
             self::TechnicianNotification => 'Techniker-Anfragen und -Einplanungen',
             self::DatevExport => 'DATEV-Export an den Steuerberater',
             self::StorageFolderShare => 'Ordner-Freigabe an den Kunden',
+            self::InspectionNotification => 'Prüfungen: nicht bestanden und Wochenübersicht',
         };
     }
 }

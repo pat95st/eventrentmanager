@@ -18,7 +18,9 @@ final class CreateArticle implements CommandInterface
         public readonly ?string $weightUnit,
         public readonly ?string $dimensions,
         public readonly ?string $purchasePrice = null,
-        public readonly bool $requiresElectricalInspection = false,
+        // Inspection types (migration 190): assigned type ids.
+        /** @var string[] */
+        public readonly ?array $inspectionTypeIds = [],
         public readonly ?string $protectionClass = null,
         public readonly bool $isBillable = true,
         public readonly ?string $dailyRentalPrice = null,
@@ -45,6 +47,9 @@ final class CreateArticle implements CommandInterface
         // Mixing console (migration 154): null = form without console section (keep stored data);
         // only stored for category "Tonmischpult", otherwise removed.
         public readonly ?\App\Application\MixingConsole\MixingConsoleInput $mixingConsole = null,
+        // Article specific inspection intervals in months: type id => raw value ('' = type default).
+        /** @var array<string, ?string> */
+        public readonly array $inspectionIntervals = [],
     ) {
     }
 }

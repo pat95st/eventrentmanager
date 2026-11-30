@@ -210,22 +210,23 @@ final class GetStatisticHandler implements QueryHandlerInterface
     private function inspections(bool $detailed): StatisticChart
     {
         $today = new DateTimeImmutable('today');
-        $soon = $today->modify('+30 days');
         $groups = ['overdue' => [], 'failed' => [], 'soon' => [], 'never' => [], 'ok' => []];
         foreach ($this->readModel->inspectionDueDates() as $entry) {
-            if ($entry['dueDate'] === null) {
+            if (!$entry['inspected']) {
                 $groups['never'][] = $entry;
             } elseif ($entry['passed'] === false) {
                 $groups['failed'][] = $entry;
+            } elseif ($entry['dueDate'] === null) {
+                $groups['ok'][] = $entry;
             } elseif (new DateTimeImmutable($entry['dueDate']) < $today) {
                 $groups['overdue'][] = $entry;
-            } elseif (new DateTimeImmutable($entry['dueDate']) <= $soon) {
+            } elseif (new DateTimeImmutable($entry['dueDate']) <= $today->modify('+' . $entry['dueSoonDays'] . ' days')) {
                 $groups['soon'][] = $entry;
             } else {
                 $groups['ok'][] = $entry;
             }
         }
-        $names = ['overdue' => 'Überfällig', 'failed' => 'Nicht bestanden', 'soon' => 'Fällig in 30 Tagen', 'never' => 'Nie geprüft', 'ok' => 'Gültig'];
+        $names = ['overdue' => 'Überfällig', 'failed' => 'Nicht bestanden', 'soon' => 'Bald fällig', 'never' => 'Nie geprüft', 'ok' => 'Gültig'];
         $rows = [];
         $links = [];
         if ($detailed) {
@@ -237,8 +238,8 @@ final class GetStatisticHandler implements QueryHandlerInterface
                         $manufacturer = $article?->manufacturerId !== null ? $this->manufacturers->findById($article->manufacturerId) : null;
                         $articleNames[$entry['articleId']] = $article !== null ? ArticleDisplayName::of($article, $manufacturer) : '–';
                     }
-                    $rows[] = [$entry['number'], $articleNames[$entry['articleId']], $names[$group], $entry['dueDate'] !== null && $group !== 'failed' ? (new DateTimeImmutable($entry['dueDate']))->format('d.m.Y') : '–'];
-                    $links[] = '/inventurnummern/' . $entry['inventoryNumberId'] . '/elektropruefungen';
+                    $rows[] = [$entry['number'], $articleNames[$entry['articleId']], $entry['typeName'], $names[$group], $entry['dueDate'] !== null && $group !== 'failed' ? (new DateTimeImmutable($entry['dueDate']))->format('d.m.Y') : '–'];
+                    $links[] = '/inventurnummern/' . $entry['inventoryNumberId'] . '/pruefungen';
                 }
             }
         }
@@ -247,10 +248,10 @@ final class GetStatisticHandler implements QueryHandlerInterface
             key: StatisticKey::Inspections,
             type: 'doughnut',
             labels: array_values($names),
-            datasets: [['label' => 'Exemplare', 'data' => array_values(array_map('count', $groups)), 'colors' => [3, 4, 2, 5, 1]]],
+            datasets: [['label' => 'Prüfungen', 'data' => array_values(array_map('count', $groups)), 'colors' => [3, 4, 2, 5, 1]]],
             headline: (string) (count($groups['overdue']) + count($groups['failed'])),
             headlineCaption: 'überfällig oder nicht bestanden',
-            columns: ['Inventurnummer', 'Artikel', 'Stand', 'Fällig am'],
+            columns: ['Inventurnummer', 'Artikel', 'Prüfung', 'Stand', 'Fällig am'],
             rows: $rows,
             links: $links,
         );

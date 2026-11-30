@@ -8,6 +8,11 @@ use App\Domain\Article\ProtectionClass;
 use DateInterval;
 use DateTimeImmutable;
 
+/**
+ * Electrical inspection in the former format (deprecated, migration 190):
+ * built from an inspection of the type "Elektroprüfung" for the old
+ * /api/v1/electrical-inspections endpoints.
+ */
 final class ElectricalInspection
 {
     /**
@@ -37,7 +42,7 @@ final class ElectricalInspection
         public readonly string $id,
         public readonly string $inventoryNumberId,
         public DateTimeImmutable $inspectedAt,
-        public int $validityYears,   // 1 oder 2
+        public int $validityYears,   // interval in whole years (at least 1)
         public bool $passed,
         public ?string $inspector,
         // Schutzleiterwiderstand in Ω; nur bei Schutzklasse I sinnvoll (siehe Hinweis oben)

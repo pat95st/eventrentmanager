@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\ElectricalInspection;
 
+/**
+ * Read-only view of the inspections of the shipped type "Elektroprüfung" in
+ * the former format, for the deprecated /api/v1/electrical-inspections
+ * endpoints (migration 190; see App\Domain\Inspection for the current model).
+ */
 interface ElectricalInspectionRepositoryInterface
 {
-    public function save(ElectricalInspection $inspection): void;
-
     public function findById(string $id): ?ElectricalInspection;
 
     /** @return ElectricalInspection[] neueste zuerst (nach inspected_at, dann created_at) */
@@ -17,8 +20,6 @@ interface ElectricalInspectionRepositoryInterface
     public function findLatestByInventoryNumber(string $inventoryNumberId): ?ElectricalInspection;
 
     public function countByInventoryNumber(string $inventoryNumberId): int;
-
-    public function delete(string $id): void;
 
     /**
      * Zuletzt erfasste Prüfungen aller Geräte (neueste zuerst), optional

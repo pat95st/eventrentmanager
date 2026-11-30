@@ -14,7 +14,7 @@ use App\Domain\Manufacturer\ManufacturerRepositoryInterface;
  * - kein Einkaufspreis, kein Rackeinbau, keine Firmware,
  * - immer Zubehör (nicht als eigener Posten abgerechnet, kein Tagespreis)
  *   und nicht einzeln vermietbar,
- * - Elektroprüfung genau dann, wenn der Leitungstyp sie verlangt — ohne
+ * - Prüfungen genau die des Leitungstyps (migration 190) — ohne
  *   Schutzklasse; analog multicores never need one (migration 157).
  *
  * Die Handler wenden die Regeln serverseitig an, egal aus welchem Formular
@@ -41,7 +41,8 @@ final class CableArticleRules
             'manufacturerId' => $this->manufacturers->findGeneric()?->id ?? '',
             'dimensions' => null,
             'purchasePrice' => null,
-            'requiresElectricalInspection' => $type?->requiresInspection() ?? false,
+            'inspectionTypeIds' => $type?->effectiveInspectionTypeIds() ?? [],
+            'inspectionIntervals' => [],
             'protectionClass' => null,
             'isBillable' => false,
             'dailyRentalPrice' => null,

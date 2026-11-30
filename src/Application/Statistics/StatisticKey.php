@@ -14,7 +14,7 @@ enum StatisticKey: string
     case TopArticles = 'top-artikel';
     case Stock = 'bestand';
     case Offers = 'angebote';
-    case Inspections = 'elektropruefungen';
+    case Inspections = 'elektropruefungen'; // key kept for saved dashboard layouts
 
     public function label(): string
     {
@@ -24,7 +24,7 @@ enum StatisticKey: string
             self::TopArticles => 'Meistvermietete Artikel',
             self::Stock => 'Bestand nach Kategorie',
             self::Offers => 'Angebote nach Status',
-            self::Inspections => 'Elektroprüfungen',
+            self::Inspections => 'Prüfungen',
         };
     }
 
@@ -36,7 +36,7 @@ enum StatisticKey: string
             self::TopArticles => 'Artikel nach vermieteter Stückzahl in Veranstaltungen des gewählten Zeitraums.',
             self::Stock => 'Exemplare im Bestand (ohne verkaufte) je Artikelkategorie.',
             self::Offers => 'Status der im gewählten Zeitraum angelegten Angebote.',
-            self::Inspections => 'Prüfpflichtige Geräte-Exemplare nach Stand der letzten Elektroprüfung.',
+            self::Inspections => 'Prüfpflichtige Geräte-Exemplare je Prüfung (z. B. Elektroprüfung) nach Stand der letzten Prüfung.',
         };
     }
 

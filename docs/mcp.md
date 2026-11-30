@@ -70,7 +70,7 @@ Rules:
 | Artikelverwaltung | `articles:*`, `master_data:*`, `inventory:*`, `finance:*` |
 | Ausgabe und Rücknahme | `rentals:*`, `sales:*`, `invoices:read`, `invoices:write`, `customers:read`, `articles:read`, `master_data:read` |
 | Minutenprogramme | `minute_programs:read` |
-| Elektroprüfung | `inventory:read`, `inventory:write`, `articles:read` |
+| Prüfungen | `inventory:read`, `inventory:write`, `articles:read` |
 
 #### OAuth endpoints (for client developers)
 
@@ -108,7 +108,7 @@ curl -s https://verleih.example.de/mcp -H "Authorization: Bearer mv_…" -H "Con
 `tools/list` only returns the tools the token may use. A tool needs all scopes listed below; write tools
 are additionally hidden while the token or the global MCP setting is read only. `convert_offer` checks the
 scopes of the chosen target when it is called (order confirmation: `sales:write`; event: `sales:write` and
-`rentals:write`; invoice draft: `invoices:write`). `get_inventory_number` includes electrical inspections
+`rentals:write`; invoice draft: `invoices:write`). `get_inventory_number` includes inspections
 only with `inventory:read`; `create_offer`/`update_offer` fill in missing rental prices from the article
 only with `articles:read`.
 
@@ -147,7 +147,8 @@ only with `articles:read`.
 | `get_report` | read | `reports:read` | Income/expense, revenue forecast or depreciation |
 | `get_inventory_number` | read | `articles:read` | A unit by id or label number, with inspections |
 | `list_rmas` | read | `inventory:read` | Repairs/returns (RMA) |
-| `record_electrical_inspection` | write | `inventory:write` | Record an electrical inspection (E-Prüfung) |
+| `list_inspection_types` | read | `inventory:read` | Inspection types (Prüfungen) with the values to record |
+| `record_inspection` | write | `inventory:write` | Record an inspection of a unit (any inspection type) |
 
 Write tools take the same fields as the corresponding REST API requests (see `api-docs.html`); the exact
 JSON Schema of every tool is returned by `tools/list`.

@@ -6,21 +6,25 @@ namespace App\Application\ElectricalInspection\Command;
 
 use App\Application\Command\CommandHandlerInterface;
 use App\Application\Command\CommandInterface;
-use App\Domain\ElectricalInspection\ElectricalInspection;
-use App\Domain\ElectricalInspection\ElectricalInspectionRepositoryInterface;
+use App\Application\Inspection\InspectionService;
+use App\Application\Inspection\RecordInspectionInput;
 use App\Domain\Exception\NotFoundException;
 use App\Domain\Exception\ValidationException;
-use App\Domain\InventoryNumber\InventoryNumberRepositoryInterface;
-use App\Shared\Uuid;
-use DateTimeImmutable;
+use App\Domain\Inspection\InspectionType;
+use App\Domain\Inspection\InspectionTypeRepositoryInterface;
 
+/**
+ * Deprecated entry point (POST /api/v1/inventory-numbers/{id}/electrical-inspections):
+ * records an inspection of the shipped type "Elektroprüfung" by mapping the
+ * former measurement fields to the fields with the matching legacy key.
+ */
 final class CreateElectricalInspectionHandler implements CommandHandlerInterface
 {
     private const ALLOWED_VALIDITY_YEARS = [1, 2];
 
     public function __construct(
-        private readonly ElectricalInspectionRepositoryInterface $inspections,
-        private readonly InventoryNumberRepositoryInterface $inventoryNumbers,
+        private readonly InspectionService $inspections,
+        private readonly InspectionTypeRepositoryInterface $types,
     ) {
     }
 
@@ -28,91 +32,41 @@ final class CreateElectricalInspectionHandler implements CommandHandlerInterface
     {
         assert($command instanceof CreateElectricalInspection);
 
-        if ($this->inventoryNumbers->findById($command->inventoryNumberId) === null) {
-            throw new NotFoundException("Inventurnummer \"{$command->inventoryNumberId}\" wurde nicht gefunden.");
-        }
-
-        $errors = [];
-
-        $inspectedAt = $this->parseDate($command->inspectedAt);
-        if ($inspectedAt === null) {
-            $errors['inspectedAt'] = 'Bitte ein Prüfdatum angeben.';
-        }
+        $type = $this->types->findBySystemKey(InspectionType::SYSTEM_ELECTRICAL)
+            ?? throw new NotFoundException('Der Prüfungstyp „Elektroprüfung“ ist nicht vorhanden.');
 
         $validityYears = filter_var($command->validityYears, FILTER_VALIDATE_INT);
         if ($validityYears === false || !in_array($validityYears, self::ALLOWED_VALIDITY_YEARS, true)) {
-            $errors['validityYears'] = 'Bitte eine gültige Gültigkeitsdauer wählen (1 oder 2 Jahre).';
+            throw new ValidationException(['validityYears' => 'Bitte eine gültige Gültigkeitsdauer wählen (1 oder 2 Jahre).']);
         }
 
-        $protectiveConductorResistanceOhm = self::normalizeMeasurement($command->protectiveConductorResistanceOhm, 3, $errors, 'protectiveConductorResistanceOhm');
-        $insulationResistanceMohm = self::normalizeMeasurement($command->insulationResistanceMohm, 2, $errors, 'insulationResistanceMohm');
-        $protectiveConductorCurrentMa = self::normalizeMeasurement($command->protectiveConductorCurrentMa, 2, $errors, 'protectiveConductorCurrentMa');
-        $touchCurrentMa = self::normalizeMeasurement($command->touchCurrentMa, 2, $errors, 'touchCurrentMa');
-
-        if ($errors !== []) {
-            throw new ValidationException($errors);
+        $legacy = [
+            'protective_conductor_resistance_ohm' => $command->protectiveConductorResistanceOhm,
+            'insulation_resistance_mohm' => $command->insulationResistanceMohm,
+            'protective_conductor_current_ma' => $command->protectiveConductorCurrentMa,
+            'touch_current_ma' => $command->touchCurrentMa,
+        ];
+        $values = [];
+        foreach ($type->activeFields() as $field) {
+            if ($field->legacyKey !== null && array_key_exists($field->legacyKey, $legacy)) {
+                $values[$field->id] = $legacy[$field->legacyKey];
+            } elseif ($field->isRequired && $field->expectedBool !== null) {
+                // The former format has no yes/no checks: take the passed flag for them.
+                $values[$field->id] = $command->passed === $field->expectedBool ? '1' : '0';
+            }
         }
 
-        $now = new DateTimeImmutable();
-        $inspection = new ElectricalInspection(
-            id: Uuid::v4(),
+        return $this->inspections->record(new RecordInspectionInput(
             inventoryNumberId: $command->inventoryNumberId,
-            inspectedAt: $inspectedAt,
-            validityYears: $validityYears,
+            inspectionTypeId: $type->id,
+            inspectedAt: $command->inspectedAt,
+            intervalMonths: (string) ($validityYears * 12),
             passed: $command->passed,
-            inspector: $this->nullIfBlank($command->inspector),
-            protectiveConductorResistanceOhm: $protectiveConductorResistanceOhm,
-            insulationResistanceMohm: $insulationResistanceMohm,
-            protectiveConductorCurrentMa: $protectiveConductorCurrentMa,
-            touchCurrentMa: $touchCurrentMa,
-            notes: $this->nullIfBlank($command->notes),
-            createdAt: $now,
-            updatedAt: $now,
-        );
-
-        $this->inspections->save($inspection);
-
-        return $inspection->id;
-    }
-
-    private function parseDate(?string $value): ?DateTimeImmutable
-    {
-        return $value !== null && $value !== '' ? new DateTimeImmutable($value) : null;
-    }
-
-    private function nullIfBlank(?string $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-        $trimmed = trim($value);
-
-        return $trimmed === '' ? null : $trimmed;
-    }
-
-    /**
-     * Normalisiert einen optionalen Messwert (dt. Komma erlaubt, nicht-negativ)
-     * auf die angegebene Anzahl Nachkommastellen; leer bleibt leer. Bei einem
-     * ungültigen (nicht-numerischen oder negativen) Wert wird $errors[$field]
-     * gesetzt und null zurückgegeben.
-     *
-     * @param array<string, string> $errors
-     */
-    private static function normalizeMeasurement(?string $raw, int $decimals, array &$errors, string $field): ?string
-    {
-        if ($raw === null || trim($raw) === '') {
-            return null;
-        }
-
-        $normalized = str_replace(',', '.', trim($raw));
-        $value = filter_var($normalized, FILTER_VALIDATE_FLOAT);
-
-        if ($value === false || $value < 0) {
-            $errors[$field] = 'Bitte einen gültigen, nicht-negativen Messwert angeben.';
-
-            return null;
-        }
-
-        return number_format($value, $decimals, '.', '');
+            overrideReason: $command->passed ? 'Über die veraltete Schnittstelle /electrical-inspections als bestanden gemeldet.' : null,
+            providerId: null,
+            inspectorName: $command->inspector,
+            notes: $command->notes,
+            values: $values,
+        ), null);
     }
 }

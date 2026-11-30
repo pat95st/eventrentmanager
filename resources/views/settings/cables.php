@@ -1,5 +1,7 @@
 <?php
 /** @var \App\Application\Cable\Query\CableSettings $settings */
+/** @var \App\Domain\Inspection\InspectionType[] $inspectionTypes */
+$inspectionTypes ??= [];
 
 use App\Infrastructure\Http\Csrf;
 
@@ -10,7 +12,7 @@ $input = 'mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm foc
 $btn = 'rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800';
 
 /** Formularfelder eines Leitungstyps (bearbeiten oder neu). */
-$typeFields = function (?\App\Domain\Cable\CableType $type) use ($settings, $input): void {
+$typeFields = function (?\App\Domain\Cable\CableType $type) use ($settings, $input, $inspectionTypes): void {
     $prefix = $type?->id ?? 'neu';
     ?>
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -24,19 +26,32 @@ $typeFields = function (?\App\Domain\Cable\CableType $type) use ($settings, $inp
         </div>
     </div>
     <div class="mt-3 flex flex-wrap items-end gap-4" data-cable-type-flags>
-        <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-            <input type="checkbox" name="requires_electrical_inspection" value="1" data-inspection-flag <?= $type?->requiresInspection() ? 'checked' : '' ?> <?= $type?->isAnalogMulticore ? 'disabled' : '' ?>>
-            Elektroprüfung erforderlich (gilt für alle Leitungen dieses Typs)
-        </label>
-        <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300" title="Leitungen dieses Typs erfassen zusätzlich Sends, Returns, Trommel und Harting-Steckverbinder; sie brauchen keine Elektroprüfung.">
+        <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300" title="Leitungen dieses Typs erfassen zusätzlich Sends, Returns, Trommel und Harting-Steckverbinder; sie brauchen keine Prüfungen.">
             <input type="checkbox" name="is_analog_multicore" value="1" data-multicore-flag <?= $type?->isAnalogMulticore ? 'checked' : '' ?>>
-            Analoges Multicore (Sends, Returns, Trommel, Harting; ohne Elektroprüfung)
+            Analoges Multicore (Sends, Returns, Trommel, Harting; ohne Prüfungen)
         </label>
         <div>
             <label class="block text-xs font-medium text-slate-600 dark:text-slate-400" for="sort-<?= e($prefix) ?>">Reihenfolge</label>
             <input id="sort-<?= e($prefix) ?>" name="sort_order" type="number" value="<?= e((string) ($type?->sortOrder ?? '')) ?>" class="<?= $input ?>" style="width:6rem">
         </div>
     </div>
+    <fieldset class="mt-3" data-inspection-types>
+        <legend class="text-xs font-medium text-slate-600 dark:text-slate-400">Prüfungen (gelten für alle Leitungen dieses Typs)</legend>
+        <?php if ($inspectionTypes === []): ?>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Prüfungstypen werden unter Einstellungen › Prüfungen angelegt.</p>
+        <?php else: ?>
+            <div class="mt-1 flex flex-wrap gap-x-4 gap-y-2">
+                <?php foreach ($inspectionTypes as $inspectionType): ?>
+                    <?php $isChecked = $type !== null && in_array($inspectionType->id, $type->inspectionTypeIds, true); ?>
+                    <?php if (!$inspectionType->isActive && !$isChecked) { continue; } ?>
+                    <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                        <input type="checkbox" name="inspection_type_ids[]" value="<?= e($inspectionType->id) ?>" data-inspection-flag <?= $isChecked ? 'checked' : '' ?> <?= $type?->isAnalogMulticore ? 'disabled' : '' ?>>
+                        <?= e($inspectionType->name) ?>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </fieldset>
     <fieldset class="mt-3">
         <legend class="text-xs font-medium text-slate-600 dark:text-slate-400">Passende Steckverbinder</legend>
         <?php if ($settings->connectors === []): ?>
@@ -59,7 +74,7 @@ $typeFields = function (?\App\Domain\Cable\CableType $type) use ($settings, $inp
     <h1 class="text-xl font-semibold text-slate-900 dark:text-slate-100">Leitungen</h1>
     <p class="text-sm text-slate-500 dark:text-slate-400">
         Leitungstypen und Steckverbinder für Leitungs-Artikel (Kategorie „Leitungen“). Je Leitungstyp legst du fest, welche Steckverbinder sinnvoll sind –
-        nur diese stehen beim Anlegen eines Leitungs-Artikels zur Auswahl – und ob Leitungen dieses Typs eine Elektroprüfung brauchen.
+        nur diese stehen beim Anlegen eines Leitungs-Artikels zur Auswahl – und welche Prüfungen (z. B. Elektroprüfung) Leitungen dieses Typs brauchen.
     </p>
 </div>
 
@@ -98,13 +113,15 @@ $typeFields = function (?\App\Domain\Cable\CableType $type) use ($settings, $inp
 </section>
 
 <script>
-    // Analog multicores never need an electrical inspection (migration 157).
+    // Analog multicores never need an inspection (migration 157).
     document.querySelectorAll('[data-cable-type-flags]').forEach(function (flags) {
         var multicore = flags.querySelector('[data-multicore-flag]');
-        var inspection = flags.querySelector('[data-inspection-flag]');
+        var form = flags.closest('form');
         multicore.addEventListener('change', function () {
-            if (multicore.checked) { inspection.checked = false; }
-            inspection.disabled = multicore.checked;
+            form.querySelectorAll('[data-inspection-flag]').forEach(function (inspection) {
+                if (multicore.checked) { inspection.checked = false; }
+                inspection.disabled = multicore.checked;
+            });
         });
     });
 </script>

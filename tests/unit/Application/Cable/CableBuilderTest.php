@@ -22,8 +22,8 @@ final class CableBuilderTest extends Unit
         $this->cables = new InMemoryCableRepository();
         $this->cables->saveConnector(new ConnectorType('harting-m', 'Harting-Stecker'));
         $this->cables->saveConnector(new ConnectorType('box', 'Multicore-Anschlusskasten'));
-        $this->cables->saveType(new CableType('mc', 'Analoges Multicore', null, false, null, ['harting-m', 'box'], isAnalogMulticore: true));
-        $this->cables->saveType(new CableType('mic', 'Mikrofonkabel', null, false, null, ['harting-m', 'box']));
+        $this->cables->saveType(new CableType('mc', 'Analoges Multicore', null, [], null, ['harting-m', 'box'], isAnalogMulticore: true));
+        $this->cables->saveType(new CableType('mic', 'Mikrofonkabel', null, [], null, ['harting-m', 'box']));
         $this->builder = new CableBuilder($this->cables);
     }
 

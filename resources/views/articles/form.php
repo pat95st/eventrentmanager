@@ -24,9 +24,24 @@ $powerDistributor ??= null;
 $powerDistributorCategoryId ??= null;
 // Stromverteiler = Kategorie "Stromverteiler" gewählt (Migration 118).
 $isPowerDistributor = $powerDistributorCategoryId !== null && $val('category_id', $article?->categoryId) === $powerDistributorCategoryId;
-$requiresElectricalInspection = $isPowerDistributor || (array_key_exists('requires_electrical_inspection', $old)
-    ? (bool) $old['requires_electrical_inspection']
-    : ($article?->requiresElectricalInspection ?? false));
+// Inspections (migration 190): assigned inspection types with optional article specific interval.
+/** @var \App\Domain\Inspection\InspectionType[] $inspectionTypes */
+$inspectionTypes ??= [];
+/** @var array<string, ?int> $articleInspectionAssignments */
+$articleInspectionAssignments ??= [];
+$selectedInspectionTypeIds = array_key_exists('inspection_type_ids', $old) && is_array($old['inspection_type_ids'])
+    ? array_values($old['inspection_type_ids'])
+    : array_keys($articleInspectionAssignments);
+$inspectionIntervalValues = array_key_exists('inspection_intervals', $old) && is_array($old['inspection_intervals'])
+    ? $old['inspection_intervals']
+    : array_map(static fn (?int $months) => $months !== null ? (string) $months : '', $articleInspectionAssignments);
+$needsProtectionClass = $isPowerDistributor;
+foreach ($inspectionTypes as $inspectionTypeOption) {
+    if (in_array($inspectionTypeOption->id, $selectedInspectionTypeIds, true) && $inspectionTypeOption->hasClassDependentFields()) {
+        $needsProtectionClass = true;
+    }
+}
+$hasInspectionTypes = $selectedInspectionTypeIds !== [] || $isPowerDistributor;
 // Leitungen (Migration 125): Kategorie "Leitungen" gewählt.
 $cable ??= null;
 $cableCategoryId ??= null;
@@ -218,21 +233,48 @@ $bundleComponentRows ??= [];
     </div>
 
     <div class="space-y-6">
-    <div class="flex flex-wrap items-center gap-6">
-        <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-            <input type="hidden" name="requires_electrical_inspection" value="1" id="requires_electrical_inspection_forced" <?= $isPowerDistributor ? '' : 'disabled' ?>>
-            <input type="checkbox" id="requires_electrical_inspection" name="requires_electrical_inspection" value="1" <?= $requiresElectricalInspection ? 'checked' : '' ?> <?= $isPowerDistributor ? 'disabled' : '' ?>>
-            <?= e(t('articles.form.electrical_inspection_checkbox')) ?>
-            <span id="electrical_inspection_forced_hint" class="text-xs text-slate-500 dark:text-slate-400 <?= $isPowerDistributor ? '' : 'hidden' ?>">(bei Stromverteilern immer erforderlich)</span>
-        </label>
+    <fieldset id="inspection_types_field" class="rounded-md border border-slate-200 p-3 dark:border-slate-700">
+        <legend class="px-1 text-xs font-semibold text-slate-700 dark:text-slate-300"><?= e(t('articles.form.inspections')) ?></legend>
+        <input type="hidden" name="inspection_types_submitted" value="1">
+        <?php if ($inspectionTypes === []): ?>
+            <p class="text-xs text-slate-500 dark:text-slate-400"><?= e(t('articles.form.inspections_none')) ?></p>
+        <?php endif; ?>
+        <div class="space-y-2">
+            <?php foreach ($inspectionTypes as $inspectionTypeOption): ?>
+                <?php
+                $isChecked = in_array($inspectionTypeOption->id, $selectedInspectionTypeIds, true);
+                $isForcedElectrical = $inspectionTypeOption->systemKey === \App\Domain\Inspection\InspectionType::SYSTEM_ELECTRICAL;
+                if (!$inspectionTypeOption->isActive && !$isChecked) { continue; }
+                ?>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="flex min-w-[14rem] flex-1 items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                        <input type="checkbox" name="inspection_type_ids[]" value="<?= e($inspectionTypeOption->id) ?>"
+                               data-inspection-type data-class-dependent="<?= $inspectionTypeOption->hasClassDependentFields() ? '1' : '0' ?>" <?= $isForcedElectrical ? 'data-electrical' : '' ?>
+                               <?= $isChecked || ($isForcedElectrical && $isPowerDistributor) ? 'checked' : '' ?>>
+                        <?= e($inspectionTypeOption->name) ?><?= $inspectionTypeOption->isActive ? '' : ' (deaktiviert)' ?>
+                        <?php if ($isForcedElectrical): ?><span data-electrical-forced-hint class="text-xs text-slate-500 dark:text-slate-400 <?= $isPowerDistributor ? '' : 'hidden' ?>">(bei Stromverteilern immer erforderlich)</span><?php endif; ?>
+                    </label>
+                    <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <?= e(t('articles.form.inspection_interval')) ?>
+                        <input type="number" min="1" max="240" name="inspection_intervals[<?= e($inspectionTypeOption->id) ?>]" value="<?= e((string) ($inspectionIntervalValues[$inspectionTypeOption->id] ?? '')) ?>"
+                               placeholder="<?= e($inspectionTypeOption->intervalMonths !== null ? (string) $inspectionTypeOption->intervalMonths : '–') ?>" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700">
+                        <?= e(t('articles.form.inspection_interval_months')) ?>
+                    </label>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <?php if (isset($errors['inspectionTypeIds'])): ?><p class="mt-1 text-xs text-red-600 dark:text-red-400"><?= e($errors['inspectionTypeIds']) ?></p><?php endif; ?>
+        <p class="mt-2 text-xs text-slate-400 dark:text-slate-500"><?= e(t('articles.form.inspections_hint')) ?></p>
+    </fieldset>
 
+    <div class="flex flex-wrap items-center gap-6">
         <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
             <input type="checkbox" id="is_19_inch" name="is_19_inch" value="1" <?= $is19Inch ? 'checked' : '' ?>>
             <?= e(t('articles.form.is_19_inch_checkbox')) ?>
         </label>
     </div>
 
-    <div id="protection_class_field" class="max-w-xs <?= $requiresElectricalInspection ? '' : 'hidden' ?>">
+    <div id="protection_class_field" class="max-w-xs <?= $hasInspectionTypes ? '' : 'hidden' ?>" data-required="<?= $needsProtectionClass ? '1' : '0' ?>">
         <label for="protection_class" class="block text-xs font-medium text-slate-600 dark:text-slate-400"><?= e(t('articles.form.protection_class')) ?></label>
         <select id="protection_class" name="protection_class"
                 class="mt-1 w-full rounded-md border <?= isset($errors['protectionClass']) ? 'border-red-400 dark:border-red-600' : 'border-slate-300 dark:border-slate-700' ?> px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500">
@@ -627,9 +669,12 @@ $bundleComponentRows ??= [];
     })();
 
     (function () {
-        var checkbox = document.getElementById('requires_electrical_inspection');
-        var forced = document.getElementById('requires_electrical_inspection_forced');
-        var hint = document.getElementById('electrical_inspection_forced_hint');
+        // Inspections (migration 190): power distributors always need the
+        // electrical inspection (protection class I by default); the protection
+        // class is shown as soon as an inspection type is assigned.
+        var boxes = document.querySelectorAll('[data-inspection-type]');
+        var electrical = document.querySelector('[data-inspection-type][data-electrical]');
+        var hint = document.querySelector('[data-electrical-forced-hint]');
         var field = document.getElementById('protection_class_field');
         var protectionClass = document.getElementById('protection_class');
         var category = document.getElementById('category_id');
@@ -637,20 +682,22 @@ $bundleComponentRows ??= [];
         var distributorCategory = distributorSection ? distributorSection.getAttribute('data-power-distributor-category') : '';
 
         function sync() {
-            // Stromverteiler: Elektroprüfung immer erforderlich, Schutzklasse standardmäßig I.
             var isDistributor = !!distributorCategory && category && category.value === distributorCategory;
-            if (isDistributor) {
-                checkbox.checked = true;
+            if (electrical && isDistributor) {
+                electrical.checked = true;
                 if (protectionClass && !protectionClass.value) { protectionClass.value = 'I'; }
             }
-            checkbox.disabled = isDistributor;
-            forced.disabled = !isDistributor;
-            hint.classList.toggle('hidden', !isDistributor);
+            if (electrical) {
+                electrical.onclick = isDistributor ? function () { return false; } : null;
+            }
+            if (hint) { hint.classList.toggle('hidden', !isDistributor); }
             if (distributorSection) { distributorSection.classList.toggle('hidden', !isDistributor); }
-            field.classList.toggle('hidden', !checkbox.checked);
+            var any = isDistributor;
+            boxes.forEach(function (box) { any = any || box.checked; });
+            field.classList.toggle('hidden', !any);
         }
 
-        checkbox.addEventListener('change', sync);
+        boxes.forEach(function (box) { box.addEventListener('change', sync); });
         if (category) { category.addEventListener('change', sync); }
         sync();
     })();

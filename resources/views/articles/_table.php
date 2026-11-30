@@ -69,8 +69,9 @@ use function App\Infrastructure\Http\t;
                             <?= $article->weightValue !== null ? e($article->weightValue . ' ' . $article->weightUnit) : '–' ?>
                         </td>
                         <td class="px-4 py-3">
-                            <?php if ($article->requiresElectricalInspection): ?>
-                                <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700"><?= e(t('articles.table.electrical_inspection_required_short')) ?></span>
+                            <?php $inspectionNames = ($articleInspectionTypeNames ?? [])[$article->id] ?? []; ?>
+                            <?php if ($inspectionNames !== []): ?>
+                                <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700" title="<?= e(implode(', ', $inspectionNames)) ?>"><?= e(implode(', ', array_map(static fn ($n) => preg_replace('/ \(.*\)$/', '', $n), $inspectionNames))) ?></span>
                             <?php else: ?>
                                 <span class="text-xs text-slate-400 dark:text-slate-500">–</span>
                             <?php endif; ?>

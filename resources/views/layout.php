@@ -60,7 +60,7 @@ $articlesChildren = [
     ['key' => 'arbeitszeit', 'label' => t('nav.labor_time_articles'), 'href' => '/arbeitszeit-artikel'],
     ['key' => 'categories', 'label' => t('nav.categories'), 'href' => '/kategorien'],
     ['key' => 'rma', 'label' => t('nav.rma'), 'href' => '/rma'],
-    ['key' => 'electrical-inspection', 'label' => 'Elektroprüfung', 'href' => '/elektropruefung'],
+    ['key' => 'electrical-inspection', 'label' => 'Prüfungen', 'href' => '/pruefungen'],
     ['key' => 'firmware', 'label' => t('nav.firmware'), 'href' => '/firmware'],
     ['key' => 'notice_documents', 'label' => t('nav.notice_documents'), 'href' => '/hinweisdokumente'],
     ['key' => 'warehouses', 'label' => t('nav.warehouses'), 'href' => '/lagerorte'],
@@ -140,9 +140,9 @@ $fleetChildren = array_values(array_filter([
 ]));
 $isFleetGroupActive = in_array($activeNav, ['logbook', 'vehicles'], true);
 $isAdmin = $currentUser?->has(Permission::Administration) ?? false;
-// Eigener Menüpunkt "Elektroprüfung" für Benutzer mit diesem Recht, aber ohne
+// Eigener Menüpunkt "Prüfungen" für Benutzer mit diesem Recht, aber ohne
 // Artikelverwaltung (sonst steht er im Menü "Artikel").
-$canInspections = $currentUser !== null && !$canArticles && $currentUser->has(Permission::Elektropruefung);
+$canInspections = $currentUser !== null && !$canArticles && $currentUser->has(Permission::Pruefungen);
 // Nur-Techniker (Migration 134): eigener Menüpunkt „Meine Veranstaltungen“.
 $canTechnicianRentals = !$canRentals && \App\Domain\Technician\TechnicianAccess::isRestricted($currentUser);
 // "Kontakte" ist sichtbar, sobald mindestens einer der beiden Kindpunkte
@@ -537,9 +537,9 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
         <?php if ($canInspections): ?>
         <a
           data-tour="nav-inspections"
-          href="/elektropruefung"
+          href="/pruefungen"
           class="rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $activeNav === 'electrical-inspection' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
-        >Elektroprüfung</a>
+        >Prüfungen</a>
         <?php endif; ?>
 
         <?php if ($canDocuments): ?>
@@ -844,9 +844,9 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
 
       <?php if ($canInspections): ?>
       <a
-        href="/elektropruefung"
+        href="/pruefungen"
         class="block rounded-md px-3 py-2.5 text-sm font-medium <?= $activeNav === 'electrical-inspection' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
-      >Elektroprüfung</a>
+      >Prüfungen</a>
       <?php endif; ?>
 
       <?php if ($canDocuments): ?>

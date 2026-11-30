@@ -26,7 +26,8 @@ use App\Infrastructure\Http\Api\Normalizer;
 /**
  * Lager & Technik: /api/v1/cases, /racks, /rmas, /electrical-inspections,
  * /sales — scope inventory:read; recording an electrical inspection needs
- * inventory:write.
+ * inventory:write. The /electrical-inspections endpoints are deprecated since
+ * migration 190 (type "Elektroprüfung" only, see InspectionApiController).
  */
 final class InventoryApiController extends ApiController
 {

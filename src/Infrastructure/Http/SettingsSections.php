@@ -108,6 +108,18 @@ final class SettingsSections
                     $page('settings-etikettendrucker', '/einstellungen/etikettendrucker', t('nav.label_printers'), 'Drucker für Inventur-Etiketten'),
                 ],
             ],
+            // Inspections (migration 190): configurable inspection types and everything around them.
+            'inspections' => [
+                'label' => 'Prüfungen',
+                'desc' => 'Prüfungstypen mit Prüfwerten, Regelungen, Prüfdienstleister, Prüfrechte und Wochenübersicht',
+                'pages' => [
+                    $page('settings-pruefungstypen', '/einstellungen/pruefungen', 'Prüfungstypen', 'Zu erfassende Werte, Grenzwerte, Intervalle und Aktionen bei nicht bestandener Prüfung'),
+                    $page('settings-pruefregelungen', '/einstellungen/pruefungen/regelungen', 'Regelungen', 'Vorschriften und Normen, z. B. DGUV Vorschrift 3'),
+                    $page('settings-pruefdienstleister', '/einstellungen/pruefungen/dienstleister', 'Prüfdienstleister', 'Externe Prüfer wie TÜV oder Elektrofachbetriebe'),
+                    $page('settings-pruefrechte', '/einstellungen/pruefungen/pruefrechte', 'Prüfrechte', 'Befähigungen, die Benutzer zum Erfassen bestimmter Prüfungen brauchen'),
+                    $page('settings-pruefungen-wochenuebersicht', '/einstellungen/pruefungen/wochenuebersicht', 'Wochenübersicht', 'Wöchentliche E-Mail mit bald fälligen Prüfungen'),
+                ],
+            ],
             'operations' => [
                 'label' => 'Veranstaltungen & Planung',
                 'desc' => 'Techniker, Betriebsurlaub, Kalender, Durchsagen, Displays und Fahrzeuge',

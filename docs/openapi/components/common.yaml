@@ -999,6 +999,120 @@ schemas:
           type: array
           items:
             type: object
+  InspectionResource:
+    allOf:
+    - $ref: generated.yaml#/Inspection
+    - type: object
+      properties:
+        valid_until:
+          type: string
+          format: date
+          nullable: true
+        violations:
+          type: array
+          items:
+            type: string
+  RecentInspectionResource:
+    allOf:
+    - $ref: '#/schemas/InspectionResource'
+    - type: object
+      properties:
+        inventory_number:
+          type: string
+        article_label:
+          type: string
+  InspectionType:
+    type: object
+    description: Inspection type with the values to record.
+    properties:
+      id:
+        type: string
+      system_key:
+        type: string
+        nullable: true
+      name:
+        type: string
+      description:
+        type: string
+        nullable: true
+      interval_months:
+        type: integer
+        nullable: true
+      due_soon_days:
+        type: integer
+      on_fail_block:
+        type: boolean
+      on_fail_create_rma:
+        type: boolean
+      on_fail_rma_kind:
+        type: string
+        nullable: true
+      on_fail_notify:
+        type: boolean
+      on_expired:
+        type: string
+        enum:
+        - allow
+        - warn
+        - block
+      is_active:
+        type: boolean
+      regulation_ids:
+        type: array
+        items:
+          type: string
+      right_ids:
+        type: array
+        items:
+          type: string
+      fields:
+        type: array
+        items:
+          type: object
+          properties:
+            id:
+              type: string
+            label:
+              type: string
+            field_type:
+              type: string
+              enum:
+              - number
+              - boolean
+              - text
+            unit:
+              type: string
+              nullable: true
+            min_value:
+              type: string
+              nullable: true
+            max_value:
+              type: string
+              nullable: true
+            expected_bool:
+              type: boolean
+              nullable: true
+            protection_classes:
+              type: array
+              items:
+                type: string
+            class_limits:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  min:
+                    type: string
+                    nullable: true
+                  max:
+                    type: string
+                    nullable: true
+            is_required:
+              type: boolean
+            is_active:
+              type: boolean
+            sort_order:
+              type: integer
   RecentInspection:
     allOf:
     - $ref: generated.yaml#/ElectricalInspection

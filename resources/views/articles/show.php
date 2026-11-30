@@ -148,10 +148,13 @@ $sectionClose = '</div></details>';
                     <?= e(t('articles.show.inactive_badge')) ?>
                 </span>
             <?php endif; ?>
-            <?php if ($article->requiresElectricalInspection): ?>
+            <?php foreach ($articleInspectionTypeNames ?? [] as $inspectionTypeName): ?>
                 <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700">
-                    <?= e(t('articles.show.electrical_inspection_badge')) ?><?= $article->protectionClass !== null ? ' · ' . e($article->protectionClass->value) : '' ?>
+                    <?= e(t('articles.show.inspection_badge', ['name' => $inspectionTypeName])) ?>
                 </span>
+            <?php endforeach; ?>
+            <?php if (($articleInspectionTypeNames ?? []) !== [] && $article->protectionClass !== null): ?>
+                <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-600">SK <?= e($article->protectionClass->value) ?></span>
             <?php endif; ?>
             <?php if ($article->is19Inch): ?>
                 <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-600">

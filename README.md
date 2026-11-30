@@ -671,6 +671,17 @@ den Installer):**
    Mit `--force` lässt sich der Zeitraum erneut bzw. vor dem Versandtag
    verschicken.
 
+   **Wochenübersicht der Prüfungen per Cronjob (nach Migration 190):**
+   verschickt optional einmal pro Woche eine E-Mail mit allen Prüfungen, die
+   bald fällig, abgelaufen, noch nicht durchgeführt oder nicht bestanden sind
+   (Einstellungen → Prüfungen → Wochenübersicht, SMTP muss eingerichtet
+   sein). Empfohlen **täglich** — verschickt wird nur am gewählten Wochentag
+   und höchstens einmal pro Tag; `--force` verschickt sofort:
+
+   ```
+   0 7 * * * /usr/bin/php /pfad/zum/projekt/bin/send-inspection-digest.php >> /pfad/zum/projekt/storage/logs/inspection-digest.log 2>&1
+   ```
+
    **Automatische Sicherung per Cronjob (nach Migration 156):** überträgt die
    vollständige Sicherungs-ZIP regelmäßig auf die ausgewählten Speicherziele
    der Dokumentablage (Einstellungen → Sicherung → „Automatische Sicherung

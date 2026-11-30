@@ -96,8 +96,6 @@ use App\Application\Rental\Query\ListRentalsForVenueHandler;
 use App\Application\Rental\Query\ListRentalsHandler;
 use App\Application\Rental\Query\ListRentalsInRangeHandler;
 use App\Application\ElectricalInspection\Command\CreateElectricalInspectionHandler;
-use App\Application\ElectricalInspection\Command\DeleteElectricalInspectionHandler;
-use App\Application\ElectricalInspection\Command\UpdateElectricalInspectionHandler;
 use App\Application\ElectricalInspection\Query\GetElectricalInspectionHandler;
 use App\Application\ElectricalInspection\Query\ListElectricalInspectionsForInventoryNumberHandler;
 use App\Application\Rma\Command\AttachRmaDocumentHandler;
@@ -192,7 +190,6 @@ use App\Infrastructure\Http\Controllers\CaseController;
 use App\Infrastructure\Http\Controllers\CategoryController;
 use App\Infrastructure\Http\Controllers\CustomerController;
 use App\Infrastructure\Http\Controllers\DashboardController;
-use App\Infrastructure\Http\Controllers\ElectricalInspectionController;
 use App\Infrastructure\Http\Controllers\InventoryNumberController;
 use App\Infrastructure\Http\Controllers\LabelPrinterController;
 use App\Infrastructure\Http\Controllers\LaborTimeArticleController;
@@ -321,7 +318,6 @@ use App\Infrastructure\Persistence\Pdo\MariadbCaseInventoryNumberRepository;
 use App\Infrastructure\Persistence\Pdo\MariadbCaseItemRepository;
 use App\Infrastructure\Persistence\Pdo\MariadbCategoryRepository;
 use App\Infrastructure\Persistence\Pdo\MariadbCustomerRepository;
-use App\Infrastructure\Persistence\Pdo\MariadbElectricalInspectionRepository;
 use App\Infrastructure\Persistence\Pdo\MariadbInventoryNumberRepository;
 use App\Infrastructure\Persistence\Pdo\MariadbLabelPrinterRepository;
 use App\Infrastructure\Persistence\Pdo\MariadbLoginChallengeRepository;
@@ -431,7 +427,19 @@ $rmaRepository = new MariadbRmaRepository($pdo);
 $rmaDocumentRepository = new MariadbRmaDocumentRepository($pdo);
 $rmaPackagePhotoRepository = new MariadbRmaPackagePhotoRepository($pdo);
 $rmaReceiptRepository = new MariadbRmaReceiptRepository($pdo);
-$electricalInspectionRepository = new MariadbElectricalInspectionRepository($pdo);
+// Inspections (migration 190)
+$inspectionTypeRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionTypeRepository($pdo);
+$inspectionAssignmentRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionAssignmentRepository($pdo);
+$inspectionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionRepository($pdo);
+$inspectionRegulationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionRegulationRepository($pdo);
+$inspectionRightRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionRightRepository($pdo);
+$inspectionProviderRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionProviderRepository($pdo);
+$inspectionReleaseRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionReleaseRepository($pdo);
+$rentalInspectionConfirmationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalInspectionConfirmationRepository($pdo);
+$inspectionSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionSettingsRepository($pdo);
+$articleInspectionAssignment = new \App\Application\Inspection\ArticleInspectionAssignment($inspectionTypeRepository, $inspectionAssignmentRepository);
+// Deprecated /electrical-inspections API: read-only view of the type "Elektroprüfung".
+$electricalInspectionRepository = new \App\Infrastructure\Persistence\Pdo\LegacyElectricalInspectionRepository($inspectionRepository, $inspectionTypeRepository);
 $customerRepository = new MariadbCustomerRepository($pdo);
 $customerContactRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCustomerContactRepository($pdo);
 $caseItemRepository = new MariadbCaseItemRepository($pdo);
@@ -682,8 +690,8 @@ $commandBus->register(\App\Application\LaborTime\Command\CreateLaborTimeArticle:
 $commandBus->register(\App\Application\LaborTime\Command\UpdateLaborTimeArticle::class, new UpdateLaborTimeArticleHandler($laborTimeArticleRepository));
 $commandBus->register(\App\Application\LaborTime\Command\DeleteLaborTimeArticle::class, new DeleteLaborTimeArticleHandler($laborTimeArticleRepository));
 
-$commandBus->register(\App\Application\Article\Command\CreateArticle::class, new CreateArticleHandler($articleRepository, $manufacturerRepository, $categoryRepository, $articleBundleComponentRepository, $rentalBundleRepository, $inventoryNumberRepository, powerDistributors: $powerDistributorRepository, cables: $cableRepository, digitalStageboxes: $digitalStageboxRepository, mixingConsoles: $mixingConsoleRepository));
-$commandBus->register(\App\Application\Article\Command\UpdateArticle::class, new UpdateArticleHandler($articleRepository, $manufacturerRepository, $categoryRepository, $articleBundleComponentRepository, $rentalBundleRepository, $inventoryNumberRepository, powerDistributors: $powerDistributorRepository, cables: $cableRepository, digitalStageboxes: $digitalStageboxRepository, mixingConsoles: $mixingConsoleRepository));
+$commandBus->register(\App\Application\Article\Command\CreateArticle::class, new CreateArticleHandler($articleRepository, $manufacturerRepository, $categoryRepository, $articleBundleComponentRepository, $rentalBundleRepository, $inventoryNumberRepository, powerDistributors: $powerDistributorRepository, cables: $cableRepository, digitalStageboxes: $digitalStageboxRepository, mixingConsoles: $mixingConsoleRepository, inspectionAssignment: $articleInspectionAssignment));
+$commandBus->register(\App\Application\Article\Command\UpdateArticle::class, new UpdateArticleHandler($articleRepository, $manufacturerRepository, $categoryRepository, $articleBundleComponentRepository, $rentalBundleRepository, $inventoryNumberRepository, powerDistributors: $powerDistributorRepository, cables: $cableRepository, digitalStageboxes: $digitalStageboxRepository, mixingConsoles: $mixingConsoleRepository, inspectionAssignment: $articleInspectionAssignment));
 // Leitungen (Migration 125)
 $cableSettingsHandler = new \App\Application\Cable\Command\CableSettingsHandler($cableRepository);
 // Techniker & Gewerke (Migration 134)
@@ -810,6 +818,15 @@ foreach ([\App\Application\Network\Query\GetNetworkSettings::class, \App\Applica
 // Partner instances / federation (migration 160)
 $federationClient = new \App\Infrastructure\Federation\HttpFederationClient();
 $localInstance = new \App\Infrastructure\Federation\LocalInstance($companySettingsRepository, $integrationBaseSettingsRepository);
+// Inspection services (migration 190)
+$inspectionAccess = new \App\Application\Inspection\InspectionAccess($inspectionRightRepository);
+$inspectionNotifier = new \App\Application\Inspection\InspectionNotifier($userRepository, $inspectionRightRepository, $mailer, $pushSettingsRepository, $pushSubscriptionRepository);
+$inspectionFailureHandler = new \App\Application\Inspection\InspectionFailureHandler($rmaRepository, $inventoryNumberRepository, $articleRepository, $manufacturerRepository, $inspectionProviderRepository, $inspectionNotifier, $localInstance);
+$inspectionService = new \App\Application\Inspection\InspectionService($inspectionRepository, $inspectionTypeRepository, $inspectionAssignmentRepository, $inspectionProviderRepository, $inventoryNumberRepository, $articleRepository, $inspectionAccess, $inspectionFailureHandler, $fileStorage);
+$inspectionStatusService = new \App\Application\Inspection\InspectionStatusService($inspectionTypeRepository, $inspectionAssignmentRepository, $inspectionRepository, $inspectionReleaseRepository, $rentalInspectionConfirmationRepository);
+$rentalInspectionGate = new \App\Application\Inspection\RentalInspectionGate($inspectionStatusService, $rentalInspectionConfirmationRepository, $inspectionReleaseRepository, $inspectionAccess);
+$inspectionConfigService = new \App\Application\Inspection\InspectionConfigService($inspectionTypeRepository, $inspectionRegulationRepository, $inspectionRightRepository, $inspectionProviderRepository, $inspectionSettingsRepository);
+$inspectionDigestSender = new \App\Application\Inspection\InspectionDigestSender($inspectionStatusService, $inspectionSettingsRepository, $userRepository, $inspectionNotifier, $localInstance);
 $partnerRentalGateway = new \App\Application\Federation\DefaultPartnerRentalGateway($commandBus, $queryBus, $articleRepository, $manufacturerRepository, $categoryRepository, $inventoryNumberRepository, $rentalRepository, $customerRepository, $userRepository, $tradeRepository, $rentalTechnicianRepository);
 $incomingPartnerRequestAcceptor = new \App\Application\Federation\IncomingRequestAcceptor($partnerRequestRepository, $partnerInstanceRepository, $partnerRentalGateway);
 $inboundFederationService = new \App\Application\Federation\InboundFederationService($partnerInstanceRepository, $partnerInvitationRepository, $partnerRequestRepository, $partnerRentalGateway, $incomingPartnerRequestAcceptor, $localInstance);
@@ -890,9 +907,7 @@ $commandBus->register(\App\Application\Rma\Command\DeleteRmaDocument::class, new
 $commandBus->register(\App\Application\Rma\Command\AttachRmaPackagePhoto::class, new AttachRmaPackagePhotoHandler($rmaRepository, $rmaPackagePhotoRepository, $fileStorage));
 $commandBus->register(\App\Application\Rma\Command\DeleteRmaPackagePhoto::class, new DeleteRmaPackagePhotoHandler($rmaPackagePhotoRepository, $fileStorage));
 
-$commandBus->register(\App\Application\ElectricalInspection\Command\CreateElectricalInspection::class, new CreateElectricalInspectionHandler($electricalInspectionRepository, $inventoryNumberRepository));
-$commandBus->register(\App\Application\ElectricalInspection\Command\UpdateElectricalInspection::class, new UpdateElectricalInspectionHandler($electricalInspectionRepository));
-$commandBus->register(\App\Application\ElectricalInspection\Command\DeleteElectricalInspection::class, new DeleteElectricalInspectionHandler($electricalInspectionRepository));
+$commandBus->register(\App\Application\ElectricalInspection\Command\CreateElectricalInspection::class, new CreateElectricalInspectionHandler($inspectionService, $inspectionTypeRepository));
 
 $commandBus->register(\App\Application\Customer\Command\CreateCustomer::class, new CreateCustomerHandler($customerRepository, $documentNumberSequence, $pdo, $customerContactRepository));
 $commandBus->register(\App\Application\Customer\Command\ImportCustomersFromCsv::class, new \App\Application\Customer\Command\ImportCustomersFromCsvHandler($customerRepository, $documentNumberSequence, $pdo));
@@ -961,7 +976,7 @@ $commandBus->register(\App\Application\Rental\Command\UpdateRentalItem::class, n
 $commandBus->register(\App\Application\Rental\Command\DeleteRentalItem::class, new DeleteRentalItemHandler($rentalItemRepository, $rentalIssuedItemRepository, $rentalBundlePlanner));
 $commandBus->register(\App\Application\Rental\Command\RemoveRentalSetBooking::class, new \App\Application\Rental\Command\RemoveRentalSetBookingHandler($rentalSetBookingRepository, $rentalSetPlanner));
 $commandBus->register(\App\Application\Rental\Command\RemoveRentalBundle::class, new \App\Application\Rental\Command\RemoveRentalBundleHandler($rentalBundleRepository, $rentalBundlePlanner));
-$commandBus->register(\App\Application\Rental\Command\IssueRentalItem::class, new IssueRentalItemHandler($rentalIssuedItemRepository, $rentalItemRepository, $rentalRepository, $inventoryNumberRepository, $articleAccessoryRepository, $articlePreIssueCheckRepository, $saleRepository, $customerRepository));
+$commandBus->register(\App\Application\Rental\Command\IssueRentalItem::class, new IssueRentalItemHandler($rentalIssuedItemRepository, $rentalItemRepository, $rentalRepository, $inventoryNumberRepository, $articleAccessoryRepository, $articlePreIssueCheckRepository, $saleRepository, $customerRepository, $rentalInspectionGate));
 $commandBus->register(\App\Application\Rental\Command\SignRentalTerms::class, new \App\Application\Rental\Command\SignRentalTermsHandler($rentalRepository, $fileStorage));
 $commandBus->register(\App\Application\Rental\Command\ConfirmCustomerIdChecked::class, new \App\Application\Rental\Command\ConfirmCustomerIdCheckedHandler($customerRepository));
 
@@ -1813,7 +1828,7 @@ $depreciationSettingsController = new \App\Infrastructure\Http\Controllers\Depre
 $reportingController = new \App\Infrastructure\Http\Controllers\ReportingController($queryBus);
 $statisticsController = new \App\Infrastructure\Http\Controllers\StatisticsController($queryBus);
 $categoryController = new CategoryController($commandBus, $queryBus);
-$cableSettingsController = new \App\Infrastructure\Http\Controllers\CableSettingsController($commandBus, $queryBus);
+$cableSettingsController = new \App\Infrastructure\Http\Controllers\CableSettingsController($commandBus, $queryBus, $inspectionTypeRepository);
 $digitalProtocolSettingsController = new \App\Infrastructure\Http\Controllers\DigitalProtocolSettingsController($commandBus, $queryBus);
 $networkSettingsController = new \App\Infrastructure\Http\Controllers\NetworkSettingsController($commandBus, $queryBus);
 $partnerSettingsController = new \App\Infrastructure\Http\Controllers\PartnerSettingsController($commandBus, $queryBus);
@@ -1826,10 +1841,11 @@ $manufacturerController = new ManufacturerController($commandBus, $queryBus);
 $articleSetController = new \App\Infrastructure\Http\Controllers\ArticleSetController($commandBus, $queryBus);
 $documentIntroTextSettingsController = new \App\Infrastructure\Http\Controllers\DocumentIntroTextSettingsController($commandBus, $queryBus);
 $laborTimeArticleController = new LaborTimeArticleController($commandBus, $queryBus);
-$articleController = new ArticleController($commandBus, $queryBus, $fileStorage, new PriceListPdfGenerator($fileStorage, $pdfAmountFormatter), new PriceListCsvExporter(), $saleStockLotRepository, $customerRepository, $articleBundleComponentRepository);
+$articleController = new ArticleController($commandBus, $queryBus, $fileStorage, new PriceListPdfGenerator($fileStorage, $pdfAmountFormatter), new PriceListCsvExporter(), $saleStockLotRepository, $customerRepository, $articleBundleComponentRepository, $inspectionTypeRepository, $inspectionAssignmentRepository);
 $rmaController = new RmaController($commandBus, $queryBus, $fileStorage);
 $firmwareController = new \App\Infrastructure\Http\Controllers\FirmwareController($queryBus);
-$electricalInspectionController = new ElectricalInspectionController($commandBus, $queryBus, $inventoryNumberRepository, $rmaRepository);
+$inspectionController = new \App\Infrastructure\Http\Controllers\InspectionController($queryBus, $inspectionService, $inspectionStatusService, $inspectionAccess, $inspectionRepository, $inspectionProviderRepository, $inspectionRegulationRepository, $inspectionReleaseRepository, $inventoryNumberRepository, $userRepository, $rentalInspectionGate, $rmaRepository);
+$inspectionSettingsController = new \App\Infrastructure\Http\Controllers\InspectionSettingsController($inspectionConfigService, $inspectionTypeRepository, $inspectionRegulationRepository, $inspectionRightRepository, $inspectionProviderRepository, $inspectionSettingsRepository, $userRepository);
 $customerController = new CustomerController($commandBus, $queryBus, $customerContactRepository);
 $powerDistributorController = new \App\Infrastructure\Http\Controllers\PowerDistributorController();
 $pdfFontSettingsController = new \App\Infrastructure\Http\Controllers\PdfFontSettingsController($commandBus, $queryBus, $fileStorage);
@@ -1926,7 +1942,7 @@ $queryBus->register(\App\Application\Search\Query\GlobalSearch::class, new \App\
 ));
 $backupSettingsController = new \App\Infrastructure\Http\Controllers\BackupSettingsController($commandBus, $backupTempDirectory, $queryBus);
 
-$rentalController = new RentalController($commandBus, $queryBus, $inventoryNumberRepository, $rentalIssuedItemRepository, $venueRepository, $warehouseRepository, $packingListPdfGenerator, $rentalCustomerChecklistTokenRepository, $rentalCustomerChecklistUrlBuilder, $voucherRedemptionRepository, $legalSettingsRepository, $rentalRepository, $rentalBundleRepository, $bundleComponentResolver, $rentalBundlePlanner, setBookings: $rentalSetBookingRepository, racks: $rackRepository, powerDistributors: $powerDistributorRepository, venuePowerConnections: $venuePowerConnectionRepository, schedule: $rentalScheduleRules, rentalTechnicians: $rentalTechnicianRepository, plannedTrips: $plannedTripService, logbookEntries: $logbookEntryRepository);
+$rentalController = new RentalController($commandBus, $queryBus, $inventoryNumberRepository, $rentalIssuedItemRepository, $venueRepository, $warehouseRepository, $packingListPdfGenerator, $rentalCustomerChecklistTokenRepository, $rentalCustomerChecklistUrlBuilder, $voucherRedemptionRepository, $legalSettingsRepository, $rentalRepository, $rentalBundleRepository, $bundleComponentResolver, $rentalBundlePlanner, setBookings: $rentalSetBookingRepository, racks: $rackRepository, powerDistributors: $powerDistributorRepository, venuePowerConnections: $venuePowerConnectionRepository, schedule: $rentalScheduleRules, rentalTechnicians: $rentalTechnicianRepository, plannedTrips: $plannedTripService, logbookEntries: $logbookEntryRepository, inspectionGate: $rentalInspectionGate);
 $minuteProgramController = new \App\Infrastructure\Http\Controllers\MinuteProgramController($commandBus, $queryBus, $minuteProgramShareLinkRepository, audioFiles: $rentalAudioFileRepository, trades: $minuteProgramTradeResolver);
 $eventAudioController = new \App\Infrastructure\Http\Controllers\EventAudioController($commandBus, $rentalRepository, $rentalAudioFileRepository, $rentalAudioSettingsRepository, $audioPlayerRepository, $audioSettingsRepository, $organizerLoginRepository, $playbackRequestRepository, $fileStorage, $scheduledPlaybackRepository, $scheduledPlaybackDispatcher, $audioPairingCodeRepository);
 $eventAudioLiveController = new \App\Infrastructure\Http\Controllers\EventAudioLiveController($commandBus, $rentalRepository, $rentalAudioFileRepository, $rentalAudioSettingsRepository, $audioPlayerRepository, $audioSettingsRepository, $organizerLoginRepository, $playbackRequestRepository, $rentalTechnicianRepository, $minuteProgramRepository, $scheduledPlaybackRepository, $scheduledPlaybackDispatcher, $fileStorage, new \App\Infrastructure\Integration\Translation\ConfiguredTranslator($audioSettingsRepository, $aiAdImageSettingsRepository), $eventMessageRepository);
@@ -1967,7 +1983,7 @@ $messageTemplateSettingsController = new \App\Infrastructure\Http\Controllers\Me
 $receiptInboxController = new ReceiptInboxController($commandBus, $queryBus, $receiptInboxAttachmentRepository, $fileStorage);
 $calendarController = new CalendarController($queryBus);
 $insuranceListController = new \App\Infrastructure\Http\Controllers\InsuranceListController($commandBus, $queryBus, $currentValueRepository, $currentValueEstimator, new \App\Infrastructure\Csv\InsuranceListCsvExporter(), new \App\Infrastructure\Pdf\InsuranceListPdfGenerator($fileStorage, $pdfAmountFormatter), $vehicleRepository, $rentalVehicleLoadRepository, $rentalVehicleTowRepository);
-$inventoryNumberController = new InventoryNumberController($queryBus, $commandBus, $supplierRepository, $rmaRepository, $electricalInspectionRepository, $customerRepository, $saleRepository);
+$inventoryNumberController = new InventoryNumberController($queryBus, $commandBus, $supplierRepository, $rmaRepository, $inspectionStatusService, $customerRepository, $saleRepository);
 $labelPrinterController = new LabelPrinterController($commandBus, $queryBus);
 $documentStorageSettingsController = new \App\Infrastructure\Http\Controllers\DocumentStorageSettingsController($commandBus, $queryBus);
 $authController = new AuthController($commandBus, $userRepository, $userSessionRepository, $recordUserSession, $trustedDeviceService, $queryBus);
@@ -1977,7 +1993,7 @@ $passkeyController = new PasskeyController($commandBus, $queryBus, $recordUserSe
 $calDavSigningCertificateProvider = new \App\Infrastructure\Http\CalDav\CalDavSigningCertificateProvider($calDavSigningSettingsRepository, $fileStorage, $companySettingsRepository);
 $mobileConfigBuilder = new \App\Infrastructure\Http\CalDav\MobileConfigBuilder($calDavSigningCertificateProvider);
 $profileController = new ProfileController($commandBus, $queryBus, $mobileConfigBuilder, $trustedDeviceService);
-$userController = new UserController($commandBus, $queryBus, $technicianProfileRepository);
+$userController = new UserController($commandBus, $queryBus, $technicianProfileRepository, $inspectionRightRepository, $inspectionConfigService);
 $rentalPowerPlanController = new \App\Infrastructure\Http\Controllers\RentalPowerPlanController($commandBus, $queryBus);
 $rentalTechnicianController = new \App\Infrastructure\Http\Controllers\RentalTechnicianController($commandBus, $queryBus, $rentalTechnicianRepository);
 $technicianController = new \App\Infrastructure\Http\Controllers\TechnicianController($queryBus, $userRepository, $technicianProfileRepository);
@@ -2043,6 +2059,7 @@ $apiControllers = [
     'invoices' => new \App\Infrastructure\Http\Controllers\Api\InvoiceApiController($queryBus, $commandBus, $apiDocumentRenderer),
     'finance' => new \App\Infrastructure\Http\Controllers\Api\FinanceApiController($queryBus, $commandBus, $fileStorage, $bankAccountRepository),
     'inventory' => new \App\Infrastructure\Http\Controllers\Api\InventoryApiController($queryBus, $commandBus),
+    'inspections' => new \App\Infrastructure\Http\Controllers\Api\InspectionApiController($queryBus, $commandBus, $inspectionService, $inspectionStatusService, $inspectionRepository, $inspectionTypeRepository, $inspectionRegulationRepository, $inspectionProviderRepository),
     'reports' => new \App\Infrastructure\Http\Controllers\Api\ReportApiController($queryBus, $commandBus),
 ];
 $calendarSettingsController = new \App\Infrastructure\Http\Controllers\CalendarSettingsController($commandBus, $queryBus);
@@ -2327,12 +2344,20 @@ $router->get('/inventurnummern/{inventoryNumberId}/rma/{id}/versandfotos/{photoI
 $router->post('/inventurnummern/{inventoryNumberId}/rma-versandfotos/{photoId}/loeschen', $auth->guard(Permission::Artikelverwaltung, [$rmaController, 'deletePackagePhoto']));
 
 // Erfassen auch mit dem Recht "Elektroprüfung"; Bearbeiten/Löschen nur Artikelverwaltung.
-$router->get('/elektropruefung', $auth->guard([Permission::Artikelverwaltung, Permission::Elektropruefung], [$electricalInspectionController, 'search']));
-$router->get('/inventurnummern/{inventoryNumberId}/elektropruefungen', $auth->guard([Permission::Artikelverwaltung, Permission::Elektropruefung], [$electricalInspectionController, 'index']));
-$router->post('/inventurnummern/{inventoryNumberId}/elektropruefungen', $auth->guard([Permission::Artikelverwaltung, Permission::Elektropruefung], [$electricalInspectionController, 'store']));
-$router->get('/inventurnummern/{inventoryNumberId}/elektropruefungen/{id}/bearbeiten', $auth->guard(Permission::Artikelverwaltung, [$electricalInspectionController, 'edit']));
-$router->post('/inventurnummern/{inventoryNumberId}/elektropruefungen/{id}', $auth->guard(Permission::Artikelverwaltung, [$electricalInspectionController, 'update']));
-$router->post('/inventurnummern/{inventoryNumberId}/elektropruefungen/{id}/loeschen', $auth->guard(Permission::Artikelverwaltung, [$electricalInspectionController, 'destroy']));
+// Inspections (migration 190); the former electrical inspection URLs redirect.
+$inspectionViewers = [Permission::Artikelverwaltung, Permission::Pruefungen];
+$router->get('/elektropruefung', $auth->guard($inspectionViewers, [$inspectionController, 'legacyIndex']));
+$router->get('/inventurnummern/{inventoryNumberId}/elektropruefungen', $auth->guard($inspectionViewers, [$inspectionController, 'legacyUnit']));
+$router->get('/pruefungen', $auth->guard($inspectionViewers, [$inspectionController, 'index']));
+$router->get('/pruefungen/anhaenge/{id}', $auth->guard($inspectionViewers, [$inspectionController, 'downloadAttachment']));
+$router->post('/pruefungen/anhaenge/{id}/loeschen', $auth->guard(Permission::Artikelverwaltung, [$inspectionController, 'deleteAttachment']));
+$router->post('/pruefungen/{id}/anhaenge', $auth->guard($inspectionViewers, [$inspectionController, 'attach']));
+$router->get('/inventurnummern/{inventoryNumberId}/pruefungen', $auth->guard($inspectionViewers, [$inspectionController, 'unit']));
+$router->post('/inventurnummern/{inventoryNumberId}/pruefungen', $auth->guard($inspectionViewers, [$inspectionController, 'store']));
+$router->post('/inventurnummern/{inventoryNumberId}/pruefungen/freigabe', $auth->guard(Permission::Administration, [$inspectionController, 'release']));
+$router->get('/inventurnummern/{inventoryNumberId}/pruefungen/{id}/bearbeiten', $auth->guard(Permission::Artikelverwaltung, [$inspectionController, 'edit']));
+$router->post('/inventurnummern/{inventoryNumberId}/pruefungen/{id}', $auth->guard(Permission::Artikelverwaltung, [$inspectionController, 'update']));
+$router->post('/inventurnummern/{inventoryNumberId}/pruefungen/{id}/loeschen', $auth->guard(Permission::Artikelverwaltung, [$inspectionController, 'destroy']));
 
 // Global search (Ctrl+K, JSON): open to every signed-in user; which result
 // groups are searched depends on the user's permissions, see
@@ -2601,6 +2626,8 @@ $router->post('/veranstaltungsbundles/{id}/loeschen', $auth->guard(Permission::A
 
 $router->get('/veranstaltungen/{id}/ausgabe', $auth->guard([Permission::AusgabeRuecknahme, Permission::Techniker], [$rentalController, 'checklist']));
 $router->post('/veranstaltungen/{id}/ausgabe', $auth->guard([Permission::AusgabeRuecknahme, Permission::Techniker], [$rentalController, 'issueItem']));
+$router->post('/veranstaltungen/{id}/pruefungen-bestaetigen', $auth->guard([Permission::AusgabeRuecknahme, Permission::Techniker], [$rentalController, 'confirmInspections']));
+$router->post('/veranstaltungen/{id}/pruefungen-freigeben', $auth->guard(Permission::Administration, [$rentalController, 'releaseInspections']));
 $router->post('/ausgaben/{id}/loeschen', $auth->guard(Permission::AusgabeRuecknahme, [$rentalController, 'unissueItem']));
 $router->post('/veranstaltungen/{id}/zubehoer-pruefung', $auth->guard([Permission::AusgabeRuecknahme, Permission::Techniker], [$rentalController, 'confirmAccessories']));
 $router->post('/veranstaltungen/{id}/vor-ausgabe-pruefung', $auth->guard([Permission::AusgabeRuecknahme, Permission::Techniker], [$rentalController, 'confirmPreIssueChecks']));
@@ -2916,6 +2943,29 @@ $router->post('/einstellungen/email-vorlagen/{key}/zuruecksetzen', $auth->guard(
 
 $router->get('/einstellungen', $auth->guard(Permission::Administration, [new \App\Infrastructure\Http\Controllers\SettingsOverviewController(), 'index']));
 $router->get('/einstellungen/leitungen', $auth->guard(Permission::Administration, [$cableSettingsController, 'edit']));
+// Settings › Prüfungen (migration 190)
+$router->get('/einstellungen/pruefungen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'types']));
+$router->post('/einstellungen/pruefungen/typen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'createType']));
+$router->get('/einstellungen/pruefungen/regelungen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'regulations']));
+$router->post('/einstellungen/pruefungen/regelungen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveRegulation']));
+$router->get('/einstellungen/pruefungen/dienstleister', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'providers']));
+$router->post('/einstellungen/pruefungen/dienstleister', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveProvider']));
+$router->get('/einstellungen/pruefungen/pruefrechte', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'rights']));
+$router->post('/einstellungen/pruefungen/pruefrechte', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveRight']));
+$router->get('/einstellungen/pruefungen/wochenuebersicht', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'digest']));
+$router->post('/einstellungen/pruefungen/wochenuebersicht', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveDigest']));
+$router->get('/einstellungen/pruefungen/typen/{id}', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'type']));
+$router->post('/einstellungen/pruefungen/typen/{id}', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveType']));
+$router->post('/einstellungen/pruefungen/typen/{id}/loeschen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'deleteType']));
+$router->post('/einstellungen/pruefungen/typen/{id}/werte', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveField']));
+$router->post('/einstellungen/pruefungen/typen/{id}/werte/{fieldId}', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveField']));
+$router->post('/einstellungen/pruefungen/typen/{id}/werte/{fieldId}/loeschen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'deleteField']));
+$router->post('/einstellungen/pruefungen/regelungen/{id}', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveRegulation']));
+$router->post('/einstellungen/pruefungen/regelungen/{id}/loeschen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'deleteRegulation']));
+$router->post('/einstellungen/pruefungen/dienstleister/{id}', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveProvider']));
+$router->post('/einstellungen/pruefungen/dienstleister/{id}/loeschen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'deleteProvider']));
+$router->post('/einstellungen/pruefungen/pruefrechte/{id}', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'saveRight']));
+$router->post('/einstellungen/pruefungen/pruefrechte/{id}/loeschen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'deleteRight']));
 $router->get('/einstellungen/techniker', $auth->guard(Permission::Administration, [$technicianSettingsController, 'index']));
 $router->post('/einstellungen/techniker/gewerke', $auth->guard(Permission::Administration, [$technicianSettingsController, 'storeTrade']));
 $router->post('/einstellungen/techniker/gewerke/{id}', $auth->guard(Permission::Administration, [$technicianSettingsController, 'updateTrade']));

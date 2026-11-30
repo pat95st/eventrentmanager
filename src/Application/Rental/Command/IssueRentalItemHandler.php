@@ -37,6 +37,8 @@ final class IssueRentalItemHandler implements CommandHandlerInterface
         private readonly ArticlePreIssueCheckRepositoryInterface $preIssueChecks,
         private readonly SaleRepositoryInterface $sales,
         private readonly CustomerRepositoryInterface $customers,
+        // Inspections (migration 190): blocks and confirmations at issue.
+        private readonly ?\App\Application\Inspection\RentalInspectionGate $inspectionGate = null,
     ) {
     }
 
@@ -131,6 +133,11 @@ final class IssueRentalItemHandler implements CommandHandlerInterface
                 'inventoryNumberId' => 'Diese Inventarnummer ist im gewählten Zeitraum bereits einer anderen Vermietung zugeordnet.',
             ]);
         }
+
+        // Inspections (migration 190): blocked units (failed, or expired with
+        // policy "block") need a release by an administrator, warnings have to
+        // be confirmed on the checklist first — for dropdown and scanner alike.
+        $this->inspectionGate?->assertIssuable($rental, $inventoryNumber);
 
         $issuedItem = new RentalIssuedItem(
             id: Uuid::v4(),

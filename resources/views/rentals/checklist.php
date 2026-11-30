@@ -4,6 +4,8 @@
 /** @var string|null $rentalTermsMarkdown */
 /** @var array<string, \App\Domain\Rack\FixedRack> $fixedRacks fest zugeordnete Racks je Geräte-Exemplar (Migration 115) */
 $fixedRacks ??= [];
+/** @var array<string, \App\Application\Inspection\UnitInspectionState[]> $inspectionStates Prüfungen (Migration 190) */
+$inspectionStates ??= [];
 
 use function App\Infrastructure\Http\e;
 use function App\Infrastructure\Http\t;
@@ -115,6 +117,8 @@ foreach ($detail->issuedItems as $issued) {
         <?php endif; ?>
     </div>
 <?php endif; ?>
+
+<?php require __DIR__ . '/_inspections.php'; /* Prüfungen (Migration 190) */ ?>
 
 <?php if ($detail->items === []): ?>
     <div class="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
@@ -320,7 +324,19 @@ foreach ($detail->issuedItems as $issued) {
                                 <select name="inventory_number_id" required class="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm font-mono dark:border-slate-700">
                                     <option value=""><?= e(t('rentals.checklist.issue_select_placeholder')) ?></option>
                                     <?php foreach ($available as $inv): ?>
-                                        <option value="<?= e($inv->id) ?>"><?= e($inv->number) ?><?= isset($fixedRacks[$inv->id]) ? ' + Rack ' . e($fixedRacks[$inv->id]->name . ' ' . $fixedRacks[$inv->id]->rackNumber) : '' ?></option>
+                                        <?php
+                                        $inspectionMark = '';
+                                        foreach ($inspectionStates[$inv->id] ?? [] as $inspectionState) {
+                                            if ($inspectionState->blocksIssue()) {
+                                                $inspectionMark = ' – ' . t('rentals.checklist.inspections_badge_blocked');
+                                                break;
+                                            }
+                                            if ($inspectionState->needsConfirmation()) {
+                                                $inspectionMark = ' – ' . t('rentals.checklist.inspections_badge_warn');
+                                            }
+                                        }
+                                        ?>
+                                        <option value="<?= e($inv->id) ?>"><?= e($inv->number) ?><?= isset($fixedRacks[$inv->id]) ? ' + Rack ' . e($fixedRacks[$inv->id]->name . ' ' . $fixedRacks[$inv->id]->rackNumber) : '' ?><?= e($inspectionMark) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>

@@ -309,7 +309,6 @@ final class RentalInsuranceListTest extends Unit
             heightUnits: null,
             installDepthCm: null,
             purchasePrice: $purchasePrice,
-            requiresElectricalInspection: false,
             protectionClass: null,
             hasFirmware: false,
             isBillable: true,

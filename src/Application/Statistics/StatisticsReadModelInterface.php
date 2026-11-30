@@ -22,9 +22,10 @@ interface StatisticsReadModelInterface
     public function offersByStatus(DateTimeImmutable $from): array;
 
     /**
-     * Prüfpflichtige Exemplare (nicht verkauft) mit Fälligkeit der letzten Prüfung.
+     * Units with assigned inspection types (not sold), one entry per unit and
+     * type, with the due date of the latest inspection (migration 190).
      *
-     * @return list<array{inventoryNumberId: string, number: string, articleId: string, dueDate: ?string, passed: ?bool}>
+     * @return list<array{inventoryNumberId: string, number: string, articleId: string, typeName: string, dueSoonDays: int, inspected: bool, dueDate: ?string, passed: ?bool}>
      */
     public function inspectionDueDates(): array;
 }

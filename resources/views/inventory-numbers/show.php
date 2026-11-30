@@ -3,8 +3,7 @@
 /** @var \App\Domain\Supplier\Supplier|null $supplier */
 /** @var \App\Application\Rental\Query\RentalHistoryEntry[] $rentalHistory */
 /** @var int $rmaCount */
-/** @var int $electricalInspectionCount */
-/** @var \App\Domain\ElectricalInspection\ElectricalInspection|null $latestElectricalInspection */
+/** @var \App\Application\Inspection\UnitInspectionState[] $inspectionStates */
 /** @var \App\Domain\Printing\LabelPrinter[] $labelPrinters */
 /** @var \App\Domain\Sale\Sale|null $sale */
 /** @var \App\Domain\Customer\Customer|null $saleCustomer */
@@ -93,22 +92,20 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
                         </a>
                     </dd>
                 </div>
-                <?php if ($article->requiresElectricalInspection): ?>
-                    <div>
-                        <dt class="text-xs text-slate-400 dark:text-slate-500">Elektroprüfung (DGUV V3)</dt>
-                        <dd class="text-slate-800 dark:text-slate-200">
-                            <a href="/inventurnummern/<?= e($inv->id) ?>/elektropruefungen" class="text-brand-700 hover:underline dark:text-brand-400">
-                                <?= $electricalInspectionCount > 0 ? $electricalInspectionCount . ' Prüfung(en) ansehen' : 'Noch keine Prüfung — jetzt erfassen' ?>
-                            </a>
-                            <?php if ($latestElectricalInspection !== null): ?>
-                                <?php $latestStatus = $latestElectricalInspection->status(); ?>
-                                <span class="ml-1 inline-flex items-center rounded-full <?= $latestStatus->badgeClasses() ?> px-2 py-0.5 text-xs font-medium">
-                                    <?= e($latestStatus->label()) ?>
-                                </span>
-                            <?php endif; ?>
-                        </dd>
-                    </div>
-                <?php endif; ?>
+                <?php /** @var \App\Application\Inspection\UnitInspectionState[] $inspectionStates Prüfungen (Migration 190) */ ?>
+                <div>
+                    <dt class="text-xs text-slate-400 dark:text-slate-500">Prüfungen</dt>
+                    <dd class="space-y-1 text-slate-800 dark:text-slate-200">
+                        <?php foreach ($inspectionStates ?? [] as $inspectionState): ?>
+                            <div>
+                                <a href="/inventurnummern/<?= e($inv->id) ?>/pruefungen?typ=<?= e($inspectionState->type->id) ?>" class="text-brand-700 hover:underline dark:text-brand-400"><?= e($inspectionState->type->name) ?></a>
+                                <span class="ml-1 inline-flex items-center rounded-full <?= $inspectionState->status->badgeClasses() ?> px-2 py-0.5 text-xs font-medium"><?= e($inspectionState->status->label()) ?></span>
+                                <?php if ($inspectionState->dueDate() !== null): ?><span class="text-xs text-slate-500 dark:text-slate-400">fällig <?= e($inspectionState->dueDate()->format('d.m.Y')) ?></span><?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                        <a href="/inventurnummern/<?= e($inv->id) ?>/pruefungen" class="text-xs text-brand-700 hover:underline dark:text-brand-400"><?= ($inspectionStates ?? []) === [] ? 'Keine Prüfungen zugeordnet — Verlauf ansehen' : 'Alle Prüfungen ansehen' ?></a>
+                    </dd>
+                </div>
             </dl>
         </div>
 

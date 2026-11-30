@@ -13,7 +13,7 @@
  * für Leitungen fest und werden serverseitig gesetzt (siehe
  * App\Application\Cable\CableArticleRules): Hersteller „Generisch“, immer
  * Zubehör, nicht einzeln vermietbar, kein Einkaufs-/Tagespreis, keine
- * Firmware, kein Rackeinbau, Elektroprüfung nach Leitungstyp, keine
+ * Firmware, kein Rackeinbau, Prüfungen nach Leitungstyp, keine
  * Schutzklasse.
  */
 
@@ -152,7 +152,7 @@ foreach ($cableSettings->types as $type) {
             <li>Hersteller „<?= e($genericManufacturer?->name ?? 'Generisch') ?>“</li>
             <li>Immer Zubehör – wird nicht als eigener Posten abgerechnet (kein Preis pro Einsatztag) und ist nicht einzeln vermietbar</li>
             <li>Kein Einkaufspreis, keine Firmware, nicht in ein Rack einbaubar</li>
-            <li>Elektroprüfung, wenn der Leitungstyp sie verlangt (ohne Schutzklasse) – analoge Multicores nie</li>
+            <li>Prüfungen (z. B. Elektroprüfung) wie beim Leitungstyp hinterlegt (ohne Schutzklasse) – analoge Multicores nie</li>
         </ul>
     </div>
 
@@ -173,10 +173,10 @@ foreach ($cableSettings->types as $type) {
     function update() {
         var entry = type.value ? config[type.value] : null;
         info.textContent = !entry ? '' : (entry.multicore
-            ? 'Elektroprüfung: nicht erforderlich (analoges Multicore).'
+            ? 'Prüfungen: nicht erforderlich (analoges Multicore).'
             : (entry.inspection
-                ? 'Elektroprüfung: erforderlich (vom Leitungstyp vorgegeben).'
-                : 'Elektroprüfung: nicht erforderlich (vom Leitungstyp vorgegeben).'));
+                ? 'Prüfungen: erforderlich (vom Leitungstyp vorgegeben).'
+                : 'Prüfungen: keine (vom Leitungstyp vorgegeben).'));
     }
     type.addEventListener('change', update);
     update();

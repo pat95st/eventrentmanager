@@ -126,7 +126,6 @@ final class ArticleAdImagePromptBuilderTest extends Unit
             heightUnits: $is19Inch ? 3 : null,
             installDepthCm: null,
             purchasePrice: null,
-            requiresElectricalInspection: false,
             protectionClass: null,
             hasFirmware: false,
             isBillable: $billable,

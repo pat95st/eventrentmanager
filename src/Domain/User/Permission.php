@@ -23,9 +23,12 @@ enum Permission: string
     // zur Veranstaltungsplanung als zur Material-Logistik gehören, siehe
     // architektur-und-setup.md Abschnitt „Minutenprogramme“).
     case Minutenprogramme = 'minutenprogramme';
-    // Nur Elektroprüfungen erfassen (Nutzerwunsch); der Benutzer wird dabei
-    // automatisch als Prüfer eingetragen. Artikelverwaltung darf das auch.
-    case Elektropruefung = 'elektropruefung';
+    // Inspections (migration 190, formerly "Elektroprüfung"): open the
+    // inspection menu and see inspections and due dates. Recording a type
+    // additionally needs one of its inspection rights (see
+    // App\Application\Inspection\InspectionAccess); the user is entered as
+    // inspector automatically.
+    case Pruefungen = 'pruefungen';
     // Techniker (Migration 134): sieht nur Veranstaltungen, für die er
     // angefragt oder eingeplant ist (ohne Abrechnungsdaten), kann dort
     // Ausgabe/Rückgabe machen und RMA-Vorgänge anlegen.
@@ -44,7 +47,7 @@ enum Permission: string
             self::Kundenverwaltung => 'Kundenverwaltung',
             self::AusgabeRuecknahme => 'Ausgabe und Rücknahme',
             self::Minutenprogramme => 'Minutenprogramme',
-            self::Elektropruefung => 'Elektroprüfung',
+            self::Pruefungen => 'Prüfungen',
             self::Techniker => 'Techniker',
             self::Fahrer => 'Fahrer',
             self::FahrtenbuchVerwalten => 'Fahrtenbuch verwalten',
@@ -54,6 +57,6 @@ enum Permission: string
     /** @return Permission[] Alle Rechte in fester Anzeigereihenfolge. */
     public static function all(): array
     {
-        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Elektropruefung, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten];
+        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten];
     }
 }

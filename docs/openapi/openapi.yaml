@@ -57,8 +57,8 @@ info:
     | `invoices:finalize` | Finalize & cancel invoices (assigns the invoice number, irreversible) |
     | `finance:read` | Read finance data (receipts, bank accounts, purchase orders) |
     | `finance:write` | Write finance data (receipts, purchase orders) |
-    | `inventory:read` | Read inventory & equipment (cases, racks, RMAs, electrical inspections, sales) |
-    | `inventory:write` | Record electrical inspections |
+    | `inventory:read` | Read inventory & equipment (cases, racks, RMAs, inspections, sales) |
+    | `inventory:write` | Record inspections |
     | `minute_programs:read` | Read minute programs |
     | `reports:read` | Read reports |
     | `email:send` | Send e-mails to customers (offers, invoices, dunning notices, packing lists) |
@@ -130,7 +130,7 @@ tags:
 - name: Finance
   description: Receipts, bank accounts and purchase orders. Scopes `finance:*`.
 - name: Inventory & equipment
-  description: Cases, racks, RMAs, electrical inspections, sales. Scopes `inventory:*`.
+  description: Cases, racks, RMAs, inspections, sales. Scopes `inventory:*`.
 - name: Reports
   description: Evaluations. Scope `reports:read`.
 - name: Player device
@@ -389,6 +389,20 @@ paths:
     $ref: paths/inventory.yaml#/~1api~1v1~1rmas
   /api/v1/rmas/{id}:
     $ref: paths/inventory.yaml#/~1api~1v1~1rmas~1{id}
+  /api/v1/inspections:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inspections
+  /api/v1/inspections/{id}:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inspections~1{id}
+  /api/v1/inspection-types:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inspection-types
+  /api/v1/inspection-types/{id}:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inspection-types~1{id}
+  /api/v1/inspection-regulations:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inspection-regulations
+  /api/v1/inspection-providers:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inspection-providers
+  /api/v1/inventory-numbers/{id}/inspections:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inventory-numbers~1{id}~1inspections
   /api/v1/electrical-inspections:
     $ref: paths/inventory.yaml#/~1api~1v1~1electrical-inspections
   /api/v1/electrical-inspections/{id}:

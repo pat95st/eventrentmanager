@@ -87,45 +87,52 @@ final class MariadbStatisticsReadModel implements StatisticsReadModelInterface
 
     public function inspectionDueDates(): array
     {
-        $numbers = $this->pdo->query(
-            'SELECT n.id, n.number, n.article_id
-             FROM inventory_numbers n
-             JOIN articles a ON a.id = n.article_id
+        // Units (not sold, active article and type) per assigned inspection type (migration 190).
+        $units = $this->pdo->query(
+            'SELECT n.id, n.number, n.article_id, t.id AS type_id, t.name AS type_name, t.due_soon_days,
+                    COALESCE(ait.interval_months, t.interval_months) AS interval_months
+             FROM article_inspection_types ait
+             JOIN inspection_types t ON t.id = ait.inspection_type_id AND t.is_active = 1
+             JOIN articles a ON a.id = ait.article_id AND a.is_active = 1
+             JOIN inventory_numbers n ON n.article_id = a.id
              LEFT JOIN sales s ON s.inventory_number_id = n.id
-             WHERE a.requires_electrical_inspection = 1 AND s.id IS NULL
-             ORDER BY n.number'
+             WHERE s.id IS NULL
+             ORDER BY n.number, t.sort_order'
         )->fetchAll();
-        if ($numbers === []) {
+        if ($units === []) {
             return [];
         }
 
-        // Letzte Prüfung je Exemplar (spätere Zeilen überschreiben frühere).
+        // Latest inspection per unit and type (later rows overwrite earlier ones).
         $latest = [];
         $inspections = $this->pdo->query(
-            'SELECT ei.inventory_number_id, ei.inspected_at, ei.validity_years, ei.passed
-             FROM electrical_inspections ei
-             JOIN inventory_numbers n ON n.id = ei.inventory_number_id
-             JOIN articles a ON a.id = n.article_id
-             WHERE a.requires_electrical_inspection = 1
-             ORDER BY ei.inspected_at, ei.created_at'
+            'SELECT inventory_number_id, inspection_type_id, inspected_at, interval_months, passed
+             FROM inspections
+             ORDER BY inspected_at, created_at'
         );
         foreach ($inspections->fetchAll() as $row) {
-            $latest[$row['inventory_number_id']] = $row;
+            $latest[$row['inventory_number_id'] . '|' . $row['inspection_type_id']] = $row;
         }
 
         $result = [];
-        foreach ($numbers as $number) {
-            $inspection = $latest[$number['id']] ?? null;
+        foreach ($units as $unit) {
+            $inspection = $latest[$unit['id'] . '|' . $unit['type_id']] ?? null;
+            if ($inspection === null && $unit['interval_months'] === null) {
+                continue; // type without interval and not inspected yet: nothing due
+            }
             $due = null;
-            if ($inspection !== null) {
+            if ($inspection !== null && $inspection['interval_months'] !== null) {
                 $due = (new DateTimeImmutable((string) $inspection['inspected_at']))
-                    ->modify('+' . max(0, (int) $inspection['validity_years']) . ' years')
+                    ->modify('+' . max(0, (int) $inspection['interval_months']) . ' months')
                     ->format('Y-m-d');
             }
             $result[] = [
-                'inventoryNumberId' => (string) $number['id'],
-                'number' => (string) $number['number'],
-                'articleId' => (string) $number['article_id'],
+                'inventoryNumberId' => (string) $unit['id'],
+                'number' => (string) $unit['number'],
+                'articleId' => (string) $unit['article_id'],
+                'typeName' => (string) $unit['type_name'],
+                'dueSoonDays' => (int) $unit['due_soon_days'],
+                'inspected' => $inspection !== null,
                 'dueDate' => $due,
                 'passed' => $inspection !== null ? (bool) $inspection['passed'] : null,
             ];

@@ -27,6 +27,8 @@ final class CableSettingsController
     public function __construct(
         private readonly CommandBus $commands,
         private readonly QueryBus $queries,
+        // Inspection types for the multi-select of a cable type (migration 190)
+        private readonly ?\App\Domain\Inspection\InspectionTypeRepositoryInterface $inspectionTypes = null,
     ) {
     }
 
@@ -34,6 +36,7 @@ final class CableSettingsController
     {
         echo View::page('settings/cables', [
             'settings' => $this->queries->ask(new GetCableSettings()),
+            'inspectionTypes' => $this->inspectionTypes?->findAll() ?? [],
         ], activeNav: 'settings-leitungen', title: 'Leitungen');
     }
 
@@ -44,7 +47,7 @@ final class CableSettingsController
             id: $id !== '' ? $id : null,
             name: $request->input('name', '') ?? '',
             description: $request->input('description'),
-            requiresElectricalInspection: $request->input('requires_electrical_inspection') !== null,
+            inspectionTypeIds: $request->inputArray('inspection_type_ids'),
             protectionClass: $request->input('protection_class'),
             connectorIds: $request->inputArray('connector_ids'),
             sortOrder: $request->input('sort_order'),
@@ -58,7 +61,7 @@ final class CableSettingsController
             id: null,
             name: $request->input('name', '') ?? '',
             description: $request->input('description'),
-            requiresElectricalInspection: $request->input('requires_electrical_inspection') !== null,
+            inspectionTypeIds: $request->inputArray('inspection_type_ids'),
             protectionClass: $request->input('protection_class'),
             connectorIds: $request->inputArray('connector_ids'),
             sortOrder: $request->input('sort_order'),

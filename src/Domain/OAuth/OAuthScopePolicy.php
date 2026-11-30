@@ -37,7 +37,7 @@ final class OAuthScopePolicy
                 S::CustomersRead, S::ArticlesRead, S::MasterDataRead,
             ],
             Permission::Minutenprogramme->value => [S::MinuteProgramsRead],
-            Permission::Elektropruefung->value => [S::InventoryRead, S::InventoryWrite, S::ArticlesRead],
+            Permission::Pruefungen->value => [S::InventoryRead, S::InventoryWrite, S::ArticlesRead],
         ];
     }
 

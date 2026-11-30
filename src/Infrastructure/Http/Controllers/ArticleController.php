@@ -81,7 +81,37 @@ final class ArticleController
         private readonly CustomerRepositoryInterface $customers,
         // Bundles (Migration 107): Bestandteile fürs Formular/die Detailseite.
         private readonly ?\App\Domain\Article\ArticleBundleComponentRepositoryInterface $bundleComponents = null,
+        // Inspections (migration 190): assigned inspection types of the article.
+        private readonly ?\App\Domain\Inspection\InspectionTypeRepositoryInterface $inspectionTypes = null,
+        private readonly ?\App\Domain\Inspection\InspectionAssignmentRepositoryInterface $inspectionAssignments = null,
     ) {
+    }
+
+    /**
+     * Inspections (migration 190): names of the assigned inspection types.
+     *
+     * @param string[] $articleIds
+     * @return array<string, string[]> article id => type names (with interval if article specific)
+     */
+    private function inspectionTypeNames(array $articleIds): array
+    {
+        if ($this->inspectionTypes === null || $this->inspectionAssignments === null || $articleIds === []) {
+            return [];
+        }
+        $names = [];
+        foreach ($this->inspectionTypes->findAll() as $type) {
+            $names[$type->id] = $type->name;
+        }
+        $result = [];
+        foreach ($this->inspectionAssignments->forArticles($articleIds) as $articleId => $assignments) {
+            foreach ($assignments as $typeId => $interval) {
+                if (isset($names[$typeId])) {
+                    $result[$articleId][] = $names[$typeId] . ($interval !== null ? ' (' . \App\Domain\Inspection\InspectionType::formatInterval($interval) . ')' : '');
+                }
+            }
+        }
+
+        return $result;
     }
 
     /** Exportiert die Preisliste (abrechenbare Artikel × Einsatztage-Staffelung) als PDF-Download. */
@@ -360,6 +390,8 @@ final class ArticleController
             // "New article > Analog multicore" only if a multicore cable type exists (migration 157).
             'hasAnalogMulticoreCableType' => $this->firstAnalogMulticoreCableTypeId() !== null,
             'articles' => $result->items,
+            // Inspections (migration 190): names of the assigned inspection types per article.
+            'articleInspectionTypeNames' => $this->inspectionTypeNames(array_map(static fn ($item) => $item->article->id, $result->items)),
             'manufacturers' => $manufacturers,
             'categories' => $categories,
             'search' => $search ?? '',
@@ -469,7 +501,8 @@ final class ArticleController
             weightUnit: $this->nullIfEmpty($request->input('weight_unit')),
             dimensions: $request->input('dimensions'),
             purchasePrice: $this->nullIfEmpty($request->input('purchase_price')),
-            requiresElectricalInspection: $request->input('requires_electrical_inspection') !== null,
+            inspectionTypeIds: $request->input('inspection_types_submitted') !== null ? $request->inputArray('inspection_type_ids') : null,
+            inspectionIntervals: $request->inputMap('inspection_intervals'),
             protectionClass: $this->nullIfEmpty($request->input('protection_class')),
             isBillable: $request->input('is_billable') !== null,
             dailyRentalPrice: $this->nullIfEmpty($request->input('daily_rental_price')),
@@ -597,6 +630,7 @@ final class ArticleController
 
         echo View::page('articles/show', [
             'detail' => $detail,
+            'articleInspectionTypeNames' => $this->inspectionTypeNames([$detail->article->id])[$detail->article->id] ?? [],
             'inventoryPageEntries' => array_slice($detail->inventoryNumbers, ($inventoryPage - 1) * $inventoryPageSize, $inventoryPageSize),
             'inventoryPage' => $inventoryPage,
             'inventoryPageSize' => $inventoryPageSize,
@@ -710,7 +744,8 @@ final class ArticleController
             weightUnit: $this->nullIfEmpty($request->input('weight_unit')),
             dimensions: $request->input('dimensions'),
             purchasePrice: $this->nullIfEmpty($request->input('purchase_price')),
-            requiresElectricalInspection: $request->input('requires_electrical_inspection') !== null,
+            inspectionTypeIds: $request->input('inspection_types_submitted') !== null ? $request->inputArray('inspection_type_ids') : null,
+            inspectionIntervals: $request->inputMap('inspection_intervals'),
             protectionClass: $this->nullIfEmpty($request->input('protection_class')),
             isBillable: $request->input('is_billable') !== null,
             dailyRentalPrice: $this->nullIfEmpty($request->input('daily_rental_price')),
@@ -1522,6 +1557,9 @@ final class ArticleController
             // Stromverteiler (Migration 117): Angaben direkt im Artikelformular.
             'powerDistributor' => $article !== null && !$article->isBundle ? $this->queries->ask(new \App\Application\PowerDistributor\Query\GetPowerDistributor($article->id)) : null,
             'powerDistributorCategoryId' => $this->queries->ask(new \App\Application\Category\Query\GetPowerDistributorCategoryId()),
+            // Inspections (migration 190)
+            'inspectionTypes' => $this->inspectionTypes?->findAll() ?? [],
+            'articleInspectionAssignments' => $article !== null ? ($this->inspectionAssignments?->forArticle($article->id) ?? []) : [],
             // Leitungen (Migration 125): Typ, Länge, Steckverbinder direkt im Artikelformular.
             'cable' => $article !== null && !$article->isBundle ? $this->articleCable($article->id) : null,
             'cableCategoryId' => $this->queries->ask(new \App\Application\Category\Query\GetCableCategoryId()),
@@ -1554,7 +1592,8 @@ final class ArticleController
             'weight_unit' => $command->weightUnit,
             'dimensions' => $command->dimensions,
             'purchase_price' => $command->purchasePrice,
-            'requires_electrical_inspection' => $command->requiresElectricalInspection,
+            'inspection_type_ids' => $command->inspectionTypeIds,
+            'inspection_intervals' => $command->inspectionIntervals,
             'protection_class' => $command->protectionClass,
             'is_billable' => $command->isBillable,
             'daily_rental_price' => $command->dailyRentalPrice,

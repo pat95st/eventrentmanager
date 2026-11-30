@@ -29,6 +29,7 @@ final class McpToolboxTest extends Unit
         'invoices' => \App\Infrastructure\Http\Controllers\Api\InvoiceApiController::class,
         'finance' => \App\Infrastructure\Http\Controllers\Api\FinanceApiController::class,
         'inventory' => \App\Infrastructure\Http\Controllers\Api\InventoryApiController::class,
+        'inspections' => \App\Infrastructure\Http\Controllers\Api\InspectionApiController::class,
         'reports' => \App\Infrastructure\Http\Controllers\Api\ReportApiController::class,
     ];
 
@@ -223,7 +224,7 @@ final class McpToolboxTest extends Unit
         $result = $tool->call(['number' => ' LS-0042 '], $this->context([ApiScope::ArticlesRead]));
         $this->assertSame('in1', $result['id']);
         $this->assertSame('https://verleih.test/artikel/a9', $result['url']);
-        $this->assertArrayNotHasKey('electrical_inspections', $result, 'inspections need inventory:read');
+        $this->assertArrayNotHasKey('inspections', $result, 'inspections need inventory:read');
 
         $this->expectException(McpToolError::class);
         $tool->call(['number' => 'nope'], $this->context([ApiScope::ArticlesRead]));

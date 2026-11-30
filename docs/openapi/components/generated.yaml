@@ -132,7 +132,6 @@ Article:
     - "height_units"
     - "install_depth_cm"
     - "purchase_price"
-    - "requires_electrical_inspection"
     - "protection_class"
     - "has_firmware"
     - "daily_rental_price"
@@ -180,8 +179,6 @@ Article:
     purchase_price:
       type: "string"
       nullable: true
-    requires_electrical_inspection:
-      type: "boolean"
     protection_class:
       type: "string"
       enum:
@@ -1755,7 +1752,7 @@ Rma:
       format: "date-time"
 ElectricalInspection:
   type: "object"
-  description: "Electrical inspection (DGUV V3)"
+  description: "Electrical inspection in the former format (deprecated)"
   required:
     - "id"
     - "inventory_number_id"
@@ -1806,6 +1803,183 @@ ElectricalInspection:
     updated_at:
       type: "string"
       format: "date-time"
+Inspection:
+  type: "object"
+  description: "Recorded inspection with value snapshots"
+  required:
+    - "id"
+    - "inventory_number_id"
+    - "inspection_type_id"
+    - "inspected_at"
+    - "interval_months"
+    - "passed"
+    - "override_reason"
+    - "inspector_user_id"
+    - "inspector_name"
+    - "provider_id"
+    - "notes"
+    - "created_by_user_id"
+    - "values"
+    - "created_at"
+    - "updated_at"
+  properties:
+    id:
+      type: "string"
+    inventory_number_id:
+      type: "string"
+    inspection_type_id:
+      type: "string"
+    inspected_at:
+      type: "string"
+      format: "date-time"
+    interval_months:
+      type: "integer"
+      nullable: true
+    passed:
+      type: "boolean"
+    override_reason:
+      type: "string"
+      nullable: true
+    inspector_user_id:
+      type: "string"
+      nullable: true
+    inspector_name:
+      type: "string"
+      nullable: true
+    provider_id:
+      type: "string"
+      nullable: true
+    notes:
+      type: "string"
+      nullable: true
+    created_by_user_id:
+      type: "string"
+      nullable: true
+    values:
+      type: "array"
+      items: {}
+    created_at:
+      type: "string"
+      format: "date-time"
+    updated_at:
+      type: "string"
+      format: "date-time"
+InspectionValue:
+  type: "object"
+  description: "Recorded value of an inspection (label, unit and limits as at the time of the inspection)"
+  required:
+    - "id"
+    - "field_id"
+    - "label"
+    - "field_type"
+    - "unit"
+    - "min_value"
+    - "max_value"
+    - "expected_bool"
+    - "value"
+    - "sort_order"
+  properties:
+    id:
+      type: "string"
+    field_id:
+      type: "string"
+      nullable: true
+    label:
+      type: "string"
+    field_type:
+      type: "string"
+      enum:
+        - "number"
+        - "boolean"
+        - "text"
+    unit:
+      type: "string"
+      nullable: true
+    min_value:
+      type: "string"
+      nullable: true
+    max_value:
+      type: "string"
+      nullable: true
+    expected_bool:
+      type: "boolean"
+      nullable: true
+    value:
+      type: "string"
+      nullable: true
+    sort_order:
+      type: "integer"
+InspectionRegulation:
+  type: "object"
+  description: "Regulation, e.g. DGUV Vorschrift 3"
+  required:
+    - "id"
+    - "code"
+    - "title"
+    - "url"
+    - "is_active"
+    - "sort_order"
+  properties:
+    id:
+      type: "string"
+    code:
+      type: "string"
+    title:
+      type: "string"
+      nullable: true
+    url:
+      type: "string"
+      nullable: true
+    is_active:
+      type: "boolean"
+    sort_order:
+      type: "integer"
+InspectionProvider:
+  type: "object"
+  description: "Inspection service provider"
+  required:
+    - "id"
+    - "name"
+    - "contact_person"
+    - "street"
+    - "postal_code"
+    - "city"
+    - "phone"
+    - "email"
+    - "notes"
+    - "is_active"
+    - "inspection_type_ids"
+  properties:
+    id:
+      type: "string"
+    name:
+      type: "string"
+    contact_person:
+      type: "string"
+      nullable: true
+    street:
+      type: "string"
+      nullable: true
+    postal_code:
+      type: "string"
+      nullable: true
+    city:
+      type: "string"
+      nullable: true
+    phone:
+      type: "string"
+      nullable: true
+    email:
+      type: "string"
+      nullable: true
+    notes:
+      type: "string"
+      nullable: true
+    is_active:
+      type: "boolean"
+    inspection_type_ids:
+      type: "array"
+      items: {}
 Sale:
   type: "object"
   description: "Sale"
@@ -2073,9 +2247,10 @@ ArticleInput:
     purchase_price:
       type: "string"
       nullable: true
-    requires_electrical_inspection:
-      type: "boolean"
-      default: false
+    inspection_type_ids:
+      type: "array"
+      items: {}
+      nullable: true
     protection_class:
       type: "string"
       nullable: true
@@ -2122,6 +2297,9 @@ ArticleInput:
         - "19"
         - "9.5"
         - ""
+    inspection_intervals:
+      type: "array"
+      items: {}
 ArticlePatch:
   type: "object"
   description: "Update article (only the fields sent)"
@@ -2150,9 +2328,10 @@ ArticlePatch:
     purchase_price:
       type: "string"
       nullable: true
-    requires_electrical_inspection:
-      type: "boolean"
-      default: false
+    inspection_type_ids:
+      type: "array"
+      items: {}
+      nullable: true
     protection_class:
       type: "string"
       nullable: true
@@ -2199,6 +2378,9 @@ ArticlePatch:
         - "19"
         - "9.5"
         - ""
+    inspection_intervals:
+      type: "array"
+      items: {}
 InventoryNumberInput:
   type: "object"
   description: "New inventory number (the number is assigned automatically)"
@@ -3307,3 +3489,35 @@ ElectricalInspectionInput:
     notes:
       type: "string"
       nullable: true
+InspectionInput:
+  type: "object"
+  description: "Record inspection (values: object of inspection field id => value, yes/no as true/false)"
+  required:
+    - "inspection_type_id"
+  properties:
+    inspection_type_id:
+      type: "string"
+    inspected_at:
+      type: "string"
+      nullable: true
+    interval_months:
+      type: "string"
+      nullable: true
+    passed:
+      type: "boolean"
+      nullable: true
+    override_reason:
+      type: "string"
+      nullable: true
+    provider_id:
+      type: "string"
+      nullable: true
+    inspector_name:
+      type: "string"
+      nullable: true
+    notes:
+      type: "string"
+      nullable: true
+    values:
+      type: "array"
+      items: {}

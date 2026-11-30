@@ -5,15 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Article;
 
 /**
- * Schutzklasse (DIN VDE 0106/0140) eines Artikels, der elektrisch geprüft
- * werden muss (siehe Article::$requiresElectricalInspection). Nur relevant/
- * gepflegt, wenn requiresElectricalInspection = true — bei false bleibt
- * Article::$protectionClass immer null (siehe CreateArticleHandler/
- * UpdateArticleHandler).
- *
- * Wird für den bei jeder Elektroprüfung einzeln erfassten Isolationswiderstand
- * benötigt, da dessen Mindestwert je Schutzklasse unterschiedlich ist (siehe
- * ElectricalInspection::measurementWarnings()).
+ * Schutzklasse (DIN VDE 0106/0140) eines Artikels. Maintained when inspection
+ * types are assigned to the article (migration 190): inspection fields can be
+ * restricted to protection classes and have limits per class (e.g. the
+ * minimum insulation resistance of the electrical inspection), see
+ * App\Domain\Inspection\InspectionField.
  */
 enum ProtectionClass: string
 {

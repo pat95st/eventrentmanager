@@ -625,7 +625,7 @@ final class McpToolbox
             new McpTool(
                 'get_inventory_number',
                 'Get inventory number',
-                'Returns one unit of an article (Inventurnummer) by id or by its number as printed on the label, with article, storage location, current value and — with the inventory:read scope — its electrical inspections (E-Prüfungen, DGUV V3).',
+                'Returns one unit of an article (Inventurnummer) by id or by its number as printed on the label, with article, storage location, current value and — with the inventory:read scope — its inspections (Prüfungen, e.g. Elektroprüfung DGUV V3) and their status per assigned inspection type.',
                 McpSchemas::object([
                     'inventory_number_id' => McpSchemas::id('Id of the inventory number.'),
                     'number' => ['type' => 'string', 'description' => 'The inventory number itself, e.g. as on the label (alternative to inventory_number_id).'],
@@ -644,7 +644,9 @@ final class McpToolbox
                     }
                     $data = $this->api($ctx, 'articles', 'showInventoryNumber', ['id' => $id])['data'];
                     if ($ctx->allows(S::InventoryRead)) {
-                        $data['electrical_inspections'] = $this->api($ctx, 'inventory', 'inventoryNumberInspections', ['id' => $id], ['sort' => '-inspected_at', 'page_size' => '20'])['data'] ?? [];
+                        $inspections = $this->api($ctx, 'inspections', 'forInventoryNumber', ['id' => $id], ['sort' => '-inspected_at', 'page_size' => '20']);
+                        $data['inspections'] = $inspections['data'] ?? [];
+                        $data['inspection_status'] = $inspections['meta']['status'] ?? [];
                     }
                     $articleId = is_array($data['article'] ?? null) ? (string) ($data['article']['id'] ?? '') : '';
 
@@ -664,16 +666,25 @@ final class McpToolbox
                 fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'inventory', 'rmas', array_filter(['sort' => '-created_at', 'status' => self::optStr($args, 'status')], static fn ($v) => $v !== null), static fn (array $r): array => self::compact($r)),
             ),
             new McpTool(
-                'record_electrical_inspection',
-                'Record electrical inspection',
-                'Records an electrical inspection (E-Prüfung, DGUV V3) of a unit. inspected_at defaults to today; validity_years is 1 or 2 (years until the next inspection); measured values as decimal numbers.',
-                McpSchemas::input('ElectricalInspectionInput', [
+                'list_inspection_types',
+                'List inspection types',
+                'Lists the inspection types (Prüfungen, e.g. Elektroprüfung, TÜV-Prüfung Traversenlift) with the values to record (fields with id, type number/boolean/text, unit, limits), interval and failure actions. Needed for record_inspection.',
+                McpSchemas::object(McpSchemas::paging()),
+                [S::InventoryRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'inspections', 'types', [], static fn (array $r): array => $r),
+            ),
+            new McpTool(
+                'record_inspection',
+                'Record inspection',
+                'Records an inspection (Prüfung) of a unit. inspection_type_id from list_inspection_types; values maps field ids to values (numbers as decimal, yes/no as true/false). inspected_at defaults to today, interval_months to the default of the type. Without passed the result follows the limits; passed despite a violated limit needs override_reason. Failure actions of the type (block, RMA, notification) apply.',
+                McpSchemas::input('InspectionInput', [
                     'inventory_number_id' => McpSchemas::id('Id of the inventory number (see get_inventory_number).'),
-                    'validity_years' => ['type' => ['string', 'integer'], 'enum' => ['1', '2', 1, 2], 'description' => 'Years until the next inspection.'],
-                ], ['inventory_number_id', 'validity_years']),
+                    'values' => ['type' => 'object', 'description' => 'Inspection field id => value.', 'additionalProperties' => ['type' => ['string', 'number', 'boolean']]],
+                ], ['inventory_number_id']),
                 [S::InventoryWrite],
                 false,
-                fn (array $args, McpToolContext $ctx): array => self::compact($this->api($ctx, 'inventory', 'storeInspection', ['id' => self::str($args, 'inventory_number_id')], [], self::without($args, 'inventory_number_id') + ['inspected_at' => $this->now()->format('Y-m-d')])['data']),
+                fn (array $args, McpToolContext $ctx): array => self::compact($this->api($ctx, 'inspections', 'store', ['id' => self::str($args, 'inventory_number_id')], [], self::without($args, 'inventory_number_id') + ['inspected_at' => $this->now()->format('Y-m-d')])['data']),
             ),
         ];
     }

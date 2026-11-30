@@ -13,12 +13,15 @@ use App\Domain\Article\ProtectionClass;
  */
 final class CableType
 {
-    /** @param string[] $connectorIds erlaubte Steckverbindertypen */
+    /**
+     * @param string[] $connectorIds erlaubte Steckverbindertypen
+     * @param string[] $inspectionTypeIds inspection types for cables of this type (migration 190)
+     */
     public function __construct(
         public readonly string $id,
         public string $name,
         public ?string $description,
-        public bool $requiresElectricalInspection,
+        public array $inspectionTypeIds,
         public ?ProtectionClass $protectionClass,
         public array $connectorIds,
         public int $sortOrder = 0,
@@ -27,10 +30,19 @@ final class CableType
     ) {
     }
 
-    /** Effective inspection rule: analog multicores never need an electrical inspection. */
+    /**
+     * Effective inspection types: analog multicores never need an inspection.
+     *
+     * @return string[]
+     */
+    public function effectiveInspectionTypeIds(): array
+    {
+        return $this->isAnalogMulticore ? [] : array_values($this->inspectionTypeIds);
+    }
+
     public function requiresInspection(): bool
     {
-        return $this->requiresElectricalInspection && !$this->isAnalogMulticore;
+        return $this->effectiveInspectionTypeIds() !== [];
     }
 
     public function allowsConnector(string $connectorId): bool

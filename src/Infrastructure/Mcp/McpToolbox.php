@@ -25,8 +25,8 @@ use RuntimeException;
  * scopes are the ones of the corresponding REST routes (ApiRoutes).
  *
  * Deliberately not offered: finalizing/cancelling invoices, sending e-mails,
- * deleting anything, changing articles/master data, writing receipts and
- * purchase orders. Results are compact (empty fields dropped, lists reduced
+ * deleting anything, changing master data other than articles, categories
+ * and manufacturers, writing receipts and purchase orders. Results are compact (empty fields dropped, lists reduced
  * to the essential fields) and carry a "url" to the page in the web
  * interface instead of PDFs.
  */
@@ -203,6 +203,83 @@ final class McpToolbox
 
                     return ['items' => $items];
                 },
+            ),
+            new McpTool(
+                'create_article',
+                'Create article',
+                'Creates an article (Artikel = equipment type, e.g. a speaker model) in the catalogue. Required: name, manufacturer_id (list_manufacturers; create_manufacturer if missing) and prefix (short code for the generated inventory numbers, e.g. "K12"). Set category_id (list_categories) and daily_rental_price (EUR per day) so the article can be rented and priced. Search first (search_articles) to avoid duplicates. The units in stock are added afterwards with add_inventory_number. Special details (power distributor, cable, stagebox, mixing console) and images only in the web interface.',
+                McpSchemas::input('ArticleInput', [
+                    'manufacturer_id' => McpSchemas::id('Manufacturer id (see list_manufacturers).'),
+                    'category_id' => McpSchemas::id('Category id (see list_categories).'),
+                ]),
+                [S::ArticlesWrite],
+                false,
+                function (array $args, McpToolContext $ctx) use ($articleUrl): array {
+                    $data = $this->api($ctx, 'articles', 'store', [], [], $args)['data'];
+                    unset($data['images']);
+
+                    return self::compact($data) + ['url' => $articleUrl($ctx, (string) $data['id'])];
+                },
+            ),
+            new McpTool(
+                'update_article',
+                'Update article',
+                'Changes an article. Only the fields sent are changed. Sending "bundle_components" replaces all components of a bundle.',
+                McpSchemas::input('ArticlePatch', ['article_id' => McpSchemas::id('Article id.')], ['article_id']),
+                [S::ArticlesWrite],
+                false,
+                function (array $args, McpToolContext $ctx) use ($articleUrl): array {
+                    $data = $this->api($ctx, 'articles', 'update', ['id' => self::str($args, 'article_id')], [], self::without($args, 'article_id'))['data'];
+                    unset($data['images']);
+
+                    return self::compact($data) + ['url' => $articleUrl($ctx, (string) $data['id'])];
+                },
+                idempotent: true,
+            ),
+            new McpTool(
+                'add_inventory_number',
+                'Add inventory number',
+                'Adds one unit (Inventurnummer) to an article, i.e. one more piece in stock; the number is assigned automatically from the prefixes. Call it once per unit.',
+                McpSchemas::input('InventoryNumberInput', ['article_id' => McpSchemas::id('Article id (see search_articles).')], ['article_id']),
+                [S::ArticlesWrite],
+                false,
+                fn (array $args, McpToolContext $ctx): array => self::compact($this->api($ctx, 'articles', 'storeInventoryNumber', ['id' => self::str($args, 'article_id')], [], self::without($args, 'article_id'))['data']) + ['url' => $articleUrl($ctx, self::str($args, 'article_id'))],
+            ),
+            new McpTool(
+                'list_categories',
+                'List categories',
+                'Lists the article categories (Kategorien) with id, name and parent category. Needed for create_article.',
+                McpSchemas::object(['query' => ['type' => 'string', 'description' => 'Search text (case-insensitive substring of the name).']] + McpSchemas::paging()),
+                [S::ArticlesRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'categories', 'index', [], static fn (array $c): array => self::pick($c, ['id', 'name', 'parent_id'])),
+            ),
+            new McpTool(
+                'create_category',
+                'Create category',
+                'Creates an article category (Kategorie). Check list_categories first to avoid duplicates.',
+                McpSchemas::input('CategoryInput', ['parent_id' => McpSchemas::id('Parent category id (optional, see list_categories).')]),
+                [S::ArticlesWrite],
+                false,
+                fn (array $args, McpToolContext $ctx): array => self::compact($this->api($ctx, 'categories', 'store', [], [], $args)['data']),
+            ),
+            new McpTool(
+                'list_manufacturers',
+                'List manufacturers',
+                'Lists the manufacturers (Hersteller) with id, name and prefix. Needed for create_article.',
+                McpSchemas::object(['query' => ['type' => 'string', 'description' => 'Search text (case-insensitive substring of name or prefix).']] + McpSchemas::paging()),
+                [S::ArticlesRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'manufacturers', 'index', [], static fn (array $m): array => self::pick($m, ['id', 'name', 'prefix', 'is_generic'])),
+            ),
+            new McpTool(
+                'create_manufacturer',
+                'Create manufacturer',
+                'Creates a manufacturer (Hersteller). "prefix" is the short code that starts the generated inventory numbers of its articles (e.g. "BOS"). Check list_manufacturers first to avoid duplicates.',
+                McpSchemas::input('ManufacturerInput'),
+                [S::ArticlesWrite],
+                false,
+                fn (array $args, McpToolContext $ctx): array => self::compact($this->api($ctx, 'manufacturers', 'store', [], [], $args)['data']),
             ),
         ];
     }

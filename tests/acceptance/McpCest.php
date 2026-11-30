@@ -55,12 +55,23 @@ final class McpCest
         $token = $I->haveApiToken(['customers:read', 'customers:write', 'articles:read', 'articles:write', 'master_data:write', 'rentals:read', 'rentals:write', 'sales:read', 'sales:write'], mcpAllowed: true);
         $I->updateInDatabase('api_settings', ['mcp_enabled' => 1], ['id' => 1]);
 
-        // Articles cannot be created via MCP: set one up through the REST API.
-        [, $manufacturer] = $I->sendApiRequest('POST', '/manufacturers', $token, ['name' => 'Acme', 'prefix' => 'ACM']);
-        [, $article] = $I->sendApiRequest('POST', '/articles', $token, ['name' => 'Topteil', 'manufacturer_id' => $manufacturer['data']['id'], 'prefix' => 'TOP', 'daily_rental_price' => '25.00']);
-        $articleId = $article['data']['id'];
-        $I->sendApiRequest('POST', '/articles/' . $articleId . '/inventory-numbers', $token, []);
-        $I->sendApiRequest('POST', '/articles/' . $articleId . '/inventory-numbers', $token, []);
+        // Set up the catalogue via MCP: manufacturer, article and two units.
+        [$isError, $manufacturer] = $I->callMcpTool($token, 'create_manufacturer', ['name' => 'Acme', 'prefix' => 'ACM']);
+        $I->assertFalse($isError, (string) json_encode($manufacturer));
+        [, $manufacturers] = $I->callMcpTool($token, 'list_manufacturers', ['query' => 'acme']);
+        $I->assertSame($manufacturer['id'], $manufacturers['items'][0]['id']);
+        [$isError, $article] = $I->callMcpTool($token, 'create_article', ['name' => 'Topteil', 'manufacturer_id' => $manufacturer['id'], 'prefix' => 'TOP', 'daily_rental_price' => '25.00']);
+        $I->assertFalse($isError, (string) json_encode($article));
+        $articleId = $article['id'];
+        $I->assertStringEndsWith('/artikel/' . $articleId, $article['url']);
+        foreach ([1, 2] as $unit) {
+            [$isError, $inventoryNumber] = $I->callMcpTool($token, 'add_inventory_number', ['article_id' => $articleId]);
+            $I->assertFalse($isError, (string) json_encode($inventoryNumber));
+        }
+        [$isError, $updated] = $I->callMcpTool($token, 'update_article', ['article_id' => $articleId, 'description' => 'Aktives Topteil']);
+        $I->assertFalse($isError, (string) json_encode($updated));
+        $I->assertSame('Aktives Topteil', $updated['description']);
+        $I->assertSame('25.00', $updated['daily_rental_price'], 'fields not sent are kept');
 
         [$isError, $customer] = $I->callMcpTool($token, 'create_customer', ['type' => 'privat', 'first_name' => 'Anna', 'last_name' => 'Müller', 'street' => 'Hauptstr. 1', 'postal_code' => '90402', 'city' => 'Nürnberg']);
         $I->assertFalse($isError, (string) json_encode($customer));

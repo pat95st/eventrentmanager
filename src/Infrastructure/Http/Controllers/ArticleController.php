@@ -894,21 +894,74 @@ final class ArticleController
         Response::redirect('/artikel/' . $id);
     }
 
+    /**
+     * Upload one or more article images (multi-select or drag and drop).
+     *
+     * Accepts "images[]" (multiple) as well as the legacy single field "image".
+     * The drag-and-drop zone on the article page sends one file per fetch()
+     * request (X-Requested-With) so large batches stay within
+     * post_max_size/max_file_uploads; those requests get a JSON response
+     * instead of a redirect with flash messages.
+     */
     public function uploadImage(Request $request): void
     {
         $articleId = $request->param('id');
-        $file = $request->file('image');
+        $ajax = $request->ajax;
 
-        if ($file !== null) {
+        $files = $request->fileList('images');
+        if ($files === [] && ($single = $request->file('images') ?? $request->file('image')) !== null) {
+            $files = [$single];
+        }
+
+        if ($files === []) {
+            if ($ajax) {
+                Response::json(['added' => 0, 'errors' => [t('articles.show.images_flash_none_selected')]], 422);
+
+                return;
+            }
+            Flash::error(t('articles.show.images_flash_none_selected'));
+            Response::redirect('/artikel/' . $articleId);
+
+            return;
+        }
+
+        $added = 0;
+        $errors = [];
+        foreach ($files as $file) {
+            if ($file['error'] !== UPLOAD_ERR_OK) {
+                $errors[] = $file['name'] . ': ' . t('articles.show.images_upload_failed');
+                continue;
+            }
             try {
                 $this->commands->dispatch(new AddArticleImage($articleId, $file));
+                $added++;
             } catch (ValidationException $e) {
-                Flash::error(implode(' ', $e->errors()));
+                $errors[] = $file['name'] . ': ' . implode(' ', $e->errors());
             } catch (NotFoundException $e) {
+                if ($ajax) {
+                    Response::json(['added' => $added, 'errors' => [$e->getMessage()]], 404);
+
+                    return;
+                }
                 Response::notFound($e->getMessage());
 
                 return;
             }
+        }
+
+        if ($ajax) {
+            Response::json(['added' => $added, 'errors' => $errors], $added === 0 ? 422 : 200);
+
+            return;
+        }
+
+        if ($added > 0) {
+            Flash::success($added === 1
+                ? t('articles.show.images_flash_added_one')
+                : t('articles.show.images_flash_added_many', ['count' => (string) $added]));
+        }
+        if ($errors !== []) {
+            Flash::error(implode(' ', $errors));
         }
 
         Response::redirect('/artikel/' . $articleId);

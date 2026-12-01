@@ -419,6 +419,23 @@ ausgeführt werden — zieht automatisch alle noch fehlenden Migrationen aus
 `database/migrations/` nach (nutzt denselben `MigrationRunner` wie der
 Installer, über die bestehende `storage/database.yaml`-Konfiguration).
 
+**Migrationen bisher per Hand eingespielt?** Dann fehlen sie in der Tabelle
+`schema_migrations`, und `php bin/migrate.php` würde sie erneut ausführen.
+Einmalig vorher
+
+```bash
+php bin/mark-applied-migrations.php
+```
+
+ausführen: Das Skript leitet aus jeder noch nicht eingetragenen Migration die
+erwarteten Tabellen, Spalten (inkl. Typ bei `MODIFY`), Indizes und
+Constraints ab und vergleicht sie mit `information_schema`. Ohne Option wird
+nur berichtet; mit `--apply` werden die nachweislich eingespielten Migrationen
+eingetragen. Reine Daten-Migrationen (nur `INSERT`/`UPDATE`) lassen sich nicht
+am Schema prüfen und werden nur mit `--include-unverifiable` mit eingetragen.
+Als „TEILWEISE“ oder „FEHLT“ gemeldete Migrationen bleiben offen und müssen
+vor `php bin/migrate.php` geprüft bzw. von Hand vervollständigt werden.
+
 ---
 
 **Manueller Weg (alternativ, z. B. für eine komplett neue Installation ohne

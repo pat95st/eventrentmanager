@@ -104,7 +104,8 @@ $formatBytes = static function (int $bytes): string {
                 class="rounded-md border border-brand-600 px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300 dark:hover:bg-slate-800">
             <?= e(t('settings.image_optimization.existing.start')) ?>
         </button>
-        <span id="optimize_spinner" class="loading-spinner hidden text-brand-600 dark:text-brand-400" aria-hidden="true"></span>
+        <?php // Wrapper toggles visibility: loading-indicator.js injects .loading-spinner { display: inline-block } after Tailwind, which overrides "hidden" on the spinner itself. ?>
+        <span id="optimize_spinner" class="hidden" aria-hidden="true"><span class="loading-spinner text-brand-600 dark:text-brand-400"></span></span>
     </div>
 
     <div id="optimize_progress" class="hidden space-y-2">

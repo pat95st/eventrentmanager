@@ -495,10 +495,22 @@ $sectionClose = '</div></details>';
             </div>
         <?php endif; ?>
 
-        <!-- Bilder -->
-        <div class="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <!-- Bilder (whole card is a drop zone for several images at once) -->
+        <div data-image-dropzone
+             data-upload-url="/artikel/<?= e($article->id) ?>/bilder"
+             data-csrf="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>"
+             data-status-uploading="<?= e(t('articles.show.images_uploading')) ?>"
+             data-status-done-errors="<?= e(t('articles.show.images_done_with_errors')) ?>"
+             data-error-generic="<?= e(t('articles.show.images_upload_failed')) ?>"
+             class="relative rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <div data-image-drop-overlay class="pointer-events-none absolute inset-0 z-10 hidden items-center justify-center rounded-lg border-2 border-dashed border-brand-500 bg-brand-50/90 text-sm font-medium text-brand-700 dark:bg-slate-900/90 dark:text-brand-400">
+                <?= e(t('articles.show.images_drop_here')) ?>
+            </div>
             <h2 class="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-300"><?= e(t('articles.show.images_title')) ?></h2>
-            <p class="mb-3 text-xs text-slate-400 dark:text-slate-500"><?= e(t('articles.show.document_image_hint')) ?></p>
+            <p class="mb-1 text-xs text-slate-400 dark:text-slate-500"><?= e(t('articles.show.document_image_hint')) ?></p>
+            <p class="mb-3 text-xs text-slate-400 dark:text-slate-500"><?= e(t('articles.show.images_drop_hint')) ?></p>
+            <div data-image-upload-status class="mb-3 hidden text-xs text-slate-600 dark:text-slate-300" role="status" aria-live="polite"></div>
+            <ul data-image-upload-errors class="mb-3 hidden list-disc pl-5 text-xs text-red-600 dark:text-red-400"></ul>
             <div class="flex flex-wrap gap-3">
                 <?php foreach ($article->images as $image): ?>
                     <?php $isDocumentImage = $article->documentImageId === $image->id; ?>
@@ -526,12 +538,12 @@ $sectionClose = '</div></details>';
                     </div>
                 <?php endforeach; ?>
 
-                <form method="post" action="/artikel/<?= e($article->id) ?>/bilder" enctype="multipart/form-data">
+                <form method="post" action="/artikel/<?= e($article->id) ?>/bilder" enctype="multipart/form-data" data-image-upload-form>
                   <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
-                    <label class="flex h-24 w-24 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-slate-300 text-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-500 dark:hover:bg-slate-800">
+                    <label class="flex h-24 w-24 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-slate-300 text-center text-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-500 dark:hover:bg-slate-800">
                         <span class="text-xl leading-none">+</span>
-                        <span class="mt-1 text-[11px]"><?= e(t('articles.show.add_image')) ?></span>
-                        <input type="file" name="image" accept="image/*" class="hidden" onchange="this.form.submit()">
+                        <span class="mt-1 px-1 text-[11px]"><?= e(t('articles.show.add_images')) ?></span>
+                        <input type="file" name="images[]" accept="image/*" multiple class="hidden" data-image-upload-input onchange="this.form.submit()">
                     </label>
                 </form>
             </div>
@@ -1916,6 +1928,143 @@ $sectionClose = '</div></details>';
             try { window.localStorage.setItem(storageKey, JSON.stringify(list)); } catch (e) { /* storage unavailable */ }
         });
     });
+})();
+</script>
+<script>
+(function () {
+    // Article images: drop several files onto the images card (or pick several
+    // in the file dialog). Files are uploaded one per request so large batches
+    // stay within post_max_size/max_file_uploads; without JavaScript the form
+    // still submits all selected files at once.
+    var zone = document.querySelector('[data-image-dropzone]');
+    if (!zone || !window.fetch || !window.FormData) {
+        return;
+    }
+    var overlay = zone.querySelector('[data-image-drop-overlay]');
+    var statusEl = zone.querySelector('[data-image-upload-status]');
+    var errorList = zone.querySelector('[data-image-upload-errors]');
+    var input = zone.querySelector('[data-image-upload-input]');
+    var busy = false;
+    var dragDepth = 0;
+
+    function hasFiles(event) {
+        var types = event.dataTransfer && event.dataTransfer.types;
+        return !!types && Array.prototype.indexOf.call(types, 'Files') !== -1;
+    }
+    function showOverlay(visible) {
+        overlay.classList.toggle('hidden', !visible);
+        overlay.classList.toggle('flex', visible);
+    }
+    function setStatus(text) {
+        statusEl.textContent = text;
+        statusEl.classList.toggle('hidden', text === '');
+    }
+    function format(template, values) {
+        return template.replace(/\{(\w+)\}/g, function (match, key) {
+            return Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : match;
+        });
+    }
+
+    function uploadOne(file) {
+        var data = new FormData();
+        data.append('csrf_token', zone.getAttribute('data-csrf'));
+        data.append('images[]', file, file.name);
+        return fetch(zone.getAttribute('data-upload-url'), {
+            method: 'POST',
+            body: data,
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        }).then(function (response) {
+            return response.json().catch(function () {
+                return { added: 0, errors: [file.name + ': ' + zone.getAttribute('data-error-generic')] };
+            });
+        }, function () {
+            return { added: 0, errors: [file.name + ': ' + zone.getAttribute('data-error-generic')] };
+        });
+    }
+
+    function uploadAll(fileList) {
+        var files = Array.prototype.filter.call(fileList, function (file) {
+            return file.type === '' || file.type.indexOf('image/') === 0;
+        });
+        if (busy || files.length === 0) {
+            return;
+        }
+        busy = true;
+        errorList.innerHTML = '';
+        errorList.classList.add('hidden');
+        var added = 0;
+        var errors = [];
+        var index = 0;
+
+        function next() {
+            if (index >= files.length) {
+                busy = false;
+                if (errors.length === 0) {
+                    window.location.reload();
+                    return;
+                }
+                setStatus(format(zone.getAttribute('data-status-done-errors'), { added: added, total: files.length }));
+                errors.forEach(function (message) {
+                    var li = document.createElement('li');
+                    li.textContent = message;
+                    errorList.appendChild(li);
+                });
+                errorList.classList.remove('hidden');
+                return;
+            }
+            setStatus(format(zone.getAttribute('data-status-uploading'), { current: index + 1, total: files.length }));
+            uploadOne(files[index++]).then(function (result) {
+                added += result.added || 0;
+                errors = errors.concat(result.errors || []);
+                next();
+            });
+        }
+        next();
+    }
+
+    zone.addEventListener('dragenter', function (event) {
+        if (!hasFiles(event)) {
+            return;
+        }
+        event.preventDefault();
+        dragDepth++;
+        showOverlay(true);
+    });
+    zone.addEventListener('dragover', function (event) {
+        if (!hasFiles(event)) {
+            return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+    });
+    zone.addEventListener('dragleave', function (event) {
+        if (!hasFiles(event)) {
+            return;
+        }
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+            showOverlay(false);
+        }
+    });
+    zone.addEventListener('drop', function (event) {
+        if (!hasFiles(event)) {
+            return;
+        }
+        event.preventDefault();
+        dragDepth = 0;
+        showOverlay(false);
+        uploadAll(event.dataTransfer.files);
+    });
+
+    // Picking several files in the dialog uses the same per-file upload.
+    if (input) {
+        input.removeAttribute('onchange');
+        input.addEventListener('change', function () {
+            uploadAll(input.files);
+            input.value = '';
+        });
+    }
 })();
 </script>
 <script src="/assets/js/network-fields.js"></script>

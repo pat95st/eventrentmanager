@@ -6,6 +6,7 @@ namespace App\Application\CaseItem\Command;
 
 use App\Application\Command\CommandHandlerInterface;
 use App\Application\Command\CommandInterface;
+use App\Application\Image\UploadedImageOptimizer;
 use App\Domain\CaseInventoryNumber\CaseInventoryNumberImage;
 use App\Domain\CaseInventoryNumber\CaseInventoryNumberImageRepositoryInterface;
 use App\Domain\CaseInventoryNumber\CaseInventoryNumberRepositoryInterface;
@@ -25,6 +26,7 @@ final class AddCaseInventoryNumberImageHandler implements CommandHandlerInterfac
         private readonly CaseInventoryNumberRepositoryInterface $caseInventoryNumbers,
         private readonly CaseInventoryNumberImageRepositoryInterface $images,
         private readonly LocalFileStorage $fileStorage,
+        private readonly ?UploadedImageOptimizer $imageOptimizer = null,
     ) {
     }
 
@@ -50,6 +52,9 @@ final class AddCaseInventoryNumberImageHandler implements CommandHandlerInterfac
 
         $imageId = Uuid::v4();
         $stored = $this->fileStorage->storeUploadedFile($file, 'cases/' . $caseInventoryNumber->id, $imageId);
+        if ($this->imageOptimizer !== null) {
+            $stored = $this->imageOptimizer->optimizeStored($stored, 'cases/' . $caseInventoryNumber->id);
+        }
 
         $existing = $this->images->findByInventoryNumber($caseInventoryNumber->id);
         $position = $existing === [] ? 0 : max(array_map(static fn ($image) => $image->position, $existing)) + 1;

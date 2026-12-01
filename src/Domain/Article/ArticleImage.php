@@ -14,6 +14,8 @@ final class ArticleImage
         public readonly string $filePath, // relativ zu storage/uploads/
         public readonly int $position,
         public readonly DateTimeImmutable $createdAt,
+        // Copy of an AI ad image (see AddArticleAdImageToGalleryHandler); never optimized.
+        public readonly bool $isAiGenerated = false,
     ) {
     }
 }

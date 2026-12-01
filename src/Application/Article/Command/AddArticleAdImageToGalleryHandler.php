@@ -69,6 +69,7 @@ final class AddArticleAdImageToGalleryHandler implements CommandHandlerInterface
             filePath: $article->id . '/' . $stored['storedFilename'],
             position: count($article->images),
             createdAt: new DateTimeImmutable(),
+            isAiGenerated: true,
         ));
 
         return $imageId;

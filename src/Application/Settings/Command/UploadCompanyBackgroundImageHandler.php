@@ -6,6 +6,7 @@ namespace App\Application\Settings\Command;
 
 use App\Application\Command\CommandHandlerInterface;
 use App\Application\Command\CommandInterface;
+use App\Application\Image\UploadedImageOptimizer;
 use App\Domain\Exception\ValidationException;
 use App\Domain\Settings\CompanySettingsRepositoryInterface;
 use App\Infrastructure\FileStorage\LocalFileStorage;
@@ -26,6 +27,7 @@ final class UploadCompanyBackgroundImageHandler implements CommandHandlerInterfa
     public function __construct(
         private readonly CompanySettingsRepositoryInterface $settingsRepository,
         private readonly LocalFileStorage $fileStorage,
+        private readonly ?UploadedImageOptimizer $imageOptimizer = null,
     ) {
     }
 
@@ -62,6 +64,9 @@ final class UploadCompanyBackgroundImageHandler implements CommandHandlerInterfa
 
         $settings = $this->settingsRepository->get();
         $stored = $this->fileStorage->storeUploadedFile($file, 'company', Uuid::v4());
+        if (!$isVideo && $this->imageOptimizer !== null) {
+            $stored = $this->imageOptimizer->optimizeStored($stored, 'company');
+        }
 
         $previous = $settings->backgroundFilename($command->slot);
         if ($previous !== null) {

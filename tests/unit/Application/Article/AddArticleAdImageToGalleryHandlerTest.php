@@ -49,6 +49,7 @@ final class AddArticleAdImageToGalleryHandlerTest extends Unit
         $this->assertSame($id, $added->id);
         $this->assertSame('article-1', $added->articleId);
         $this->assertSame(1, $added->position);
+        $this->assertTrue($added->isAiGenerated, 'AI copies must never be optimized.');
         $this->assertSame('article-1/' . $id . '.png', $added->filePath);
         $this->assertSame('png-bytes', file_get_contents($this->storageDir . '/articles/' . $added->filePath));
         // The ad image itself is kept.

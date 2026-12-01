@@ -925,9 +925,9 @@ integration interfaces are in `docs/abspielgeraet-api.md`, `docs/display-api.md`
 
 Under *Einstellungen › API* the MCP server `/mcp` (Model Context Protocol) can
 be switched on in addition to the REST API, optionally as „MCP nur lesen“
-(read only). AI assistants such as Claude then use about 30 task-oriented
+(read only). AI assistants such as Claude then use about 45 task-oriented
 tools (customers, articles and availability, events, offers, invoices,
-receipts, reports, inventory) with an API token that has „Für MCP zulassen“;
+receipts incl. their document, reports, inventory) with an API token that has „Für MCP zulassen“;
 scopes, IP filter, request limit and log of the token apply. Finalizing
 invoices, sending e-mails and deleting are never offered. Clients such as
 claude.ai and Claude Desktop connect via OAuth 2.1 with the user's normal

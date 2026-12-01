@@ -12,6 +12,7 @@ use App\Infrastructure\Http\Api\ApiRoutes;
 use App\Infrastructure\Mcp\McpToolbox;
 use App\Infrastructure\Mcp\McpToolContext;
 use App\Infrastructure\Mcp\McpToolError;
+use App\Shared\InMemoryFile;
 use Codeception\Test\Unit;
 use DateTimeImmutable;
 
@@ -25,6 +26,7 @@ final class McpToolboxTest extends Unit
         'articles' => \App\Infrastructure\Http\Controllers\Api\ArticleApiController::class,
         'categories' => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::class,
         'manufacturers' => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::class,
+        'suppliers' => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::class,
         'rentals' => \App\Infrastructure\Http\Controllers\Api\RentalApiController::class,
         'offers' => \App\Infrastructure\Http\Controllers\Api\OfferApiController::class,
         'order-confirmations' => \App\Infrastructure\Http\Controllers\Api\OrderConfirmationApiController::class,
@@ -274,6 +276,71 @@ final class McpToolboxTest extends Unit
         $this->assertSame('K12-0001', $unit['number']);
     }
 
+    public function testReceiptsAreFiledWithTheirDocument(): void
+    {
+        $finance = new class () {
+            public ?ApiRequest $request = null;
+            public string $action = '';
+
+            public function storeReceipt(ApiRequest $request): ApiResponse
+            {
+                return $this->answer('storeReceipt', $request, 201);
+            }
+
+            public function updateReceipt(ApiRequest $request): ApiResponse
+            {
+                return $this->answer('updateReceipt', $request);
+            }
+
+            public function markReceiptPaid(ApiRequest $request): ApiResponse
+            {
+                return $this->answer('markReceiptPaid', $request);
+            }
+
+            private function answer(string $action, ApiRequest $request, int $status = 200): ApiResponse
+            {
+                $this->action = $action;
+                $this->request = $request;
+
+                return ApiResponse::data(['id' => $request->param('id') !== '' ? $request->param('id') : 'b1', 'amount' => '119.00', 'note' => null, 'file_url' => '/api/v1/receipts/b1/file'], $status);
+            }
+        };
+        $toolbox = new McpToolbox(['finance' => $finance]);
+        $context = $this->context([ApiScope::FinanceWrite]);
+        $pdf = "%PDF-1.4\n%%EOF\n";
+
+        $schema = $toolbox->find('create_receipt')->definition()['inputSchema'];
+        $this->assertEqualsCanonicalizing(['supplier_id', 'amount', 'receipt_date', 'file_base64'], $schema['required']);
+        $this->assertArrayNotHasKey('uploaded_file', $schema['properties']);
+        $this->assertArrayNotHasKey('file_content', $schema['properties']);
+
+        $result = $toolbox->find('create_receipt')->call(['supplier_id' => 's1', 'amount' => '119.00', 'receipt_date' => '2026-11-30', 'file_base64' => base64_encode($pdf), 'file_name' => 'R-4711.pdf'], $context);
+        $file = $finance->request->inMemoryFile('file');
+        $this->assertInstanceOf(InMemoryFile::class, $file);
+        $this->assertSame($pdf, $file->bytes);
+        $this->assertSame('R-4711.pdf', $file->filename);
+        $this->assertNull($finance->request->file('file'), 'no $_FILES upload');
+        $this->assertSame(['supplier_id' => 's1', 'amount' => '119.00', 'receipt_date' => '2026-11-30', 'receipt_number' => '', 'category' => '', 'note' => ''], $finance->request->body);
+        $this->assertSame(['id' => 'b1', 'amount' => '119.00', 'url' => 'https://verleih.test/belege/b1'], $result, 'file_url (REST path) is dropped');
+
+        $toolbox->find('update_receipt')->call(['receipt_id' => 'b7', 'note' => 'bar bezahlt'], $context);
+        $this->assertSame('updateReceipt', $finance->action);
+        $this->assertSame(['note' => 'bar bezahlt'], $finance->request->body);
+        $this->assertSame(['id' => 'b7'], $finance->request->routeParams);
+        $this->assertNull($finance->request->inMemoryFile('file'), 'the document is kept without file_base64');
+
+        $toolbox->find('set_receipt_status')->call(['receipt_id' => 'b7', 'status' => 'paid'], $context);
+        $this->assertSame('markReceiptPaid', $finance->action);
+
+        try {
+            $toolbox->find('create_receipt')->call(['supplier_id' => 's1', 'amount' => '1', 'receipt_date' => '2026-11-30', 'file_base64' => 'kein base64!'], $context);
+            $this->fail('Invalid base64 must be reported.');
+        } catch (McpToolError $e) {
+            $this->assertArrayHasKey('file_base64', $e->fieldErrors);
+            $this->assertSame(422, $e->logStatus);
+        }
+    }
+
     // --- helpers -------------------------------------------------------------
 
     /** @return list<array{string, string}> [controller key, action] referenced via $this->api() */
@@ -282,8 +349,15 @@ final class McpToolboxTest extends Unit
         preg_match_all("/\\\$this->api\\(\\\$ctx, '([a-z-]+)', '([A-Za-z]+)'/", (string) file_get_contents(self::SOURCE), $matches, PREG_SET_ORDER);
         $actions = array_map(static fn (array $m) => [$m[1], $m[2]], $matches);
         // Actions chosen at runtime via match().
-        foreach (['markSent', 'accept', 'decline', 'createOrderConfirmation', 'convertToRental', 'createInvoice', 'incomeExpense', 'revenueForecast', 'depreciation'] as $dynamic) {
-            $actions[] = [in_array($dynamic, ['incomeExpense', 'revenueForecast', 'depreciation'], true) ? 'reports' : 'offers', $dynamic];
+        $dynamic = [
+            'offers' => ['markSent', 'accept', 'decline', 'createOrderConfirmation', 'convertToRental', 'createInvoice'],
+            'reports' => ['incomeExpense', 'revenueForecast', 'depreciation'],
+            'finance' => ['markReceiptPaid', 'markReceiptOpen'],
+        ];
+        foreach ($dynamic as $key => $names) {
+            foreach ($names as $name) {
+                $actions[] = [$key, $name];
+            }
         }
 
         return $actions;

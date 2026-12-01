@@ -45,7 +45,7 @@ final class CreateReceiptHandler implements CommandHandlerInterface
             $command->note,
         );
 
-        if ($command->uploadedFile === null) {
+        if ($command->uploadedFile === null && $command->fileContent === null) {
             $errors['document'] = 'Bitte eine PDF-Datei hochladen.';
         }
 
@@ -53,10 +53,21 @@ final class CreateReceiptHandler implements CommandHandlerInterface
             throw new ValidationException($errors);
         }
 
-        $this->assertValidReceiptFile($command->uploadedFile);
-
         $receiptId = Uuid::v4();
-        $stored = $this->fileStorage->storeUploadedFile($command->uploadedFile, 'receipts', $receiptId);
+        if ($command->fileContent !== null) {
+            $mimeType = $this->assertValidReceiptBytes($command->fileContent);
+            $stored = $this->fileStorage->storeRawBytes(
+                $command->fileContent->bytes,
+                'receipts',
+                $receiptId,
+                $this->receiptFilename($command->fileContent, $mimeType, 'beleg'),
+                $mimeType,
+            );
+        } else {
+            assert($command->uploadedFile !== null);
+            $this->assertValidReceiptFile($command->uploadedFile);
+            $stored = $this->fileStorage->storeUploadedFile($command->uploadedFile, 'receipts', $receiptId);
+        }
 
         $now = new DateTimeImmutable();
         $receipt = new Receipt(

@@ -24,8 +24,11 @@ if (!isset($pdo)) {
 
 $runner = new MigrationRunner($pdo, __DIR__ . '/../database/migrations');
 
-$pendingCount = count($runner->migrationFiles()) - count($runner->appliedMigrations());
-if ($pendingCount <= 0) {
+// Set difference instead of comparing counts: schema_migrations may contain
+// entries without a matching file (e.g. removed or renamed migrations).
+$pending = array_values(array_diff(array_map('basename', $runner->migrationFiles()), $runner->appliedMigrations()));
+$pendingCount = count($pending);
+if ($pendingCount === 0) {
     echo "Keine neuen Migrationen – Datenbank ist bereits aktuell.\n";
     exit(0);
 }
@@ -35,8 +38,18 @@ echo "{$pendingCount} neue Migration(en) werden eingespielt:\n";
 try {
     $log = $runner->applyAll();
 } catch (MigrationFailedException $e) {
+    // Only report what this run did; 'already_applied' entries are not errors.
     foreach ($e->log as $entry) {
-        echo sprintf("  [%s] %s\n", $entry['status'] === 'applied' ? ' OK ' : 'FEHLER', $entry['file']);
+        if ($entry['status'] === 'applied') {
+            echo "  OK      {$entry['file']}\n";
+        } elseif ($entry['status'] === 'failed') {
+            echo "  FEHLER  {$entry['file']}\n";
+        }
+    }
+    $failedIndex = array_search($e->migrationFile, $pending, true);
+    $notAttempted = $failedIndex === false ? [] : array_slice($pending, $failedIndex + 1);
+    if ($notAttempted !== []) {
+        echo "\nNicht mehr versucht (" . count($notAttempted) . "): " . implode(', ', $notAttempted) . "\n";
     }
     fwrite(STDERR, "\n" . $e->getMessage() . "\n");
     exit(1);
@@ -44,7 +57,7 @@ try {
 
 foreach ($log as $entry) {
     if ($entry['status'] === 'applied') {
-        echo "  OK  {$entry['file']}\n";
+        echo "  OK      {$entry['file']}\n";
     }
 }
 

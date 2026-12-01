@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Http\Api;
 
 use App\Domain\Api\ApiToken;
+use App\Shared\InMemoryFile;
 
 /**
  * Request as seen by API controllers: route parameters, query string, the
@@ -17,7 +18,7 @@ final class ApiRequest
      * @param array<string, string> $routeParams
      * @param array<string, mixed> $query
      * @param array<string, mixed> $body
-     * @param array<string, mixed> $files
+     * @param array<string, mixed> $files $_FILES entries, or InMemoryFile for files sent as bytes (MCP)
      */
     public function __construct(
         public readonly string $method,
@@ -61,5 +62,13 @@ final class ApiRequest
         }
 
         return $file;
+    }
+
+    /** File sent as bytes (only set internally, by the MCP server), or null. */
+    public function inMemoryFile(string $name): ?InMemoryFile
+    {
+        $file = $this->files[$name] ?? null;
+
+        return $file instanceof InMemoryFile ? $file : null;
     }
 }

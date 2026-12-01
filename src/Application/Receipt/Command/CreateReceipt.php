@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Receipt\Command;
 
 use App\Application\Command\CommandInterface;
+use App\Shared\InMemoryFile;
 
 final class CreateReceipt implements CommandInterface
 {
@@ -17,6 +18,8 @@ final class CreateReceipt implements CommandInterface
         public readonly string $category,
         public readonly string $note,
         public readonly ?array $uploadedFile,
+        // Alternative to $uploadedFile: document sent as bytes (MCP, base64); takes precedence.
+        public readonly ?InMemoryFile $fileContent = null,
     ) {
     }
 }

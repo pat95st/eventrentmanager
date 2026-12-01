@@ -3,7 +3,7 @@
 Status: migrations 188 "MCP-Server" and 189 "MCP-OAuth". The application contains a server for the
 [Model Context Protocol](https://modelcontextprotocol.io) (MCP) at `/mcp`. AI assistants such as Claude
 (claude.ai, Claude Desktop, Claude Code) or your own agents use it to look up and edit customers,
-articles, availability, events, offers and invoices — e.g. "Which events are next weekend?", "Are 8 tops
+articles, availability, events, offers, invoices and receipts — e.g. "Which events are next weekend?", "Are 8 tops
 and 2 subs available from 5 to 6 December?" or "Create an offer for customer Müller with …".
 
 The web interface is German; UI labels are quoted in German with an English translation.
@@ -17,11 +17,13 @@ The web interface is German; UI labels are quoted in German with an English tran
   `/api/v1`. Tokens, scopes, IP filter, request limit and the log are shared with the REST API.
 - **Two ways to sign in:** an API token released for MCP (Claude Code, own agents), or **OAuth 2.1** with
   the user's normal login (claude.ai, Claude Desktop and other clients that cannot store a fixed token).
-- **Only tools, no resources or prompts.** About 40 task-oriented tools (list below). Results are compact
+- **Only tools, no resources or prompts.** About 45 task-oriented tools (list below). Results are compact
   JSON (empty fields dropped) and contain a `url` to the record in the web interface instead of PDFs.
+- **Receipts with their document:** `create_receipt`/`update_receipt` take the PDF, JPG or PNG file base64
+  encoded (see [Filing receipts](#filing-receipts)).
 - **Never possible via MCP:** finalizing or cancelling invoices, sending e-mails to customers, deleting
-  records, changing master data other than articles, categories and manufacturers (no images and no
-  special details such as power distributor or cable data), writing receipts or purchase orders,
+  records, changing master data other than articles, categories, manufacturers and creating suppliers (no
+  images and no special details such as power distributor or cable data), writing purchase orders,
   issuing/returning material. These stay in the web interface.
 
 ## Setup
@@ -151,6 +153,12 @@ only with `articles:read`.
 | `create_invoice_draft_from_rental` | write | `rentals:read`, `invoices:write` | Invoice draft (no invoice number) from an event |
 | `mark_invoice_paid` | write | `invoices:write` | Mark an issued invoice as paid |
 | `list_receipts` | read | `finance:read` | Receipts (Belege) |
+| `get_receipt` | read | `finance:read` | Receipt with supplier, document data and linked inventory numbers |
+| `create_receipt` | write | `finance:write` | File a receipt with its document (PDF/JPG/PNG, base64) |
+| `update_receipt` | write | `finance:write` | Change a receipt (only the fields sent), optionally replace the document |
+| `set_receipt_status` | write | `finance:write` | Mark a receipt as paid or open |
+| `list_suppliers` | read | `master_data:read` | Suppliers (Lieferanten) |
+| `create_supplier` | write | `master_data:write` | Create a supplier |
 | `list_purchase_orders` | read | `finance:read` | Purchase orders (Bestellungen) |
 | `get_report` | read | `reports:read` | Income/expense, revenue forecast or depreciation |
 | `get_inventory_number` | read | `articles:read` | A unit by id or label number, with inspections |
@@ -160,6 +168,27 @@ only with `articles:read`.
 
 Write tools take the same fields as the corresponding REST API requests (see `api-docs.html`); the exact
 JSON Schema of every tool is returned by `tools/list`.
+
+## Filing receipts
+
+`create_receipt` files a receipt (Beleg) like „Belege › Neuer Beleg“ in the web interface:
+
+- Required: `supplier_id` (`list_suppliers`, `create_supplier` if missing), `amount` (gross total in EUR),
+  `receipt_date` and `file_base64`. Optional: `receipt_number`, `category` (`wareneinkauf`, `werkzeug`,
+  `fahrzeug`, `sonstiges` — default), `note`, `file_name`.
+- `file_base64` is the document, base64 encoded (standard or URL-safe alphabet, line breaks allowed, a data
+  URI `data:application/pdf;base64,…` is accepted). Allowed are PDF, JPG and PNG up to 15 MB; the type is
+  detected from the content, not from the file name. The same checks as for uploads in the web interface
+  apply, and the document is copied to the configured document storage targets as usual.
+- `update_receipt` changes only the fields sent; with `file_base64` it replaces the document.
+- The MCP log records the length of `file_base64`, not its content.
+
+The assistant needs the bytes of the file: Claude Code or own agents can read a local file and encode it
+(e.g. `base64 -w0 Rechnung.pdf`). Chat clients such as claude.ai can usually only read the content of an
+attached document, not pass on the file itself; there, the receipt can be filed with the data read from it
+and the document uploaded in the web interface (the result contains the `url`). Keep in mind that the
+web server's request size limits (`post_max_size`, proxy limits) must allow the base64 encoded file
+(about 4/3 of its size).
 
 ## Conventions
 

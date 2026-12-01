@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Receipt\Command;
 
 use App\Domain\Exception\ValidationException;
+use App\Shared\InMemoryFile;
 
 /**
  * Gemeinsame Datei-Validierung für Create-/UpdateReceiptHandler UND den
@@ -40,6 +41,50 @@ trait ValidatesReceiptFile
         }
     }
 
+    /**
+     * Same checks for a file sent as bytes (MCP, base64). Returns the MIME
+     * type detected from the content, which is stored with the receipt.
+     */
+    private function assertValidReceiptBytes(InMemoryFile $file): string
+    {
+        $mimeType = $file->detectedMimeType();
+
+        if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true)) {
+            throw new ValidationException(['document' => 'Nur PDF-, JPG- oder PNG-Dateien sind erlaubt.']);
+        }
+
+        if (!$this->headerMatchesMimeType(substr($file->bytes, 0, 8), $mimeType)) {
+            throw new ValidationException(['document' => 'Die Datei entspricht nicht dem erkannten Dateityp (beschädigt oder falsch benannt?).']);
+        }
+
+        if ($file->size() > self::MAX_SIZE_BYTES) {
+            throw new ValidationException(['document' => 'Die Datei darf höchstens 15 MB groß sein.']);
+        }
+
+        return $mimeType;
+    }
+
+    /**
+     * File name for a file sent as bytes: the given name without path, with
+     * the extension matching the detected type (it decides the extension of
+     * the stored file).
+     */
+    private function receiptFilename(InMemoryFile $file, string $mimeType, string $fallbackBase): string
+    {
+        $extension = match ($mimeType) {
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            default => 'pdf',
+        };
+        $name = trim(basename(str_replace('\\', '/', $file->filename)));
+        $base = $name !== '' ? (string) preg_replace('/\.[A-Za-z0-9]{1,5}$/', '', $name) : '';
+        if ($base === '') {
+            $base = $fallbackBase;
+        }
+
+        return $base . '.' . $extension;
+    }
+
     /** @param array{name: string, type: string, tmp_name: string} $file */
     private function detectReceiptFileMimeType(array $file): string
     {
@@ -69,6 +114,11 @@ trait ValidatesReceiptFile
             return true;
         }
 
+        return $this->headerMatchesMimeType($header, $mimeType);
+    }
+
+    private function headerMatchesMimeType(string $header, string $mimeType): bool
+    {
         return match ($mimeType) {
             'application/pdf' => str_starts_with($header, '%PDF'),
             'image/jpeg' => strlen($header) >= 3 && $header[0] === "\xFF" && $header[1] === "\xD8" && $header[2] === "\xFF",

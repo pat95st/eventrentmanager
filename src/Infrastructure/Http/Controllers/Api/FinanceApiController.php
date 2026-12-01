@@ -73,7 +73,7 @@ final class FinanceApiController extends ApiController
     /** multipart/form-data with the fields of the receipt and the document in "file". */
     public function storeReceipt(ApiRequest $request): ApiResponse
     {
-        $id = $this->run(CreateReceipt::class, $request, ['uploadedFile' => $request->file('file')], null, self::RECEIPT_ALIASES);
+        $id = $this->run(CreateReceipt::class, $request, self::receiptFiles($request), null, self::RECEIPT_ALIASES);
 
         return $this->created($this->receiptDetail((string) $id));
     }
@@ -91,7 +91,7 @@ final class FinanceApiController extends ApiController
             'receiptNumber' => $receipt->receiptNumber ?? '',
             'note' => $receipt->note ?? '',
         ];
-        $this->run(UpdateReceipt::class, $request, ['id' => $id, 'uploadedFile' => $request->file('file')], $current, self::RECEIPT_ALIASES);
+        $this->run(UpdateReceipt::class, $request, ['id' => $id] + self::receiptFiles($request), $current, self::RECEIPT_ALIASES);
 
         return ApiResponse::data($this->receiptDetail($id));
     }
@@ -228,6 +228,17 @@ final class FinanceApiController extends ApiController
     }
 
     // --- helpers -----------------------------------------------------------
+
+    /**
+     * The document of a receipt: a multipart upload in "file", or — from the
+     * MCP server — the bytes of a base64 encoded file (never from the body).
+     *
+     * @return array{uploadedFile: array<string, mixed>|null, fileContent: \App\Shared\InMemoryFile|null}
+     */
+    private static function receiptFiles(ApiRequest $request): array
+    {
+        return ['uploadedFile' => $request->file('file'), 'fileContent' => $request->inMemoryFile('file')];
+    }
 
     private function loadReceipt(string $id): ReceiptDetail
     {

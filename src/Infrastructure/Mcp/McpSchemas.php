@@ -187,6 +187,11 @@ final class McpSchemas
                 'unit_price' => $number('Price in EUR.'),
                 'sort_order' => $number('Position in the document.'),
             ], ['description']) + ['description' => 'Free text line (Freitextposition).'],
+            'BundleComponentRow' => self::object([
+                'article_id' => $string('Article id of the component (see search_articles).'),
+                'quantity' => $number('Whole number ≥ 1.'),
+                'alternative_ids' => $string('Comma-separated article ids of equivalent alternatives.'),
+            ], ['article_id', 'quantity']) + ['description' => 'Component of a bundle article (only with is_bundle).'],
             'SectionTextRow' => self::object([
                 'heading' => $string(),
                 'sort_order' => $number('Position in the document.'),

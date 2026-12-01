@@ -17,11 +17,12 @@ The web interface is German; UI labels are quoted in German with an English tran
   `/api/v1`. Tokens, scopes, IP filter, request limit and the log are shared with the REST API.
 - **Two ways to sign in:** an API token released for MCP (Claude Code, own agents), or **OAuth 2.1** with
   the user's normal login (claude.ai, Claude Desktop and other clients that cannot store a fixed token).
-- **Only tools, no resources or prompts.** About 30 task-oriented tools (list below). Results are compact
+- **Only tools, no resources or prompts.** About 40 task-oriented tools (list below). Results are compact
   JSON (empty fields dropped) and contain a `url` to the record in the web interface instead of PDFs.
 - **Never possible via MCP:** finalizing or cancelling invoices, sending e-mails to customers, deleting
-  records, changing articles or master data, writing receipts or purchase orders, issuing/returning
-  material. These stay in the web interface.
+  records, changing master data other than articles, categories and manufacturers (no images and no
+  special details such as power distributor or cable data), writing receipts or purchase orders,
+  issuing/returning material. These stay in the web interface.
 
 ## Setup
 
@@ -123,6 +124,13 @@ only with `articles:read`.
 | `search_articles` | read | `articles:read` | Search the equipment catalogue (Artikel) |
 | `get_article` | read | `articles:read` | Article with its inventory numbers |
 | `check_availability` | read | `articles:read` | Available units of up to 100 articles in a period |
+| `create_article` | write | `articles:write` | Create an article (name, manufacturer, prefix, category, daily price, …) |
+| `update_article` | write | `articles:write` | Change an article (only the fields sent) |
+| `add_inventory_number` | write | `articles:write` | Add a unit (Inventurnummer) to an article; number assigned automatically |
+| `list_categories` | read | `articles:read` | Article categories (Kategorien) |
+| `create_category` | write | `articles:write` | Create a category |
+| `list_manufacturers` | read | `articles:read` | Manufacturers (Hersteller) with prefix |
+| `create_manufacturer` | write | `articles:write` | Create a manufacturer |
 | `list_rentals` | read | `rentals:read` | Events (Veranstaltungen), by search text or customer |
 | `get_calendar` | read | `rentals:read` | Events overlapping a period, with material |
 | `get_rental` | read | `rentals:read` | Event with items, issued units, logistics and technicians |

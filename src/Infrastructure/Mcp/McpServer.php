@@ -316,7 +316,7 @@ final class McpServer
             Results contain a "url" to the record in the web interface — share it so the user can open, print or send the document there.
 
             Not possible via MCP (only in the web interface): finalizing or cancelling invoices, sending e-mails to customers, deleting records,
-            changing articles or master data, issuing/returning material. Which tools are offered depends on the permissions of the access token.
+            changing master data other than articles, categories and manufacturers, issuing/returning material. Which tools are offered depends on the permissions of the access token.
             Write tools change real business data: confirm with the user before creating or changing records unless they asked for it explicitly.
             TXT;
     }

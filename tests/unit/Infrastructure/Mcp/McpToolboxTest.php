@@ -23,6 +23,8 @@ final class McpToolboxTest extends Unit
     private const CONTROLLERS = [
         'customers' => \App\Infrastructure\Http\Controllers\Api\CustomerApiController::class,
         'articles' => \App\Infrastructure\Http\Controllers\Api\ArticleApiController::class,
+        'categories' => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::class,
+        'manufacturers' => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::class,
         'rentals' => \App\Infrastructure\Http\Controllers\Api\RentalApiController::class,
         'offers' => \App\Infrastructure\Http\Controllers\Api\OfferApiController::class,
         'order-confirmations' => \App\Infrastructure\Http\Controllers\Api\OrderConfirmationApiController::class,
@@ -228,6 +230,48 @@ final class McpToolboxTest extends Unit
 
         $this->expectException(McpToolError::class);
         $tool->call(['number' => 'nope'], $this->context([ApiScope::ArticlesRead]));
+    }
+
+    public function testArticlesAndTheirUnitsCanBeCreated(): void
+    {
+        $articles = new class () {
+            /** @var array<string, mixed> */
+            public array $body = [];
+            /** @var array<string, string> */
+            public array $params = [];
+
+            public function store(ApiRequest $request): ApiResponse
+            {
+                $this->body = $request->body;
+
+                return ApiResponse::data(['id' => 'a1', 'name' => $request->body['name'], 'images' => [['id' => 'img']], 'description' => null], 201);
+            }
+
+            public function storeInventoryNumber(ApiRequest $request): ApiResponse
+            {
+                $this->params = $request->routeParams;
+                $this->body = $request->body;
+
+                return ApiResponse::data(['id' => 'in1', 'number' => 'K12-0001'], 201);
+            }
+        };
+        $toolbox = new McpToolbox(['articles' => $articles]);
+        $context = $this->context([ApiScope::ArticlesWrite]);
+
+        $schema = $toolbox->find('create_article')->definition()['inputSchema'];
+        foreach (['name', 'manufacturer_id', 'prefix'] as $field) {
+            $this->assertContains($field, $schema['required']);
+        }
+        $this->assertSame(['article_id', 'quantity'], $toolbox->find('update_article')->definition()['inputSchema']['properties']['bundle_components']['items']['required']);
+
+        $result = $toolbox->find('create_article')->call(['name' => 'K12.2', 'manufacturer_id' => 'm1', 'prefix' => 'K12', 'daily_rental_price' => '25.00'], $context);
+        $this->assertSame('K12.2', $articles->body['name']);
+        $this->assertSame(['id' => 'a1', 'name' => 'K12.2', 'url' => 'https://verleih.test/artikel/a1'], $result, 'images and empty fields are dropped');
+
+        $unit = $toolbox->find('add_inventory_number')->call(['article_id' => 'a1', 'storage_location' => 'Regal 3'], $context);
+        $this->assertSame(['id' => 'a1'], $articles->params);
+        $this->assertSame(['storage_location' => 'Regal 3'], $articles->body);
+        $this->assertSame('K12-0001', $unit['number']);
     }
 
     // --- helpers -------------------------------------------------------------

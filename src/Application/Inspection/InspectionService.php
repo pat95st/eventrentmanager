@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Inspection;
 
+use App\Application\Image\UploadedImageOptimizer;
 use App\Domain\Article\ArticleRepositoryInterface;
 use App\Domain\Exception\NotFoundException;
 use App\Domain\Exception\ValidationException;
@@ -39,6 +40,7 @@ final class InspectionService
         private readonly InspectionAccess $access,
         private readonly ?InspectionFailureHandler $failureHandler = null,
         private readonly ?LocalFileStorage $fileStorage = null,
+        private readonly ?UploadedImageOptimizer $imageOptimizer = null,
     ) {
     }
 
@@ -136,6 +138,9 @@ final class InspectionService
         }
         $id = Uuid::v4();
         $stored = $this->fileStorage->storeUploadedFile($file, 'inspections/' . $inspection->id, $id);
+        if ($this->imageOptimizer !== null && str_starts_with($mime, 'image/')) {
+            $stored = $this->imageOptimizer->optimizeStored($stored, 'inspections/' . $inspection->id);
+        }
         $this->inspections->addAttachment(new InspectionAttachment(
             id: $id,
             inspectionId: $inspection->id,

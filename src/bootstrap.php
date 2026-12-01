@@ -394,6 +394,11 @@ $databaseConfig = FlatYamlConfig::load($databaseConfigPath);
 
 $pdo = Connection::fromConfig($databaseConfig);
 $fileStorage = new LocalFileStorage(__DIR__ . '/../storage/uploads');
+// Image optimization with ImageMagick (Settings › Bildoptimierung, migration 191).
+$imageOptimizationSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbImageOptimizationSettingsRepository($pdo);
+$optimizedImageRegistry = new \App\Infrastructure\Persistence\Pdo\MariadbOptimizedImageRegistry($pdo);
+$imageOptimizer = new \App\Infrastructure\Image\ImageMagickImageOptimizer();
+$uploadedImageOptimizer = new \App\Application\Image\UploadedImageOptimizer($imageOptimizationSettingsRepository, $imageOptimizer, $fileStorage, $optimizedImageRegistry);
 
 $minuteProgramRepository = new \App\Infrastructure\Persistence\Pdo\MariadbMinuteProgramRepository($pdo);
 $minuteProgramItemRepository = new \App\Infrastructure\Persistence\Pdo\MariadbMinuteProgramItemRepository($pdo);
@@ -792,7 +797,7 @@ $commandBus->register(\App\Application\DigitalStagebox\Command\SaveDigitalProtoc
 $commandBus->register(\App\Application\DigitalStagebox\Command\DeleteDigitalProtocol::class, $digitalProtocolSettingsHandler);
 $commandBus->register(\App\Application\Article\Command\DeleteArticle::class, new DeleteArticleHandler($articleRepository, $fileStorage, $caseContentItemRepository, $rentalItemRepository, $articleChannelListingRepository, $articleChannelPublisherRegistry, $articleBundleComponentRepository, $articleSetRepository));
 $commandBus->register(\App\Application\Article\Command\SetArticleActive::class, new \App\Application\Article\Command\SetArticleActiveHandler($articleRepository));
-$commandBus->register(\App\Application\Article\Command\AddArticleImage::class, new AddArticleImageHandler($articleRepository, $fileStorage));
+$commandBus->register(\App\Application\Article\Command\AddArticleImage::class, new AddArticleImageHandler($articleRepository, $fileStorage, $uploadedImageOptimizer));
 $commandBus->register(\App\Application\Article\Command\DeleteArticleImage::class, new DeleteArticleImageHandler($articleRepository, $fileStorage));
 $commandBus->register(\App\Application\Article\Command\SetArticleDocumentImage::class, new \App\Application\Article\Command\SetArticleDocumentImageHandler($articleRepository));
 $commandBus->register(\App\Application\Article\Command\AddInventoryNumber::class, new AddInventoryNumberHandler($inventoryNumberRepository, $articleRepository, $manufacturerRepository, $supplierRepository, $receiptRepository, $firmwareVersionRepository, $inventoryNumberNetworkService));
@@ -822,7 +827,7 @@ $localInstance = new \App\Infrastructure\Federation\LocalInstance($companySettin
 $inspectionAccess = new \App\Application\Inspection\InspectionAccess($inspectionRightRepository);
 $inspectionNotifier = new \App\Application\Inspection\InspectionNotifier($userRepository, $inspectionRightRepository, $mailer, $pushSettingsRepository, $pushSubscriptionRepository);
 $inspectionFailureHandler = new \App\Application\Inspection\InspectionFailureHandler($rmaRepository, $inventoryNumberRepository, $articleRepository, $manufacturerRepository, $inspectionProviderRepository, $inspectionNotifier, $localInstance);
-$inspectionService = new \App\Application\Inspection\InspectionService($inspectionRepository, $inspectionTypeRepository, $inspectionAssignmentRepository, $inspectionProviderRepository, $inventoryNumberRepository, $articleRepository, $inspectionAccess, $inspectionFailureHandler, $fileStorage);
+$inspectionService = new \App\Application\Inspection\InspectionService($inspectionRepository, $inspectionTypeRepository, $inspectionAssignmentRepository, $inspectionProviderRepository, $inventoryNumberRepository, $articleRepository, $inspectionAccess, $inspectionFailureHandler, $fileStorage, $uploadedImageOptimizer);
 $inspectionStatusService = new \App\Application\Inspection\InspectionStatusService($inspectionTypeRepository, $inspectionAssignmentRepository, $inspectionRepository, $inspectionReleaseRepository, $rentalInspectionConfirmationRepository);
 $rentalInspectionGate = new \App\Application\Inspection\RentalInspectionGate($inspectionStatusService, $rentalInspectionConfirmationRepository, $inspectionReleaseRepository, $inspectionAccess);
 $inspectionConfigService = new \App\Application\Inspection\InspectionConfigService($inspectionTypeRepository, $inspectionRegulationRepository, $inspectionRightRepository, $inspectionProviderRepository, $inspectionSettingsRepository);
@@ -904,7 +909,7 @@ $commandBus->register(\App\Application\Rma\Command\UpdateRma::class, new UpdateR
 $commandBus->register(\App\Application\Rma\Command\DeleteRma::class, new DeleteRmaHandler($rmaRepository, $rmaDocumentRepository, $rmaPackagePhotoRepository, $fileStorage));
 $commandBus->register(\App\Application\Rma\Command\AttachRmaDocument::class, new AttachRmaDocumentHandler($rmaRepository, $rmaDocumentRepository, $fileStorage));
 $commandBus->register(\App\Application\Rma\Command\DeleteRmaDocument::class, new DeleteRmaDocumentHandler($rmaDocumentRepository, $fileStorage));
-$commandBus->register(\App\Application\Rma\Command\AttachRmaPackagePhoto::class, new AttachRmaPackagePhotoHandler($rmaRepository, $rmaPackagePhotoRepository, $fileStorage));
+$commandBus->register(\App\Application\Rma\Command\AttachRmaPackagePhoto::class, new AttachRmaPackagePhotoHandler($rmaRepository, $rmaPackagePhotoRepository, $fileStorage, $uploadedImageOptimizer));
 $commandBus->register(\App\Application\Rma\Command\DeleteRmaPackagePhoto::class, new DeleteRmaPackagePhotoHandler($rmaPackagePhotoRepository, $fileStorage));
 
 $commandBus->register(\App\Application\ElectricalInspection\Command\CreateElectricalInspection::class, new CreateElectricalInspectionHandler($inspectionService, $inspectionTypeRepository));
@@ -920,7 +925,7 @@ $commandBus->register(\App\Application\CaseItem\Command\DeleteCaseItem::class, n
 $commandBus->register(\App\Application\CaseItem\Command\AddCaseInventoryNumber::class, new AddCaseInventoryNumberHandler($caseInventoryNumberRepository, $caseItemRepository, $pdo, $documentNumberSequence, $manufacturerRepository));
 $commandBus->register(\App\Application\CaseItem\Command\UpdateCaseInventoryNumber::class, new UpdateCaseInventoryNumberHandler($caseInventoryNumberRepository));
 $commandBus->register(\App\Application\CaseItem\Command\DeleteCaseInventoryNumber::class, new DeleteCaseInventoryNumberHandler($caseInventoryNumberRepository, $caseInventoryNumberImageRepository, $fileStorage));
-$commandBus->register(\App\Application\CaseItem\Command\AddCaseInventoryNumberImage::class, new \App\Application\CaseItem\Command\AddCaseInventoryNumberImageHandler($caseInventoryNumberRepository, $caseInventoryNumberImageRepository, $fileStorage));
+$commandBus->register(\App\Application\CaseItem\Command\AddCaseInventoryNumberImage::class, new \App\Application\CaseItem\Command\AddCaseInventoryNumberImageHandler($caseInventoryNumberRepository, $caseInventoryNumberImageRepository, $fileStorage, $uploadedImageOptimizer));
 $commandBus->register(\App\Application\CaseItem\Command\DeleteCaseInventoryNumberImage::class, new \App\Application\CaseItem\Command\DeleteCaseInventoryNumberImageHandler($caseInventoryNumberImageRepository, $fileStorage));
 $commandBus->register(\App\Application\CaseItem\Command\AddCaseContentItem::class, new AddCaseContentItemHandler($caseContentItemRepository, $caseInventoryNumberRepository, $articleRepository));
 $commandBus->register(\App\Application\CaseItem\Command\UpdateCaseContentItem::class, new UpdateCaseContentItemHandler($caseContentItemRepository));
@@ -953,7 +958,7 @@ $commandBus->register(\App\Application\Rental\Command\UpdateRental::class, new U
 $commandBus->register(\App\Application\Venue\Command\CreateVenue::class, new CreateVenueHandler($venueRepository, $geocoder));
 $commandBus->register(\App\Application\Venue\Command\UpdateVenue::class, new UpdateVenueHandler($venueRepository, $geocoder));
 $commandBus->register(\App\Application\Venue\Command\DeleteVenue::class, new DeleteVenueHandler($venueRepository, $venueImageRepository, $fileStorage));
-$commandBus->register(\App\Application\Venue\Command\AddVenueImage::class, new \App\Application\Venue\Command\AddVenueImageHandler($venueRepository, $venueImageRepository, $fileStorage));
+$commandBus->register(\App\Application\Venue\Command\AddVenueImage::class, new \App\Application\Venue\Command\AddVenueImageHandler($venueRepository, $venueImageRepository, $fileStorage, $uploadedImageOptimizer));
 $commandBus->register(\App\Application\Venue\Command\UpdateVenueImage::class, new \App\Application\Venue\Command\UpdateVenueImageHandler($venueImageRepository));
 $commandBus->register(\App\Application\Venue\Command\DeleteVenueImage::class, new \App\Application\Venue\Command\DeleteVenueImageHandler($venueImageRepository, $fileStorage));
 $commandBus->register(\App\Application\Venue\Command\AddVenuePowerConnection::class, new AddVenuePowerConnectionHandler($venuePowerConnectionRepository, $venueRepository));
@@ -1178,7 +1183,7 @@ $commandBus->register(\App\Application\Settings\Command\UploadCompanyDarkLogo::c
 $commandBus->register(\App\Application\Settings\Command\DeleteCompanyDarkLogo::class, new DeleteCompanyDarkLogoHandler($companySettingsRepository, $fileStorage));
 $commandBus->register(\App\Application\Settings\Command\UploadCompanyFavicon::class, new \App\Application\Settings\Command\UploadCompanyFaviconHandler($companySettingsRepository, $fileStorage));
 $commandBus->register(\App\Application\Settings\Command\DeleteCompanyFavicon::class, new \App\Application\Settings\Command\DeleteCompanyFaviconHandler($companySettingsRepository, $fileStorage));
-$commandBus->register(\App\Application\Settings\Command\UploadCompanyBackgroundImage::class, new UploadCompanyBackgroundImageHandler($companySettingsRepository, $fileStorage));
+$commandBus->register(\App\Application\Settings\Command\UploadCompanyBackgroundImage::class, new UploadCompanyBackgroundImageHandler($companySettingsRepository, $fileStorage, $uploadedImageOptimizer));
 $commandBus->register(\App\Application\Settings\Command\DeleteCompanyBackgroundImage::class, new DeleteCompanyBackgroundImageHandler($companySettingsRepository, $fileStorage));
 $commandBus->register(\App\Application\Settings\Command\UpdateCompanyBackgroundStyle::class, new \App\Application\Settings\Command\UpdateCompanyBackgroundStyleHandler($companySettingsRepository));
 
@@ -1485,6 +1490,8 @@ $commandBus->register(\App\Application\DocumentStorage\Command\DeleteStorageFold
 
 $commandBus->register(\App\Application\Settings\Command\UpdateIntegrationBaseSettings::class, new \App\Application\Settings\Command\UpdateIntegrationBaseSettingsHandler($integrationBaseSettingsRepository));
 $commandBus->register(\App\Application\Settings\Command\UpdateGoogleMerchantSettings::class, new \App\Application\Settings\Command\UpdateGoogleMerchantSettingsHandler($googleMerchantSettingsRepository));
+$commandBus->register(\App\Application\Image\Command\UpdateImageOptimizationSettings::class, new \App\Application\Image\Command\UpdateImageOptimizationSettingsHandler($imageOptimizationSettingsRepository));
+$commandBus->register(\App\Application\Image\Command\OptimizeStoredImages::class, new \App\Application\Image\Command\OptimizeStoredImagesHandler(new \App\Infrastructure\Persistence\Pdo\MariadbStoredImageCatalog($pdo), $optimizedImageRegistry, $imageOptimizationSettingsRepository, $imageOptimizer, $fileStorage, $articleAdImageRepository));
 $commandBus->register(\App\Application\Settings\Command\UpdateAiAdImageSettings::class, new \App\Application\Settings\Command\UpdateAiAdImageSettingsHandler($aiAdImageSettingsRepository));
 $commandBus->register(\App\Application\Settings\Command\UploadGoogleMerchantServiceAccount::class, new \App\Application\Settings\Command\UploadGoogleMerchantServiceAccountHandler($googleMerchantSettingsRepository, $fileStorage));
 $commandBus->register(\App\Application\Settings\Command\DeleteGoogleMerchantServiceAccount::class, new \App\Application\Settings\Command\DeleteGoogleMerchantServiceAccountHandler($googleMerchantSettingsRepository, $fileStorage));
@@ -1774,6 +1781,7 @@ $queryBus->register(\App\Application\Settings\Query\GetLegalSettings::class, new
 $queryBus->register(\App\Application\Settings\Query\GetOfferPdfSettings::class, new GetOfferPdfSettingsHandler($offerPdfSettingsRepository));
 $queryBus->register(\App\Application\Settings\Query\GetIntegrationBaseSettings::class, new \App\Application\Settings\Query\GetIntegrationBaseSettingsHandler($integrationBaseSettingsRepository));
 $queryBus->register(\App\Application\Settings\Query\GetGoogleMerchantSettings::class, new \App\Application\Settings\Query\GetGoogleMerchantSettingsHandler($googleMerchantSettingsRepository));
+$queryBus->register(\App\Application\Image\Query\GetImageOptimizationSettings::class, new \App\Application\Image\Query\GetImageOptimizationSettingsHandler($imageOptimizationSettingsRepository));
 $queryBus->register(\App\Application\Settings\Query\GetAiAdImageSettings::class, new \App\Application\Settings\Query\GetAiAdImageSettingsHandler($aiAdImageSettingsRepository));
 $queryBus->register(\App\Application\Settings\Query\GetGoogleBusinessSettings::class, new \App\Application\Settings\Query\GetGoogleBusinessSettingsHandler($googleBusinessSettingsRepository));
 $queryBus->register(\App\Application\Settings\Query\GetWhatsappBusinessSettings::class, new \App\Application\Settings\Query\GetWhatsappBusinessSettingsHandler($whatsappBusinessSettingsRepository));
@@ -1978,6 +1986,7 @@ $receiptController = new ReceiptController($commandBus, $queryBus, $fileStorage)
 $mailboxSettingsController = new MailboxSettingsController($commandBus, $queryBus);
 $pushSettingsController = new PushSettingsController($commandBus, $queryBus);
 $messagingSettingsController = new \App\Infrastructure\Http\Controllers\MessagingSettingsController($commandBus, $queryBus);
+$imageOptimizationSettingsController = new \App\Infrastructure\Http\Controllers\ImageOptimizationSettingsController($commandBus, $queryBus, $imageOptimizer, $optimizedImageRegistry);
 $aiAdImageSettingsController = new \App\Infrastructure\Http\Controllers\AiAdImageSettingsController($commandBus, $queryBus, $openAiImageClient);
 $messageTemplateSettingsController = new \App\Infrastructure\Http\Controllers\MessageTemplateSettingsController($commandBus, $queryBus);
 $receiptInboxController = new ReceiptInboxController($commandBus, $queryBus, $receiptInboxAttachmentRepository, $fileStorage);
@@ -2926,6 +2935,9 @@ $router->post('/einstellungen/push', $auth->guard(Permission::Administration, [$
 // Messenger-Einstellungen (WhatsApp Business/Telegram/Signal, nur Administration).
 $router->get('/einstellungen/messenger', $auth->guard(Permission::Administration, [$messagingSettingsController, 'edit']));
 $router->post('/einstellungen/messenger', $auth->guard(Permission::Administration, [$messagingSettingsController, 'update']));
+$router->get('/einstellungen/bildoptimierung', $auth->guard(Permission::Administration, [$imageOptimizationSettingsController, 'edit']));
+$router->post('/einstellungen/bildoptimierung', $auth->guard(Permission::Administration, [$imageOptimizationSettingsController, 'update']));
+$router->post('/einstellungen/bildoptimierung/bestehende', $auth->guard(Permission::Administration, [$imageOptimizationSettingsController, 'optimizeExisting']));
 $router->get('/einstellungen/ki-werbebilder', $auth->guard(Permission::Administration, [$aiAdImageSettingsController, 'edit']));
 $router->get('/einstellungen/ki-werbebilder/modelle', $auth->guard(Permission::Administration, [$aiAdImageSettingsController, 'models']));
 $router->post('/einstellungen/ki-werbebilder', $auth->guard(Permission::Administration, [$aiAdImageSettingsController, 'update']));

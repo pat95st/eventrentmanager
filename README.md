@@ -682,6 +682,18 @@ den Installer):**
    0 7 * * * /usr/bin/php /pfad/zum/projekt/bin/send-inspection-digest.php >> /pfad/zum/projekt/storage/logs/inspection-digest.log 2>&1
    ```
 
+   **Bildoptimierung (nach Migration 191, optional):** braucht ImageMagick
+   auf dem Server (`apt install imagemagick`, Befehl `magick` oder
+   `convert`). Unter Einstellungen → Bildoptimierung lassen sich neue Bilder
+   beim Hochladen automatisch komprimieren (Stufe gering/mittel/stark) und
+   bestehende Bilder nachträglich optimieren. Bei sehr vielen Bildern geht
+   das auch ohne Zeitlimit auf der Kommandozeile (`--again` komprimiert
+   bereits optimierte Bilder erneut); KI-Werbebilder bleiben unverändert:
+
+   ```
+   /usr/bin/php /pfad/zum/projekt/bin/optimize-images.php
+   ```
+
    **Automatische Sicherung per Cronjob (nach Migration 156):** überträgt die
    vollständige Sicherungs-ZIP regelmäßig auf die ausgewählten Speicherziele
    der Dokumentablage (Einstellungen → Sicherung → „Automatische Sicherung

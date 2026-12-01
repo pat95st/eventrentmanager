@@ -247,8 +247,8 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
     public function addImage(ArticleImage $image): void
     {
         $stmt = $this->pdo->prepare(
-            'INSERT INTO article_images (id, article_id, file_path, position, created_at)
-             VALUES (:id, :article_id, :file_path, :position, :created_at)'
+            'INSERT INTO article_images (id, article_id, file_path, position, is_ai_generated, created_at)
+             VALUES (:id, :article_id, :file_path, :position, :is_ai_generated, :created_at)'
         );
 
         $stmt->execute([
@@ -256,6 +256,7 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
             'article_id' => $image->articleId,
             'file_path' => $image->filePath,
             'position' => $image->position,
+            'is_ai_generated' => $image->isAiGenerated ? 1 : 0,
             'created_at' => $image->createdAt->format('Y-m-d H:i:s'),
         ]);
     }
@@ -329,6 +330,7 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
             filePath: $row['file_path'],
             position: (int) $row['position'],
             createdAt: new DateTimeImmutable($row['created_at']),
+            isAiGenerated: (bool) ($row['is_ai_generated'] ?? false),
         );
     }
 

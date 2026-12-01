@@ -6,6 +6,7 @@ namespace App\Application\Rma\Command;
 
 use App\Application\Command\CommandHandlerInterface;
 use App\Application\Command\CommandInterface;
+use App\Application\Image\UploadedImageOptimizer;
 use App\Domain\Exception\NotFoundException;
 use App\Domain\Exception\ValidationException;
 use App\Domain\Rma\RmaPackagePhoto;
@@ -25,6 +26,7 @@ final class AttachRmaPackagePhotoHandler implements CommandHandlerInterface
         private readonly RmaRepositoryInterface $rmas,
         private readonly RmaPackagePhotoRepositoryInterface $rmaPackagePhotos,
         private readonly LocalFileStorage $fileStorage,
+        private readonly ?UploadedImageOptimizer $imageOptimizer = null,
     ) {
     }
 
@@ -51,6 +53,9 @@ final class AttachRmaPackagePhotoHandler implements CommandHandlerInterface
 
         $photoId = Uuid::v4();
         $stored = $this->fileStorage->storeUploadedFile($file, 'rma-versandfotos/' . $rma->id, $photoId);
+        if ($this->imageOptimizer !== null) {
+            $stored = $this->imageOptimizer->optimizeStored($stored, 'rma-versandfotos/' . $rma->id);
+        }
 
         $photo = new RmaPackagePhoto(
             id: $photoId,

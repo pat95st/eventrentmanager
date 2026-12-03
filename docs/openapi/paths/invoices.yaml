@@ -14,6 +14,11 @@
     x-required-scopes:
     - invoices:read
     parameters:
+    - name: customer_id
+      in: query
+      description: Only documents of this customer.
+      schema:
+        type: string
     - name: status
       in: query
       schema:

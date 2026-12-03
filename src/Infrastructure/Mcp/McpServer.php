@@ -308,15 +308,20 @@ final class McpServer
             Materialverleih is the management software of an event technology rental company (sound, light, stage, power).
             Data and the web interface are German; tool descriptions give the German terms in parentheses — use them to map the user's wording:
             customer = Kunde, article = Artikel (equipment type), inventory number = Inventurnummer (single unit), event/rental = Veranstaltung,
-            offer = Angebot, order confirmation = Auftragsbestätigung, invoice = Rechnung, dunning notice = Mahnung, receipt = Beleg, availability = Verfügbarkeit.
+            offer = Angebot, order confirmation = Auftragsbestätigung, invoice = Rechnung, dunning notice = Mahnung, receipt = Beleg, availability = Verfügbarkeit,
+            issue/hand out material = Ausgabe, return = Rücknahme/Rückgabe, function test = Funktionstest.
 
             Conventions: dates YYYY-MM-DD, times ISO 8601, amounts in EUR as decimal strings with a decimal point, rental prices are per day.
             List tools return {items, page, limit, total, has_more}; ask for the next page when has_more is true instead of guessing.
             Look up ids with the search/list tools instead of inventing them. Before planning material for an event or offer, check availability.
             Results contain a "url" to the record in the web interface — share it so the user can open, print or send the document there.
 
+            Issuing and returning material works unit by unit with the inventory numbers (issue_units, return_units; status with get_issue_status).
+            Only confirm accessory/pre-issue checks or report a failed function test when the user says so.
+
             Not possible via MCP (only in the web interface): finalizing or cancelling invoices, sending e-mails to customers, deleting records,
-            changing master data other than articles, categories and manufacturers, issuing/returning material. Which tools are offered depends on the permissions of the access token.
+            changing master data other than articles, categories and manufacturers, signing the rental terms, checking the customer's ID and
+            confirming or releasing inspection warnings before issuing. Which tools are offered depends on the permissions of the access token.
             Write tools change real business data: confirm with the user before creating or changing records unless they asked for it explicitly.
             TXT;
     }

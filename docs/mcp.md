@@ -3,8 +3,9 @@
 Status: migrations 188 "MCP-Server" and 189 "MCP-OAuth". The application contains a server for the
 [Model Context Protocol](https://modelcontextprotocol.io) (MCP) at `/mcp`. AI assistants such as Claude
 (claude.ai, Claude Desktop, Claude Code) or your own agents use it to look up and edit customers,
-articles, availability, events, offers and invoices — e.g. "Which events are next weekend?", "Are 8 tops
-and 2 subs available from 5 to 6 December?" or "Create an offer for customer Müller with …".
+articles, availability, events, the issue and return of material, offers and invoices — e.g. "Which events are
+next weekend?", "Are 8 tops and 2 subs available from 5 to 6 December?", "What is open with customer Müller?",
+"Create an offer for customer Müller with …" or "LS-K12-0003 and LS-K12-0004 went out for the Stadtfest".
 
 The web interface is German; UI labels are quoted in German with an English translation.
 
@@ -17,12 +18,13 @@ The web interface is German; UI labels are quoted in German with an English tran
   `/api/v1`. Tokens, scopes, IP filter, request limit and the log are shared with the REST API.
 - **Two ways to sign in:** an API token released for MCP (Claude Code, own agents), or **OAuth 2.1** with
   the user's normal login (claude.ai, Claude Desktop and other clients that cannot store a fixed token).
-- **Only tools, no resources or prompts.** About 40 task-oriented tools (list below). Results are compact
+- **Only tools, no resources or prompts.** About 50 task-oriented tools (list below). Results are compact
   JSON (empty fields dropped) and contain a `url` to the record in the web interface instead of PDFs.
 - **Never possible via MCP:** finalizing or cancelling invoices, sending e-mails to customers, deleting
   records, changing master data other than articles, categories and manufacturers (no images and no
-  special details such as power distributor or cable data), writing receipts or purchase orders,
-  issuing/returning material. These stay in the web interface.
+  special details such as power distributor or cable data), writing receipts or purchase orders, and the
+  steps of the issue checklist that need the person on site: signing the rental terms, checking the
+  customer's ID, confirming or releasing inspection warnings. These stay in the web interface.
 
 ## Setup
 
@@ -120,6 +122,7 @@ only with `articles:read`.
 | `search_customers` | read | `customers:read` | Search customers (Kunden) |
 | `get_customer` | read | `customers:read` | Customer with contact persons |
 | `create_customer` | write | `customers:write` | Create a customer |
+| `get_customer_overview` | read | `customers:read` | Customer with upcoming/recent events, open offers and unpaid invoices (each section only with `rentals:read`, `sales:read`, `invoices:read`) |
 | `update_customer` | write | `customers:write` | Change a customer (only the fields sent) |
 | `search_articles` | read | `articles:read` | Search the equipment catalogue (Artikel) |
 | `get_article` | read | `articles:read` | Article with its inventory numbers |
@@ -138,15 +141,21 @@ only with `articles:read`.
 | `update_rental` | write | `rentals:write` | Change an event, incl. pickup/return (`logistics`) |
 | `add_rental_items` | write | `rentals:write` | Schedule articles for an event |
 | `update_rental_item` | write | `rentals:write` | Change the quantity of a scheduled item |
+| `get_issue_status` | read | `rentals:read` | Issue/return checklist of an event: prerequisites, planned/issued/returned units, checks to confirm, free units |
+| `confirm_item_checks` | write | `rentals:write` | Confirm accessories and/or pre-issue checks of a planned article |
+| `issue_units` | write | `rentals:write` | Issue units (Ausgabe) by inventory number; failures reported per unit |
+| `return_units` | write | `rentals:write` | Return units (Rücknahme) with function test result; failed test opens an RMA |
+| `undo_issue` | write | `rentals:write` | Remove a wrongly recorded issue of a unit (marked destructive) |
+| `undo_return` | write | `rentals:write` | Undo a recorded return |
 | `list_minute_programs` | read | `minute_programs:read` | Minute programs (Minutenprogramme) of an event |
-| `list_offers` | read | `sales:read` | Offers (Angebote) |
+| `list_offers` | read | `sales:read` | Offers (Angebote), optionally of one customer |
 | `get_offer` | read | `sales:read` | Offer with items and totals |
 | `create_offer` | write | `sales:write` | Create an offer draft (prices default to the article's daily price) |
 | `update_offer` | write | `sales:write` | Change an offer (a list that is sent replaces that list) |
 | `set_offer_status` | write | `sales:write` | Mark as sent (no e-mail), accepted or declined |
 | `convert_offer` | write | `sales:read` + target | Order confirmation, event or invoice draft from an offer |
-| `list_order_confirmations` | read | `sales:read` | Order confirmations (Auftragsbestätigungen) |
-| `list_invoices` | read | `invoices:read` | Invoices (Rechnungen), incl. filter "overdue" |
+| `list_order_confirmations` | read | `sales:read` | Order confirmations (Auftragsbestätigungen), optionally of one customer |
+| `list_invoices` | read | `invoices:read` | Invoices (Rechnungen), incl. filter "overdue", optionally of one customer |
 | `get_invoice` | read | `invoices:read` | Invoice with items, totals and dunning notices |
 | `create_invoice_draft_from_rental` | write | `rentals:read`, `invoices:write` | Invoice draft (no invoice number) from an event |
 | `mark_invoice_paid` | write | `invoices:write` | Mark an issued invoice as paid |
@@ -160,6 +169,27 @@ only with `articles:read`.
 
 Write tools take the same fields as the corresponding REST API requests (see `api-docs.html`); the exact
 JSON Schema of every tool is returned by `tools/list`.
+
+## Issuing and returning material
+
+The issue tools work like the issue and return checklists of the web interface (Veranstaltung › Ausgabe /
+Rückgabe) and use the same commands, so all checks apply:
+
+1. `get_issue_status` shows whether issuing is possible and what is still open. Issuing needs the signed
+   rental terms (Vermietbedingungen) and a checked ID document of the customer (Ausweisprüfung) — both are
+   done on site on the issue checklist of the web interface, not via MCP.
+2. Articles with accessories (Zubehör) or pre-issue checks (Vor-Ausgabe-Checks) need a confirmation per
+   planned article first: `confirm_item_checks`.
+3. `issue_units` records units by inventory number (as on the label) or id; at most the planned number per
+   article, no sold units, no units out with another event. Units whose inspection (Prüfung) is expired or
+   failed are refused; such warnings are confirmed and blocks released on the issue checklist of the web
+   interface.
+4. `return_units` records the return with the result of the function test (default passed); a failed test
+   opens an RMA for the unit, as in the web interface.
+5. Mistakes are corrected with `undo_issue` (unit not handed out after all) and `undo_return`.
+
+The same functions are available in the REST API (`/api/v1/rentals/{id}/issue-status`,
+`/rentals/{id}/issued-items`, `/rentals/{id}/returns`, `/issued-items/{id}`, `/rental-items/{id}/confirm-…`).
 
 ## Conventions
 

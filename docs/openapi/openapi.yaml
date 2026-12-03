@@ -48,8 +48,8 @@ info:
     | `articles:write` | Write articles |
     | `master_data:read` | Read master data (suppliers, venues, warehouses, vehicles) |
     | `master_data:write` | Write master data |
-    | `rentals:read` | Read events (incl. items, technicians, calendar) |
-    | `rentals:write` | Write events |
+    | `rentals:read` | Read events (incl. items, issue/return status, technicians, calendar) |
+    | `rentals:write` | Write events, issue and return material |
     | `sales:read` | Read offers & order confirmations |
     | `sales:write` | Write offers & order confirmations |
     | `invoices:read` | Read invoices (incl. corrections, dunning notices) |
@@ -118,8 +118,8 @@ tags:
 - name: Master data
   description: Suppliers, venues, warehouses, vehicles. Scopes `master_data:*`.
 - name: Events
-  description: Events (rentals), items, technicians, calendar, packing list. Scopes
-    `rentals:*`.
+  description: Events (rentals), items, issue and return of material, technicians,
+    calendar, packing list. Scopes `rentals:*`.
 - name: Minute programs
   description: Minute programs and templates (read only). Scope `minute_programs:read`.
 - name: Offers
@@ -271,6 +271,20 @@ paths:
     $ref: paths/rentals.yaml#/~1api~1v1~1rental-items~1{id}
   /api/v1/rentals/{id}/technicians:
     $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1technicians
+  /api/v1/rentals/{id}/issue-status:
+    $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1issue-status
+  /api/v1/rentals/{id}/issued-items:
+    $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1issued-items
+  /api/v1/issued-items/{id}:
+    $ref: paths/rentals.yaml#/~1api~1v1~1issued-items~1{id}
+  /api/v1/rental-items/{id}/confirm-accessories:
+    $ref: paths/rentals.yaml#/~1api~1v1~1rental-items~1{id}~1confirm-accessories
+  /api/v1/rental-items/{id}/confirm-pre-issue-checks:
+    $ref: paths/rentals.yaml#/~1api~1v1~1rental-items~1{id}~1confirm-pre-issue-checks
+  /api/v1/rentals/{id}/returns:
+    $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1returns
+  /api/v1/issued-items/{id}/undo-return:
+    $ref: paths/rentals.yaml#/~1api~1v1~1issued-items~1{id}~1undo-return
   /api/v1/rentals/{id}/packing-list.pdf:
     $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1packing-list.pdf
   /api/v1/rentals/{id}/packing-list/email:

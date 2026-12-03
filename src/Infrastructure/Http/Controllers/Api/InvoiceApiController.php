@@ -57,8 +57,12 @@ final class InvoiceApiController extends ApiController
         $status = $request->query('status');
         $statusEnum = $status !== null && $status !== '' ? (InvoiceStatus::tryFrom($status) ?? throw ApiException::badRequest('Unbekannter Status "' . $status . '".')) : null;
         $result = $this->ask(new ListInvoices(status: $statusEnum, page: 1, pageSize: 1_000_000));
+        $customerId = trim((string) $request->query('customer_id', ''));
         $items = [];
         foreach ($result->items as $entry) {
+            if ($customerId !== '' && $entry->invoice->customerId !== $customerId) {
+                continue;
+            }
             $items[] = Normalizer::normalize($entry->invoice) + ['customer' => SalesDocumentSupport::customerRef($entry->customer)];
         }
 

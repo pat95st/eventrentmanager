@@ -32,6 +32,7 @@ final class McpTool
         public readonly bool $readOnly,
         private readonly Closure $handler,
         public readonly bool $idempotent = false,
+        public readonly bool $destructive = false,
     ) {
     }
 
@@ -69,9 +70,10 @@ final class McpTool
             'annotations' => [
                 'title' => $this->title,
                 'readOnlyHint' => $this->readOnly,
-                // No tool deletes anything or does something irreversible
-                // (finalizing invoices, sending e-mails and deleting are not offered).
-                'destructiveHint' => false,
+                // Finalizing invoices, sending e-mails and deleting records are
+                // not offered; only corrections such as undoing a wrongly
+                // recorded issue of a unit are marked destructive.
+                'destructiveHint' => !$this->readOnly && $this->destructive,
                 'idempotentHint' => $this->readOnly || $this->idempotent,
                 'openWorldHint' => false,
             ],

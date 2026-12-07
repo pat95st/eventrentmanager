@@ -263,10 +263,18 @@ final class McpToolboxTest extends Unit
             $this->assertContains($field, $schema['required']);
         }
         $this->assertSame(['article_id', 'quantity'], $toolbox->find('update_article')->definition()['inputSchema']['properties']['bundle_components']['items']['required']);
+        foreach (['create_article', 'update_article'] as $tool) {
+            $console = $toolbox->find($tool)->definition()['inputSchema']['properties']['mixing_console'];
+            $this->assertSame(['type'], $console['required'], $tool . ' offers the mixing console details');
+            $this->assertSame(['analog', 'digital'], $console['properties']['type']['enum']);
+        }
 
         $result = $toolbox->find('create_article')->call(['name' => 'K12.2', 'manufacturer_id' => 'm1', 'prefix' => 'K12', 'daily_rental_price' => '25.00'], $context);
         $this->assertSame('K12.2', $articles->body['name']);
         $this->assertSame(['id' => 'a1', 'name' => 'K12.2', 'url' => 'https://verleih.test/artikel/a1'], $result, 'images and empty fields are dropped');
+
+        $toolbox->find('create_article')->call(['name' => 'MG10', 'manufacturer_id' => 'm1', 'prefix' => 'MG', 'mixing_console' => ['type' => 'analog', 'mic_inputs' => 4]], $context);
+        $this->assertSame(['type' => 'analog', 'mic_inputs' => 4], $articles->body['mixing_console'], 'passed on to the REST API');
 
         $unit = $toolbox->find('add_inventory_number')->call(['article_id' => 'a1', 'storage_location' => 'Regal 3'], $context);
         $this->assertSame(['id' => 'a1'], $articles->params);

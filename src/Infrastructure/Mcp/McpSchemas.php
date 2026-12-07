@@ -192,10 +192,59 @@ final class McpSchemas
                 'quantity' => $number('Whole number ≥ 1.'),
                 'alternative_ids' => $string('Comma-separated article ids of equivalent alternatives.'),
             ], ['article_id', 'quantity']) + ['description' => 'Component of a bundle article (only with is_bundle).'],
+            'MixingConsoleInput' => self::mixingConsole(),
             'SectionTextRow' => self::object([
                 'heading' => $string(),
                 'sort_order' => $number('Position in the document.'),
             ], ['heading']) + ['description' => 'Section heading.'],
         ];
+    }
+
+    /**
+     * "mixing_console" of create_article/update_article (MixingConsoleInput in common.yaml).
+     *
+     * @return array<string, mixed>
+     */
+    private static function mixingConsole(): array
+    {
+        $count = static fn (string $description): array => ['type' => 'integer', 'minimum' => 0, 'maximum' => 999, 'description' => $description];
+        $protocol = ['type' => 'string', 'description' => 'Digital protocol id or name, e.g. "Dante" (Einstellungen › Digitale Protokolle).'];
+
+        return self::object([
+            'type' => ['type' => 'string', 'enum' => ['analog', 'digital'], 'description' => 'Analog or digital mixing console. Only the fields of this type are kept.'],
+            'mic_inputs' => $count('Analog: input channels with mic preamp.'),
+            'stereo_inputs' => $count('Analog: stereo inputs.'),
+            'combo_inputs' => $count('Analog: combo inputs. An analog console needs at least one mic, stereo or combo input.'),
+            'aux_pre' => $count('Analog: pre-fader aux sends.'),
+            'aux_post' => $count('Analog: post-fader aux sends.'),
+            'aux_switchable' => $count('Analog: switchable (pre/post) aux sends.'),
+            'subgroups' => $count('Analog: subgroups.'),
+            'has_mono_master' => ['type' => 'boolean', 'description' => 'Analog: mono master output.'],
+            'local_inputs' => $count('Digital: local analog inputs.'),
+            'local_outputs' => $count('Digital: local analog outputs.'),
+            'expansion_slots' => $count('Digital: number of expansion slots (needed for cards).'),
+            'expansion_slot_type' => ['type' => 'string', 'description' => 'Digital: slot designation (max. 100 characters).'],
+            'interfaces' => ['type' => 'array', 'description' => 'Digital: built-in digital interfaces, one row per protocol.', 'items' => self::object([
+                'protocol_id' => $protocol,
+                'quantity' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 99, 'description' => 'Default 1.'],
+            ], ['protocol_id'])],
+            'channels' => ['type' => 'array', 'description' => 'Digital: DSP channels.', 'items' => self::object([
+                'kind' => ['type' => 'string', 'enum' => ['input', 'aux', 'group', 'matrix', 'fx_return', 'main', 'other']],
+                'quantity' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 999],
+                'stereo' => ['type' => 'boolean'],
+                'label' => ['type' => 'string', 'description' => 'Manufacturer designation, e.g. "Mix Bus".'],
+            ], ['kind', 'quantity'])],
+            'cards' => ['type' => 'array', 'description' => 'Digital: expansion cards that fit the slots.', 'items' => self::object([
+                'name' => ['type' => 'string'],
+                'protocol_id' => $protocol,
+                'inputs' => $count('Inputs of the card.'),
+                'outputs' => $count('Outputs of the card.'),
+                'notes' => ['type' => 'string'],
+            ], ['name'])],
+            'stageboxes' => ['type' => 'array', 'description' => 'Digital: compatible digital stageboxes (article ids, see search_articles). Their protocol must be offered by an interface or card.', 'items' => self::object([
+                'article_id' => ['type' => 'string'],
+                'compatibility' => ['type' => 'string', 'enum' => ['native', 'limited'], 'description' => '"native" only for stageboxes of the same manufacturer; default "limited".'],
+            ], ['article_id'])],
+        ], ['type']) + ['description' => 'Mixing console details (Tonmischpult). Required when category_id is the mixing console category. In update_article it replaces the whole mixing console.'];
     }
 }

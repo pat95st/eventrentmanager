@@ -25,10 +25,12 @@ use RuntimeException;
  * scopes are the ones of the corresponding REST routes (ApiRoutes).
  *
  * Deliberately not offered: finalizing/cancelling invoices, sending e-mails,
- * deleting anything, changing master data other than articles, categories
- * and manufacturers, writing receipts and purchase orders. Results are compact (empty fields dropped, lists reduced
- * to the essential fields) and carry a "url" to the page in the web
- * interface instead of PDFs.
+ * deleting records, changing master data other than articles, categories
+ * and manufacturers, writing receipts and purchase orders, and the steps of
+ * the issue checklist that need the person on site (signature of the rental
+ * terms, ID check, confirming/releasing inspection warnings). Results are
+ * compact (empty fields dropped, lists reduced to the essential fields) and
+ * carry a "url" to the page in the web interface instead of PDFs.
  */
 final class McpToolbox
 {
@@ -76,6 +78,7 @@ final class McpToolbox
             $this->customerTools(),
             $this->articleTools(),
             $this->rentalTools(),
+            $this->issueTools(),
             $this->salesTools(),
             $this->invoiceTools(),
             $this->financeTools(),
@@ -109,6 +112,18 @@ final class McpToolbox
                 [S::CustomersRead],
                 true,
                 fn (array $args, McpToolContext $ctx): array => $detail($this->api($ctx, 'customers', 'show', ['id' => self::str($args, 'customer_id')])['data'], $ctx),
+            ),
+            new McpTool(
+                'get_customer_overview',
+                'Customer overview',
+                'Returns one customer with everything that is going on: upcoming and recent events (Veranstaltungen), open offers (Angebote with status draft or sent) and unpaid invoices (Rechnungen: drafts and issued ones, with overdue flag). Sections the token has no scope for are left out. Use it for questions like "what is open with customer Müller?".',
+                McpSchemas::object([
+                    'customer_id' => McpSchemas::id('Customer id (see search_customers).'),
+                    'recent_events' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 20, 'default' => 5, 'description' => 'Number of past events to list (default 5).'],
+                ], ['customer_id']),
+                [S::CustomersRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->customerOverview($ctx, self::str($args, 'customer_id'), is_numeric($args['recent_events'] ?? null) ? max(0, min(20, (int) $args['recent_events'])) : 5, $detail),
             ),
             new McpTool(
                 'create_customer',
@@ -437,6 +452,157 @@ final class McpToolbox
         ];
     }
 
+    // --- Issue and return of material (Ausgabe / Rücknahme) -----------------
+
+    /** @return list<McpTool> */
+    private function issueTools(): array
+    {
+        $checklistUrl = static fn (McpToolContext $ctx, string $rentalId, string $page): string => $ctx->url('/veranstaltungen/' . rawurlencode($rentalId) . '/' . $page);
+        $status = function (McpToolContext $ctx, string $rentalId) use ($checklistUrl): array {
+            $data = $this->api($ctx, 'rentals', 'issueStatus', ['id' => $rentalId])['data'];
+
+            return self::compact($data) + [
+                'ready_to_issue' => (bool) ($data['ready_to_issue'] ?? false),
+                'issue_url' => $checklistUrl($ctx, $rentalId, 'ausgabe'),
+                'return_url' => $checklistUrl($ctx, $rentalId, 'rueckgabe'),
+            ];
+        };
+        $totals = function (McpToolContext $ctx, string $rentalId): array {
+            $data = $this->api($ctx, 'rentals', 'issueStatus', ['id' => $rentalId])['data'];
+
+            return ['totals' => $data['totals'] ?? []];
+        };
+        $unitRef = static fn (array $unit): string => (string) ($unit['number'] ?? $unit['inventory_number_id'] ?? $unit['issued_item_id'] ?? '?');
+        $unitSchema = [
+            'number' => ['type' => 'string', 'description' => 'Inventory number as on the label, e.g. "LS-K12-0003".'],
+            'inventory_number_id' => McpSchemas::id('Alternative to number: id of the unit.'),
+        ];
+
+        return [
+            new McpTool(
+                'get_issue_status',
+                'Issue/return status of an event',
+                'Shows the issue and return checklists of an event (Ausgabe/Rücknahme): whether issuing is possible (rental terms signed and ID of the customer checked — both only in the web interface), per planned article the planned, issued and returned units, accessories and pre-issue checks still to confirm (rental_item_id for confirm_item_checks), up to 20 free units (inventory numbers) and every issued unit with its issue entry id.',
+                McpSchemas::object(['rental_id' => McpSchemas::id('Event id (see list_rentals / get_calendar).')], ['rental_id']),
+                [S::RentalsRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $status($ctx, self::str($args, 'rental_id')),
+            ),
+            new McpTool(
+                'confirm_item_checks',
+                'Confirm accessory / pre-issue checks',
+                'Confirms for a planned article of an event that its accessories are complete (Zubehör-Prüfung) and/or its pre-issue checks are done (Vor-Ausgabe-Checks, e.g. "default show loaded"). Units of such articles can only be issued after this. Only call it when the user states that the check was actually done; the items to check are listed by get_issue_status.',
+                McpSchemas::object([
+                    'rental_item_id' => McpSchemas::id('Id of the planned item (rental_item_id in get_issue_status).'),
+                    'accessories' => ['type' => 'boolean', 'description' => 'Accessories checked for completeness.'],
+                    'pre_issue_checks' => ['type' => 'boolean', 'description' => 'Pre-issue checks done.'],
+                ], ['rental_item_id']),
+                [S::RentalsWrite],
+                false,
+                function (array $args, McpToolContext $ctx): array {
+                    $id = self::str($args, 'rental_item_id');
+                    $confirmed = [];
+                    if (self::bool($args, 'accessories')) {
+                        $this->api($ctx, 'rentals', 'confirmAccessories', ['id' => $id], [], []);
+                        $confirmed[] = 'accessories';
+                    }
+                    if (self::bool($args, 'pre_issue_checks')) {
+                        $this->api($ctx, 'rentals', 'confirmPreIssueChecks', ['id' => $id], [], []);
+                        $confirmed[] = 'pre_issue_checks';
+                    }
+                    if ($confirmed === []) {
+                        throw new McpToolError('Nothing to confirm: set accessories and/or pre_issue_checks to true.');
+                    }
+
+                    return ['ok' => true, 'rental_item_id' => $id, 'confirmed' => $confirmed];
+                },
+                idempotent: true,
+            ),
+            new McpTool(
+                'issue_units',
+                'Issue material',
+                'Records units as handed out for an event (Ausgabe, like scanning on the issue checklist). Identify each unit by its inventory number (as on the label) or id. Each unit is checked like in the web interface: rental terms signed and customer ID checked, article planned and not all units issued yet, accessories / pre-issue checks confirmed (confirm_item_checks), unit not sold or out with another event, inspections valid (inspection warnings and blocks can only be confirmed/released in the web interface). Units that fail are reported under "failed" with the reason; the others are issued.',
+                McpSchemas::object([
+                    'rental_id' => McpSchemas::id('Event id.'),
+                    'units' => ['type' => 'array', 'minItems' => 1, 'maxItems' => self::MAX_RENTAL_ITEMS_PER_CALL, 'items' => McpSchemas::object($unitSchema)],
+                ], ['rental_id', 'units']),
+                [S::RentalsWrite],
+                false,
+                function (array $args, McpToolContext $ctx) use ($totals, $unitRef, $checklistUrl): array {
+                    $rentalId = self::str($args, 'rental_id');
+                    $units = self::units($args);
+                    $issued = [];
+                    $failed = [];
+                    foreach ($units as $unit) {
+                        try {
+                            $data = $this->api($ctx, 'rentals', 'issueUnit', ['id' => $rentalId], [], self::pick($unit, ['number', 'inventory_number_id']))['data'];
+                            $issued[] = self::compact(['issued_item_id' => $data['id'] ?? null, 'number' => $data['inventory_number']['number'] ?? null, 'article' => $data['article']['name'] ?? null]);
+                        } catch (McpToolError $e) {
+                            $failed[] = ['unit' => $unitRef($unit), 'error' => self::errorText($e)];
+                        }
+                    }
+
+                    return ['issued' => $issued, 'failed' => $failed] + $totals($ctx, $rentalId) + ['url' => $checklistUrl($ctx, $rentalId, 'ausgabe')];
+                },
+            ),
+            new McpTool(
+                'return_units',
+                'Return material',
+                'Records issued units as returned from an event (Rücknahme, like scanning on the return checklist), each with the result of the function test (default: passed). A failed function test (function_test_passed false) opens an RMA (repair) for the unit automatically — ask the user if unsure. Units that fail are reported under "failed" with the reason; the others are returned.',
+                McpSchemas::object([
+                    'rental_id' => McpSchemas::id('Event id.'),
+                    'units' => ['type' => 'array', 'minItems' => 1, 'maxItems' => self::MAX_RENTAL_ITEMS_PER_CALL, 'items' => McpSchemas::object($unitSchema + [
+                        'issued_item_id' => McpSchemas::id('Alternative: id of the issue entry (see get_issue_status).'),
+                        'function_test_passed' => ['type' => 'boolean', 'default' => true, 'description' => 'Function test at return passed; false opens an RMA.'],
+                    ])],
+                ], ['rental_id', 'units']),
+                [S::RentalsWrite],
+                false,
+                function (array $args, McpToolContext $ctx) use ($totals, $unitRef, $checklistUrl): array {
+                    $rentalId = self::str($args, 'rental_id');
+                    $units = self::units($args);
+                    $returned = [];
+                    $failed = [];
+                    foreach ($units as $unit) {
+                        $body = self::pick($unit, ['number', 'inventory_number_id', 'issued_item_id']);
+                        $body['function_test_passed'] = !array_key_exists('function_test_passed', $unit) || self::bool($unit, 'function_test_passed');
+                        try {
+                            $data = $this->api($ctx, 'rentals', 'returnUnit', ['id' => $rentalId], [], $body)['data'];
+                            $returned[] = self::compact(['issued_item_id' => $data['id'] ?? null, 'number' => $data['inventory_number']['number'] ?? null, 'article' => $data['article']['name'] ?? null, 'function_test_passed' => $data['function_test_passed'] ?? null, 'rma_created' => ($data['rma_created'] ?? false) ?: null]);
+                        } catch (McpToolError $e) {
+                            $failed[] = ['unit' => $unitRef($unit), 'error' => self::errorText($e)];
+                        }
+                    }
+
+                    return ['returned' => $returned, 'failed' => $failed] + $totals($ctx, $rentalId) + ['url' => $checklistUrl($ctx, $rentalId, 'rueckgabe')];
+                },
+            ),
+            new McpTool(
+                'undo_issue',
+                'Undo issue of a unit',
+                'Removes a wrongly recorded issue (the unit was not handed out after all), e.g. after a wrong scan. Only for units that are not returned (undo_return first). The issue entry id is listed under "issued_items" in get_issue_status.',
+                McpSchemas::object(['issued_item_id' => McpSchemas::id('Id of the issue entry (see get_issue_status).')], ['issued_item_id']),
+                [S::RentalsWrite],
+                false,
+                function (array $args, McpToolContext $ctx): array {
+                    $this->api($ctx, 'rentals', 'unissueUnit', ['id' => self::str($args, 'issued_item_id')], [], []);
+
+                    return ['ok' => true, 'issued_item_id' => self::str($args, 'issued_item_id')];
+                },
+                destructive: true,
+            ),
+            new McpTool(
+                'undo_return',
+                'Undo return of a unit',
+                'Undoes a recorded return: the unit counts as issued again. An RMA opened by a failed function test is kept (see list_rmas).',
+                McpSchemas::object(['issued_item_id' => McpSchemas::id('Id of the issue entry (see get_issue_status).')], ['issued_item_id']),
+                [S::RentalsWrite],
+                false,
+                fn (array $args, McpToolContext $ctx): array => self::compact($this->api($ctx, 'rentals', 'undoReturn', ['id' => self::str($args, 'issued_item_id')], [], [])['data']),
+            ),
+        ];
+    }
+
     // --- Offers & order confirmations (Angebote, Auftragsbestätigungen) -----
 
     /** @return list<McpTool> */
@@ -458,10 +624,11 @@ final class McpToolbox
                 McpSchemas::object([
                     'status' => ['type' => 'string', 'enum' => ['draft', 'sent', 'accepted', 'declined', 'expired']],
                     'query' => ['type' => 'string', 'description' => 'Search text (offer number, location, note, …).'],
+                    'customer_id' => McpSchemas::id('Only offers of this customer.'),
                 ] + McpSchemas::paging()),
                 [S::SalesRead],
                 true,
-                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'offers', 'index', array_filter(['sort' => '-created_at', 'status' => self::optStr($args, 'status')], static fn ($v) => $v !== null), static fn (array $o): array => self::compact(self::pick($o, ['id', 'offer_number', 'status', 'customer', 'start_date', 'end_date', 'valid_until', 'event_location', 'converted_rental_id'])) + ['url' => $offerUrl($ctx, (string) $o['id'])]),
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'offers', 'index', array_filter(['sort' => '-created_at', 'status' => self::optStr($args, 'status'), 'customer_id' => self::optStr($args, 'customer_id')], static fn ($v) => $v !== null), static fn (array $o): array => self::compact(self::pick($o, ['id', 'offer_number', 'status', 'customer', 'start_date', 'end_date', 'valid_until', 'event_location', 'converted_rental_id'])) + ['url' => $offerUrl($ctx, (string) $o['id'])]),
             ),
             new McpTool(
                 'get_offer',
@@ -545,10 +712,11 @@ final class McpToolbox
                 McpSchemas::object([
                     'status' => ['type' => 'string', 'enum' => ['draft', 'sent', 'confirmed', 'cancelled']],
                     'query' => ['type' => 'string', 'description' => 'Search text.'],
+                    'customer_id' => McpSchemas::id('Only order confirmations of this customer.'),
                 ] + McpSchemas::paging()),
                 [S::SalesRead],
                 true,
-                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'order-confirmations', 'index', array_filter(['sort' => '-created_at', 'status' => self::optStr($args, 'status')], static fn ($v) => $v !== null), static fn (array $o): array => self::compact(self::pick($o, ['id', 'order_confirmation_number', 'status', 'customer', 'start_date', 'end_date', 'event_location', 'source_offer_id'])) + ['url' => $ctx->url('/auftragsbestaetigungen/' . rawurlencode((string) $o['id']))]),
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'order-confirmations', 'index', array_filter(['sort' => '-created_at', 'status' => self::optStr($args, 'status'), 'customer_id' => self::optStr($args, 'customer_id')], static fn ($v) => $v !== null), static fn (array $o): array => self::compact(self::pick($o, ['id', 'order_confirmation_number', 'status', 'customer', 'start_date', 'end_date', 'event_location', 'source_offer_id'])) + ['url' => $ctx->url('/auftragsbestaetigungen/' . rawurlencode((string) $o['id']))]),
             ),
         ];
     }
@@ -571,17 +739,19 @@ final class McpToolbox
                 McpSchemas::object([
                     'status' => ['type' => 'string', 'enum' => ['draft', 'sent', 'paid', 'cancelled', 'overdue']],
                     'query' => ['type' => 'string', 'description' => 'Search text (invoice number, location, note, …).'],
+                    'customer_id' => McpSchemas::id('Only invoices of this customer.'),
                 ] + McpSchemas::paging()),
                 [S::InvoicesRead],
                 true,
                 function (array $args, McpToolContext $ctx) use ($summary, $isOverdue): array {
                     $status = self::optStr($args, 'status');
+                    $customerId = self::optStr($args, 'customer_id');
                     if ($status !== 'overdue') {
-                        return $this->listing($ctx, $args, 'invoices', 'index', array_filter(['sort' => '-created_at', 'status' => $status], static fn ($v) => $v !== null), static fn (array $i): array => $summary($i, $ctx));
+                        return $this->listing($ctx, $args, 'invoices', 'index', array_filter(['sort' => '-created_at', 'status' => $status, 'customer_id' => $customerId], static fn ($v) => $v !== null), static fn (array $i): array => $summary($i, $ctx));
                     }
                     // Overdue is not a stored status: filter the issued invoices by due date.
                     [$limit, $page] = self::paging($args);
-                    $json = $this->api($ctx, 'invoices', 'index', [], array_filter(['status' => 'sent', 'sort' => 'due_date', 'page_size' => '500', 'q' => self::optStr($args, 'query')], static fn ($v) => $v !== null));
+                    $json = $this->api($ctx, 'invoices', 'index', [], array_filter(['status' => 'sent', 'sort' => 'due_date', 'page_size' => '500', 'q' => self::optStr($args, 'query'), 'customer_id' => $customerId], static fn ($v) => $v !== null));
                     $overdue = array_values(array_filter($json['data'] ?? [], $isOverdue));
 
                     return [
@@ -770,6 +940,49 @@ final class McpToolbox
         ];
     }
 
+    /**
+     * get_customer_overview: the customer plus its events, open offers and
+     * unpaid invoices, each section only with the matching read scope.
+     *
+     * @param Closure(array<string, mixed>, McpToolContext): array<string, mixed> $customerDetail
+     * @return array<string, mixed>
+     */
+    private function customerOverview(McpToolContext $ctx, string $customerId, int $recentEvents, Closure $customerDetail): array
+    {
+        $result = ['customer' => $customerDetail($this->api($ctx, 'customers', 'show', ['id' => $customerId])['data'], $ctx)];
+        $today = $this->now()->format('Y-m-d');
+        $all = ['customer_id' => $customerId, 'page_size' => '500'];
+
+        if ($ctx->allows(S::RentalsRead)) {
+            $rentals = (array) ($this->api($ctx, 'rentals', 'index', [], $all)['data'] ?? []);
+            usort($rentals, static fn (array $a, array $b): int => strcmp((string) ($a['start_date'] ?? ''), (string) ($b['start_date'] ?? '')));
+            $event = static fn (array $r): array => self::compact(self::pick($r, ['id', 'event_name', 'start_date', 'end_date', 'event_location'])) + ['url' => $ctx->url('/veranstaltungen/' . rawurlencode((string) $r['id']))];
+            $upcoming = array_filter($rentals, static fn (array $r): bool => substr((string) ($r['end_date'] ?? ''), 0, 10) >= $today);
+            $past = array_reverse(array_filter($rentals, static fn (array $r): bool => substr((string) ($r['end_date'] ?? ''), 0, 10) < $today));
+            $result['upcoming_events'] = array_map($event, array_values($upcoming));
+            $result['recent_events'] = array_map($event, array_slice(array_values($past), 0, $recentEvents));
+            $result['events_total'] = count($rentals);
+        }
+        if ($ctx->allows(S::SalesRead)) {
+            $offers = (array) ($this->api($ctx, 'offers', 'index', [], $all + ['sort' => '-created_at'])['data'] ?? []);
+            $result['open_offers'] = array_values(array_map(
+                static fn (array $o): array => self::compact(self::pick($o, ['id', 'offer_number', 'status', 'start_date', 'end_date', 'valid_until', 'event_location'])) + ['url' => $ctx->url('/angebote/' . rawurlencode((string) $o['id']))],
+                array_filter($offers, static fn (array $o): bool => in_array($o['status'] ?? null, ['draft', 'sent'], true)),
+            ));
+        }
+        if ($ctx->allows(S::InvoicesRead)) {
+            $invoices = (array) ($this->api($ctx, 'invoices', 'index', [], $all + ['sort' => 'due_date'])['data'] ?? []);
+            $result['unpaid_invoices'] = array_values(array_map(
+                static fn (array $i): array => self::compact(self::pick($i, ['id', 'invoice_number', 'status', 'invoice_date', 'due_date', 'event_location']))
+                    + ['overdue' => ($i['status'] ?? null) === 'sent' && is_string($i['due_date'] ?? null) && substr($i['due_date'], 0, 10) < $today]
+                    + ['url' => $ctx->url('/rechnungen/' . rawurlencode((string) $i['id']))],
+                array_filter($invoices, static fn (array $i): bool => in_array($i['status'] ?? null, ['draft', 'sent'], true)),
+            ));
+        }
+
+        return $result;
+    }
+
     // --- Bridge to the REST API controllers ----------------------------------
 
     /**
@@ -937,6 +1150,40 @@ final class McpToolbox
         unset($args[$key]);
 
         return $args;
+    }
+
+    /**
+     * The "units" argument of issue_units / return_units as a list of objects.
+     *
+     * @param array<string, mixed> $args
+     * @return list<array<string, mixed>>
+     */
+    private static function units(array $args): array
+    {
+        $units = [];
+        foreach ((array) ($args['units'] ?? []) as $index => $unit) {
+            if (is_string($unit) && trim($unit) !== '') {
+                $unit = ['number' => $unit];
+            }
+            if (!is_array($unit)) {
+                throw new McpToolError('units[' . $index . '] must be an object with number or inventory_number_id.');
+            }
+            $units[] = $unit;
+        }
+        if ($units === []) {
+            throw new McpToolError('Argument "units" is required.');
+        }
+        if (count($units) > self::MAX_RENTAL_ITEMS_PER_CALL) {
+            throw new McpToolError('At most ' . self::MAX_RENTAL_ITEMS_PER_CALL . ' units per call.');
+        }
+
+        return $units;
+    }
+
+    /** Message of a tool error including its field errors, for per-unit results. */
+    private static function errorText(McpToolError $e): string
+    {
+        return $e->fieldErrors === [] ? $e->getMessage() : implode(' ', array_values($e->fieldErrors));
     }
 
     /** @param array<string, mixed> $args */

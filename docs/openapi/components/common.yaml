@@ -679,6 +679,117 @@ schemas:
                   $ref: '#/schemas/InventoryNumberRef'
                 article:
                   $ref: '#/schemas/NamedRef'
+  IssuedUnit:
+    type: object
+    description: A unit (inventory number) recorded on the issue checklist of an event.
+    properties:
+      id:
+        type: string
+        description: ID of the issue entry (Ausgabe-Eintrag).
+      rental_id:
+        type: string
+      inventory_number:
+        $ref: '#/schemas/InventoryNumberRef'
+      article:
+        $ref: '#/schemas/NamedRef'
+      issued_at:
+        type: string
+        format: date-time
+      returned_at:
+        type: string
+        format: date-time
+        nullable: true
+      function_test_passed:
+        type: boolean
+        nullable: true
+        description: Result of the function test at return (`null` = not returned yet).
+  IssueStatus:
+    type: object
+    properties:
+      rental_id:
+        type: string
+      event_name:
+        type: string
+      start_date:
+        type: string
+        format: date
+      end_date:
+        type: string
+        format: date
+      customer:
+        $ref: '#/schemas/CustomerRef'
+      terms_signed_at:
+        type: string
+        format: date-time
+        nullable: true
+        description: Rental terms signed (web interface). Required before issuing.
+      customer_id_checked_at:
+        type: string
+        format: date-time
+        nullable: true
+        description: ID document of the customer checked (web interface). Required before issuing.
+      ready_to_issue:
+        type: boolean
+        description: Terms signed and ID checked.
+      totals:
+        type: object
+        properties:
+          planned:
+            type: integer
+          issued:
+            type: integer
+          returned:
+            type: integer
+      items:
+        type: array
+        items:
+          type: object
+          properties:
+            rental_item_id:
+              type: string
+            article:
+              $ref: '#/schemas/NamedRef'
+            planned:
+              type: integer
+              description: Units to issue (incl. extra units of tour stops).
+            issued:
+              type: integer
+            returned:
+              type: integer
+            open_to_issue:
+              type: integer
+            open_to_return:
+              type: integer
+            accessories:
+              type: array
+              items:
+                type: object
+                properties:
+                  quantity:
+                    type: integer
+                  description:
+                    type: string
+            accessories_confirmed:
+              type: boolean
+              nullable: true
+              description: '`null` = the article has no accessories.'
+            pre_issue_checks:
+              type: array
+              items:
+                type: string
+            pre_issue_checks_confirmed:
+              type: boolean
+              nullable: true
+              description: '`null` = the article has no pre-issue checks.'
+            available_units:
+              type: array
+              description: Up to 20 active units that are not issued at the moment (inspection blocks are checked when issuing).
+              items:
+                $ref: '#/schemas/InventoryNumberRef'
+      issued_items:
+        type: array
+        items:
+          $ref: '#/schemas/IssuedUnit'
   RentalTechnicianEntry:
     allOf:
     - $ref: generated.yaml#/RentalTechnician

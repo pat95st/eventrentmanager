@@ -274,6 +274,154 @@ final class McpToolboxTest extends Unit
         $this->assertSame('K12-0001', $unit['number']);
     }
 
+    public function testIssueUnitsReportsFailuresPerUnit(): void
+    {
+        $rentals = new class () {
+            /** @var list<array<string, mixed>> */
+            public array $bodies = [];
+
+            public function issueUnit(ApiRequest $request): ApiResponse
+            {
+                $this->bodies[] = $request->body;
+                if (($request->body['number'] ?? null) === 'LS-0009') {
+                    throw new \App\Domain\Exception\ValidationException(['inventoryNumberId' => 'Bitte zuerst die Vollständigkeit des Zubehörs für diesen Artikel prüfen und bestätigen.']);
+                }
+
+                return ApiResponse::data(['id' => 'is-' . count($this->bodies), 'inventory_number' => ['number' => $request->body['number'] ?? 'X'], 'article' => ['name' => 'Box']], 201);
+            }
+
+            public function issueStatus(ApiRequest $request): ApiResponse
+            {
+                return ApiResponse::data(['totals' => ['planned' => 4, 'issued' => 1, 'returned' => 0]]);
+            }
+        };
+        $tool = (new McpToolbox(['rentals' => $rentals]))->find('issue_units');
+
+        $result = $tool->call(['rental_id' => 'r1', 'units' => [['number' => 'LS-0001'], ['number' => 'LS-0009']]], $this->context([ApiScope::RentalsWrite]));
+
+        $this->assertSame([['issued_item_id' => 'is-1', 'number' => 'LS-0001', 'article' => 'Box']], $result['issued']);
+        $this->assertSame('LS-0009', $result['failed'][0]['unit']);
+        $this->assertStringContainsString('Zubehör', $result['failed'][0]['error']);
+        $this->assertSame(1, $result['totals']['issued']);
+        $this->assertSame('https://verleih.test/veranstaltungen/r1/ausgabe', $result['url']);
+    }
+
+    public function testReturnUnitsPassesTheFunctionTestResult(): void
+    {
+        $rentals = new class () {
+            /** @var list<array<string, mixed>> */
+            public array $bodies = [];
+
+            public function returnUnit(ApiRequest $request): ApiResponse
+            {
+                $this->bodies[] = $request->body;
+                $passed = $request->body['function_test_passed'];
+
+                return ApiResponse::data(['id' => 'is1', 'inventory_number' => ['number' => 'LS-0001'], 'function_test_passed' => $passed, 'rma_created' => !$passed]);
+            }
+
+            public function issueStatus(ApiRequest $request): ApiResponse
+            {
+                return ApiResponse::data(['totals' => []]);
+            }
+        };
+        $tool = (new McpToolbox(['rentals' => $rentals]))->find('return_units');
+
+        $result = $tool->call(['rental_id' => 'r1', 'units' => [['number' => 'LS-0001'], ['number' => 'LS-0002', 'function_test_passed' => false]]], $this->context([ApiScope::RentalsWrite]));
+
+        $this->assertTrue($rentals->bodies[0]['function_test_passed'], 'passed by default');
+        $this->assertFalse($rentals->bodies[1]['function_test_passed']);
+        $this->assertArrayNotHasKey('rma_created', $result['returned'][0]);
+        $this->assertTrue($result['returned'][1]['rma_created']);
+        $this->assertSame('https://verleih.test/veranstaltungen/r1/rueckgabe', $result['url']);
+    }
+
+    public function testConfirmItemChecksNeedsSomethingToConfirm(): void
+    {
+        $rentals = new class () {
+            /** @var list<string> */
+            public array $calls = [];
+
+            public function confirmAccessories(ApiRequest $request): ApiResponse
+            {
+                $this->calls[] = 'accessories:' . $request->param('id');
+
+                return ApiResponse::json(['ok' => true]);
+            }
+
+            public function confirmPreIssueChecks(ApiRequest $request): ApiResponse
+            {
+                $this->calls[] = 'checks:' . $request->param('id');
+
+                return ApiResponse::json(['ok' => true]);
+            }
+        };
+        $tool = (new McpToolbox(['rentals' => $rentals]))->find('confirm_item_checks');
+        $context = $this->context([ApiScope::RentalsWrite]);
+
+        $result = $tool->call(['rental_item_id' => 'ri1', 'accessories' => true], $context);
+        $this->assertSame(['accessories:ri1'], $rentals->calls);
+        $this->assertSame(['accessories'], $result['confirmed']);
+
+        $this->expectException(McpToolError::class);
+        $tool->call(['rental_item_id' => 'ri1'], $context);
+    }
+
+    public function testOnlyUndoIssueIsMarkedDestructive(): void
+    {
+        foreach ((new McpToolbox([]))->tools() as $name => $tool) {
+            $this->assertSame($name === 'undo_issue', $tool->definition()['annotations']['destructiveHint'], $name);
+        }
+    }
+
+    public function testCustomerOverviewOnlyContainsSectionsOfGrantedScopes(): void
+    {
+        $customers = new class () {
+            public function show(ApiRequest $request): ApiResponse
+            {
+                return ApiResponse::data(['id' => $request->param('id'), 'display_name' => 'Erika Muster']);
+            }
+        };
+        $rentals = new class () {
+            /** @var array<string, mixed> */
+            public array $query = [];
+
+            public function index(ApiRequest $request): ApiResponse
+            {
+                $this->query = $request->query;
+
+                return ApiResponse::json(['data' => [
+                    ['id' => 'r1', 'event_name' => 'Alt', 'start_date' => '2026-10-01', 'end_date' => '2026-10-02'],
+                    ['id' => 'r2', 'event_name' => 'Älter', 'start_date' => '2026-09-01', 'end_date' => '2026-09-01'],
+                    ['id' => 'r3', 'event_name' => 'Bald', 'start_date' => '2026-12-20', 'end_date' => '2026-12-21'],
+                ]]);
+            }
+        };
+        $invoices = new class () {
+            public function index(ApiRequest $request): ApiResponse
+            {
+                return ApiResponse::json(['data' => [
+                    ['id' => 'i1', 'invoice_number' => 'R-1', 'status' => 'sent', 'due_date' => '2026-11-01'],
+                    ['id' => 'i2', 'invoice_number' => 'R-2', 'status' => 'paid', 'due_date' => '2026-10-01'],
+                ]]);
+            }
+        };
+        $toolbox = new McpToolbox(['customers' => $customers, 'rentals' => $rentals, 'invoices' => $invoices], null, static fn () => new DateTimeImmutable('2026-12-03'));
+
+        $result = $toolbox->find('get_customer_overview')->call(['customer_id' => 'c1', 'recent_events' => 1], $this->context([ApiScope::CustomersRead, ApiScope::RentalsRead, ApiScope::InvoicesRead]));
+
+        $this->assertSame('c1', $rentals->query['customer_id']);
+        $this->assertSame(['r3'], array_column($result['upcoming_events'], 'id'));
+        $this->assertSame(['r1'], array_column($result['recent_events'], 'id'), 'most recent past event first, limited');
+        $this->assertSame(3, $result['events_total']);
+        $this->assertSame(['R-1'], array_column($result['unpaid_invoices'], 'invoice_number'));
+        $this->assertTrue($result['unpaid_invoices'][0]['overdue']);
+        $this->assertArrayNotHasKey('open_offers', $result, 'sales:read is missing');
+
+        $minimal = $toolbox->find('get_customer_overview')->call(['customer_id' => 'c1'], $this->context([ApiScope::CustomersRead]));
+        $this->assertSame(['customer'], array_keys($minimal));
+    }
+
     // --- helpers -------------------------------------------------------------
 
     /** @return list<array{string, string}> [controller key, action] referenced via $this->api() */

@@ -5,7 +5,8 @@
     - Events
     summary: List events
     description: |
-      Issuing and returning material (signature, ID and accessory checks) remain in the web interface.
+      Issuing and returning material: see `/rentals/{id}/issue-status`. The signature of the rental terms and the ID check of the
+      customer remain in the web interface.
 
       **Scopes:** `rentals:read`
     operationId: RentalsIndex
@@ -372,6 +373,287 @@
         $ref: ../components/common.yaml#/responses/Forbidden
       '404':
         $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/issue-status:
+  get:
+    tags:
+    - Events
+    summary: Issue/return status of an event
+    description: |
+      State of the issue and return checklists (Ausgabe/Rücknahme): prerequisites (rental terms signed, ID of the customer checked),
+      per planned article the planned, issued and returned units, accessories and pre-issue checks still to confirm and free units,
+      and every issued unit.
+
+      **Scopes:** `rentals:read`
+    operationId: RentalsIssueStatus
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/IssueStatus
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/issued-items:
+  post:
+    tags:
+    - Events
+    summary: Issue a unit
+    description: |
+      Records that a unit was handed out for the event (Ausgabe-Checkliste), with the same checks as the web interface: rental terms
+      signed and ID of the customer checked (both only in the web interface), article planned for the event and not all units issued yet,
+      accessories and pre-issue checks of the item confirmed, unit not sold, not issued elsewhere, and its inspections valid (warnings
+      have to be confirmed and blocks released on the issue checklist of the web interface). Violations answer `422` with the reason.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsIssueUnit
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              inventory_number_id:
+                type: string
+                description: ID of the unit.
+              number:
+                type: string
+                description: Alternative to `inventory_number_id`, the inventory number as on the label (e.g. scanned).
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/IssuedUnit
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/issued-items/{id}:
+  delete:
+    tags:
+    - Events
+    summary: Undo the issue of a unit
+    description: |
+      Removes a wrongly recorded issue entry (the unit was not handed out). Returned units: undo the return first (`409`).
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsUnissueUnit
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rental-items/{id}/confirm-accessories:
+  post:
+    tags:
+    - Events
+    summary: Confirm accessories of an item
+    description: |
+      Confirms that the accessories of the planned article are complete (Zubehör-Prüfung); required before units of an article with
+      accessories can be issued.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsConfirmAccessories
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        $ref: ../components/common.yaml#/responses/Ok
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rental-items/{id}/confirm-pre-issue-checks:
+  post:
+    tags:
+    - Events
+    summary: Confirm pre-issue checks of an item
+    description: |
+      Confirms the pre-issue checks of the planned article (Vor-Ausgabe-Checks, e.g. "default show loaded"); required before units of an
+      article with such checks can be issued.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsConfirmPreIssueChecks
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        $ref: ../components/common.yaml#/responses/Ok
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/returns:
+  post:
+    tags:
+    - Events
+    summary: Return a unit
+    description: |
+      Records the return of an issued unit (Rückgabe-Checkliste) with the result of the function test. A failed function test opens an
+      RMA for the unit automatically.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsReturnUnit
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              issued_item_id:
+                type: string
+                description: ID of the issue entry.
+              inventory_number_id:
+                type: string
+                description: Alternative, the unit issued for this event.
+              number:
+                type: string
+                description: Alternative, the inventory number as on the label (e.g. scanned).
+              function_test_passed:
+                type: boolean
+                default: true
+                description: Result of the function test; `false` opens an RMA for the unit.
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  allOf:
+                  - $ref: ../components/common.yaml#/schemas/IssuedUnit
+                  - type: object
+                    properties:
+                      rma_created:
+                        type: boolean
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/issued-items/{id}/undo-return:
+  post:
+    tags:
+    - Events
+    summary: Undo the return of a unit
+    description: |
+      The unit counts as issued again. An RMA opened by a failed function test is kept.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsUndoReturn
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/IssuedUnit
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
       '429':
         $ref: ../components/common.yaml#/responses/TooManyRequests
 /api/v1/rentals/{id}/packing-list.pdf:

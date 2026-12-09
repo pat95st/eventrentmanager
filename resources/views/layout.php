@@ -66,7 +66,7 @@ $articlesChildren = [
     ['key' => 'arbeitszeit', 'label' => t('nav.labor_time_articles'), 'href' => '/arbeitszeit-artikel'],
     ['key' => 'categories', 'label' => t('nav.categories'), 'href' => '/kategorien'],
     ['key' => 'rma', 'label' => t('nav.rma'), 'href' => '/rma'],
-    ['key' => 'electrical-inspection', 'label' => 'Elektroprüfung', 'href' => '/elektropruefung'],
+    ['key' => 'electrical-inspection', 'label' => 'Prüfungen', 'href' => '/pruefungen'],
     ['key' => 'firmware', 'label' => t('nav.firmware'), 'href' => '/firmware'],
     ['key' => 'notice_documents', 'label' => t('nav.notice_documents'), 'href' => '/hinweisdokumente'],
     ['key' => 'warehouses', 'label' => t('nav.warehouses'), 'href' => '/lagerorte'],
@@ -115,9 +115,12 @@ $isDocumentsGroupActive = in_array($activeNav, $documentsGroupKeys, true);
 // untergeordnet) — enthält nach der Trennung von den kaufmännischen
 // Dokumenten (siehe "Dokumente" oben) und Lagerorte (siehe "Artikel" oben)
 // nur noch die eigentliche Veranstaltungsplanung.
-$rentalsGroupKeys = ['rentals', 'venues', 'calendar', 'minute_program_templates', 'partners'];
+$rentalsGroupKeys = ['rentals', 'tours', 'series', 'venues', 'calendar', 'minute_program_templates', 'partners'];
 $rentalsChildren = [
     ['key' => 'rentals', 'label' => t('nav.rentals_all'), 'href' => '/veranstaltungen'],
+    // Tours (migration 177) and recurring events (migration 176)
+    ['key' => 'tours', 'label' => 'Touren', 'href' => '/touren'],
+    ['key' => 'series', 'label' => 'Wiederkehrende Veranstaltungen', 'href' => '/serien'],
     ['key' => 'venues', 'label' => t('nav.venues'), 'href' => '/veranstaltungsorte'],
     ['key' => 'calendar', 'label' => t('nav.calendar'), 'href' => '/kalender'],
     ['key' => 'minute_program_templates', 'label' => t('nav.minute_program_templates'), 'href' => '/minutenprogramm-vorlagen'],
@@ -134,10 +137,18 @@ $activeLocale = Locale::get();
 $canArticles = $currentUser?->has(Permission::Artikelverwaltung) ?? false;
 $canCustomers = $currentUser?->has(Permission::Kundenverwaltung) ?? false;
 $canRentals = $currentUser?->has(Permission::AusgabeRuecknahme) ?? false;
+$canLogbook = \App\Domain\Logbook\LogbookAccess::canCapture($currentUser);
+$canVehicles = $canRentals || ($currentUser?->has(Permission::FahrtenbuchVerwalten) ?? false);
+// Menu "Fuhrpark": driver's logbook and vehicles (only the entries the user may open).
+$fleetChildren = array_values(array_filter([
+    $canLogbook ? ['key' => 'logbook', 'label' => t('nav.logbook'), 'href' => '/fahrtenbuch'] : null,
+    $canVehicles ? ['key' => 'vehicles', 'label' => t('nav.vehicles'), 'href' => '/fahrzeuge'] : null,
+]));
+$isFleetGroupActive = in_array($activeNav, ['logbook', 'vehicles'], true);
 $isAdmin = $currentUser?->has(Permission::Administration) ?? false;
-// Eigener Menüpunkt "Elektroprüfung" für Benutzer mit diesem Recht, aber ohne
+// Eigener Menüpunkt "Prüfungen" für Benutzer mit diesem Recht, aber ohne
 // Artikelverwaltung (sonst steht er im Menü "Artikel").
-$canInspections = $currentUser !== null && !$canArticles && $currentUser->has(Permission::Elektropruefung);
+$canInspections = $currentUser !== null && !$canArticles && $currentUser->has(Permission::Pruefungen);
 // Nur-Techniker (Migration 134): eigener Menüpunkt „Meine Veranstaltungen“.
 $canTechnicianRentals = !$canRentals && \App\Domain\Technician\TechnicianAccess::isRestricted($currentUser);
 // "Kontakte" ist sichtbar, sobald mindestens einer der beiden Kindpunkte
@@ -146,6 +157,9 @@ $canTechnicianRentals = !$canRentals && \App\Domain\Technician\TechnicianAccess:
 $canContacts = $canCustomers || $canArticles;
 $canProcurement = $canArticles;
 $canDocuments = $canRentals;
+// Global search (Ctrl+K): button in the header plus the dialog in
+// partials/global_search.php, for everyone who may search at least one area.
+$canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearchHandler::searchableTypes($currentUser) !== [];
 ?>
 <!DOCTYPE html>
 <html lang="<?= e($activeLocale) ?>"<?= $modalFrame ? ' data-modal-frame="' . (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? 'post' : 'get') . '"' : '' ?>>
@@ -159,6 +173,9 @@ $canDocuments = $canRentals;
   siehe package.json ("npm run build:css") und README.
 -->
 <link rel="stylesheet" href="/assets/css/app.css?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/css/app.css') ?: 1) ?>">
+<?php if ($canSearch): ?>
+<link rel="stylesheet" href="/assets/css/global-search.css?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/css/global-search.css') ?: 1) ?>">
+<?php endif; ?>
 <?= class_exists(\App\Infrastructure\Http\UiFonts::class) ? \App\Infrastructure\Http\UiFonts::styles() : '' /* Schriftarten der Oberfläche */ ?>
 <style>
   /* Einblendfenster (Modals): einheitliches Aussehen für beide Arten —
@@ -218,6 +235,9 @@ $canDocuments = $canRentals;
   .confirm-icon-danger { background-color: rgb(254 226 226); color: rgb(220 38 38); }
   html.dark .confirm-icon-default { background-color: rgb(var(--color-brand-950) / 0.6); color: rgb(var(--color-brand-300)); }
   html.dark .confirm-icon-danger { background-color: rgb(127 29 29 / 0.45); color: rgb(252 165 165); }
+  /* While Shift is held: buttons whose confirmation would be skipped (see confirm script below) */
+  html.confirm-shift [data-confirm-skippable] { outline: 2px dashed rgb(217 119 6); outline-offset: 2px; }
+  html.dark.confirm-shift [data-confirm-skippable] { outline-color: rgb(251 191 36); }
 
   /* Weiches Ein-/Ausblenden, siehe /assets/js/modal-fade.js. Das Fenster
      selbst wächst leicht aus der Mitte (Handy: fährt von unten herein),
@@ -298,6 +318,7 @@ $canDocuments = $canRentals;
 <script src="/assets/js/pdf-viewer.js" defer></script>
 <script src="/assets/js/row-actions.js" defer></script>
 <script src="/assets/js/row-links.js" defer></script>
+<script src="/assets/js/responsive-tables.js" defer></script>
 <?php if (($currentUser ?? null) !== null && !$modalFrame): /* Hinweis vor automatischer Abmeldung (Einstellungen › Sicherheit) */ ?>
 <script>window.SESSION_TIMEOUT_SECONDS = <?= (int) \App\Infrastructure\Http\Auth\SessionTimeout::seconds() ?>;</script>
 <script src="/assets/js/session-timeout.js" defer></script>
@@ -393,7 +414,8 @@ $canDocuments = $canRentals;
     Frontend (siehe window.confirmModal()-Helfer weiter unten). Formulare
     markieren sich mit data-confirm="Frage..." (optional data-confirm-
     style="danger" für den roten Bestätigen-Button) statt eines
-    onsubmit="return confirm(...)"-Attributs.
+    onsubmit="return confirm(...)"-Attributs. Each form also names its
+    confirmation with data-confirm-key (App\Domain\Settings\ConfirmCatalog).
   -->
   <dialog id="global-confirm-dialog" class="modal-panel modal-panel-sm w-full bg-white dark:bg-slate-900" aria-labelledby="global-confirm-title" aria-describedby="global-confirm-message">
     <div class="flex gap-4 px-6 pb-5 pt-6">
@@ -404,6 +426,8 @@ $canDocuments = $canRentals;
       <div class="min-w-0 pt-1.5">
         <h2 id="global-confirm-title" class="text-base font-semibold text-slate-900 dark:text-slate-100"><?= e(t('confirm.title')) ?></h2>
         <p id="global-confirm-message" class="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400"></p>
+        <p id="global-confirm-hint" class="mt-3 hidden text-xs text-slate-400 dark:text-slate-500"
+           data-hint-skip="<?= e(t('confirm.hint_skip')) ?>" data-hint-locked="<?= e(t('confirm.hint_locked')) ?>"></p>
       </div>
     </div>
     <div class="flex flex-col-reverse gap-2 border-t px-6 py-4 sm:flex-row sm:justify-end">
@@ -412,7 +436,7 @@ $canDocuments = $canRentals;
     </div>
   </dialog>
   <header class="sticky top-0 z-30 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" style="position:sticky;top:0;z-index:30">
-    <div class="app-container app-container-bar flex items-center gap-3 py-3 lg:gap-8">
+    <div class="app-container app-container-bar flex items-center gap-3 py-3 xl:gap-8">
       <button
         type="button"
         id="mobile-menu-toggle"
@@ -451,14 +475,17 @@ $canDocuments = $canRentals;
       </a>
 
       <!-- Desktop-Navigation: ab lg (1024px) sichtbar, siehe mobile-nav weiter
-           unten für die schmale Variante darunter. -->
+           unten für die schmale Variante darunter.
+           Between lg and xl the items, the bar gap and the user button
+           (icon only, name from 2xl) are kept compact so that an administrator's
+           full menu fits from 1024px on without overflowing. -->
       <nav class="hidden flex-1 gap-1 lg:flex">
         <?php if ($canArticles): ?>
         <div class="group relative">
           <a
             data-tour="nav-articles"
             href="/artikel"
-            class="flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium <?= $isArticlesGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+            class="flex items-center gap-1 rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $isArticlesGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
           >
             <?= e(t('nav.articles')) ?>
             <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.25a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd"/></svg>
@@ -479,7 +506,7 @@ $canDocuments = $canRentals;
           <a
             data-tour="nav-contacts"
             href="/kunden"
-            class="flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium <?= $isContactsGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+            class="flex items-center gap-1 rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $isContactsGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
           >
             <?= e(t('nav.contacts')) ?>
             <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.25a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd"/></svg>
@@ -500,7 +527,7 @@ $canDocuments = $canRentals;
           <a
             data-tour="nav-procurement"
             href="/belege"
-            class="relative flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium <?= $isProcurementGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+            class="relative flex items-center gap-1 rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $isProcurementGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
           >
             <?= e(t('nav.procurement')) ?>
             <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.25a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd"/></svg>
@@ -527,7 +554,7 @@ $canDocuments = $canRentals;
         <a
           data-tour="nav-sales"
           href="/verkaeufe"
-          class="rounded-md px-3 py-1.5 text-sm font-medium <?= $activeNav === 'sales' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+          class="rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $activeNav === 'sales' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
         ><?= e(t('nav.sales')) ?></a>
         <?php endif; ?>
 
@@ -535,16 +562,16 @@ $canDocuments = $canRentals;
         <a
           data-tour="nav-technician-rentals"
           href="/veranstaltungen"
-          class="rounded-md px-3 py-1.5 text-sm font-medium <?= $activeNav === 'rentals' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+          class="rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $activeNav === 'rentals' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
         >Meine Veranstaltungen</a>
         <?php endif; ?>
 
         <?php if ($canInspections): ?>
         <a
           data-tour="nav-inspections"
-          href="/elektropruefung"
-          class="rounded-md px-3 py-1.5 text-sm font-medium <?= $activeNav === 'electrical-inspection' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
-        >Elektroprüfung</a>
+          href="/pruefungen"
+          class="rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $activeNav === 'electrical-inspection' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+        >Prüfungen</a>
         <?php endif; ?>
 
         <?php if ($canDocuments): ?>
@@ -552,7 +579,7 @@ $canDocuments = $canRentals;
           <a
             data-tour="nav-documents"
             href="/angebote"
-            class="flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium <?= $isDocumentsGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+            class="flex items-center gap-1 rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $isDocumentsGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
           >
             <?= e(t('nav.documents')) ?>
             <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.25a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd"/></svg>
@@ -573,7 +600,7 @@ $canDocuments = $canRentals;
           <a
             data-tour="nav-rentals"
             href="/veranstaltungen"
-            class="flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium <?= $isRentalsGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+            class="flex items-center gap-1 rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $isRentalsGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
           >
             <?= e(t('nav.rentals')) ?>
             <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.25a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd"/></svg>
@@ -589,22 +616,46 @@ $canDocuments = $canRentals;
         </div>
         <?php endif; ?>
 
-        <?php if ($canRentals): ?>
-        <a
-          data-tour="nav-vehicles"
-          href="/fahrzeuge"
-          class="rounded-md px-3 py-1.5 text-sm font-medium <?= $activeNav === 'vehicles' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
-        ><?= e(t('nav.vehicles')) ?></a>
+        <?php if ($fleetChildren !== []): ?>
+        <div class="group relative">
+          <a
+            data-tour="nav-vehicles"
+            href="<?= e($fleetChildren[0]['href']) ?>"
+            class="flex items-center gap-1 rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $isFleetGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+          >
+            <?= e(t('nav.fleet')) ?>
+            <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.25a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd"/></svg>
+          </a>
+          <div class="nav-flyout invisible absolute left-0 top-full z-10 rounded-md border border-slate-200 bg-white py-1 opacity-0 shadow-lg transition-opacity duration-100 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 dark:border-slate-800 dark:bg-slate-900">
+            <?php foreach ($fleetChildren as $child): ?>
+              <a
+                href="<?= e($child['href']) ?>"
+                class="block px-3 py-2 text-sm <?= $activeNav === $child['key'] ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+              ><?= e($child['label']) ?></a>
+            <?php endforeach; ?>
+          </div>
+        </div>
         <?php endif; ?>
 
         <?php if ($isAdmin): ?>
         <a
           data-tour="nav-vouchers"
           href="/gutscheine"
-          class="rounded-md px-3 py-1.5 text-sm font-medium <?= $activeNav === 'vouchers' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+          class="rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $activeNav === 'vouchers' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
         ><?= e(t('nav.vouchers')) ?></a>
         <?php endif; ?>
       </nav>
+
+      <?php if ($canSearch): ?>
+      <!-- Global search: opens the dialog from partials/global_search.php
+           (also via Ctrl+K / Cmd+K). Icon only on small screens, with the
+           shortcut hint and label as the bar gets wider (see global-search.css). -->
+      <button type="button" class="gs-trigger" data-global-search-open aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" aria-label="<?= e(t('search.open')) ?>" title="<?= e(t('search.open') . ' (' . t('search.shortcut_modifier') . '+K)') ?>">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"/></svg>
+        <span class="gs-trigger-label"><?= e(t('search.trigger')) ?></span>
+        <kbd class="gs-kbd gs-trigger-kbd"><span data-gs-modifier><?= e(t('search.shortcut_modifier')) ?></span><span data-gs-plus>+</span>K</kbd>
+      </button>
+      <?php endif; ?>
 
       <?php if ($currentUser !== null): ?>
       <!-- Mobiles Einstellungsmenü: ab < lg (1024px) sichtbar, ganz rechts
@@ -617,7 +668,7 @@ $canDocuments = $canRentals;
            <details data-dropdown>, also dieselbe Dropdown-Mechanik (inkl.
            Positionierung/Escape/Klick-außerhalb) wie die Zeilen-Aktions-
            Menüs in Tabellen (siehe JS weiter unten). -->
-      <details class="relative ml-auto lg:hidden" data-dropdown>
+      <details class="relative <?= $canSearch ? '' : 'ml-auto ' ?>lg:hidden" data-dropdown>
         <summary
           data-tour="settings-mobile"
           aria-label="<?= e(t('nav.user_menu')) ?>"
@@ -632,6 +683,7 @@ $canDocuments = $canRentals;
           <div class="truncate border-b border-slate-100 px-3 py-2 text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500"><?= e($currentUser->displayName()) ?></div>
           <a href="/profil/sicherheit" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.security_2fa')) ?></a>
           <a href="/profil/sitzungen" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.sessions')) ?></a>
+          <a href="/profil/ki-assistenten" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.ai_assistants')) ?></a>
           <?php if (!\App\Domain\Technician\TechnicianAccess::isRestricted($currentUser)): ?>
           <a href="/profil/caldav" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.caldav')) ?></a>
           <a href="/profil/carddav" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.carddav')) ?></a>
@@ -685,13 +737,15 @@ $canDocuments = $canRentals;
             aria-label="<?= e(t('nav.user_menu')) ?>"
             class="flex items-center gap-1 rounded-md border border-slate-300 py-1.5 pl-2 pr-1.5 text-sm text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
           >
-            <span class="hidden max-w-[10rem] truncate sm:inline"><?= e($currentUser->displayName()) ?></span>
+            <svg class="h-4 w-4 2xl:hidden" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 8a3 3 0 100-6 3 3 0 000 6zM3.465 14.493a1.23 1.23 0 00.41 1.412A9.957 9.957 0 0010 18c2.31 0 4.438-.784 6.131-2.1.43-.333.604-.903.408-1.41a7.002 7.002 0 00-13.074.003z"/></svg>
+            <span class="hidden max-w-[10rem] truncate 2xl:inline"><?= e($currentUser->displayName()) ?></span>
             <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.24 4.25a.75.75 0 01-1.06 0L5.21 8.29a.75.75 0 01.02-1.08z" clip-rule="evenodd"/></svg>
           </button>
           <div class="nav-flyout invisible absolute right-0 top-full z-10 rounded-md border border-slate-200 bg-white py-1 opacity-0 shadow-lg transition-opacity duration-100 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 dark:border-slate-800 dark:bg-slate-900">
             <div class="truncate border-b border-slate-100 px-3 py-2 text-xs text-slate-400 dark:border-slate-800 dark:text-slate-500"><?= e($currentUser->displayName()) ?></div>
             <a href="/profil/sicherheit" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.security_2fa')) ?></a>
             <a href="/profil/sitzungen" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.sessions')) ?></a>
+            <a href="/profil/ki-assistenten" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.ai_assistants')) ?></a>
             <?php if (!\App\Domain\Technician\TechnicianAccess::isRestricted($currentUser)): ?>
             <a href="/profil/caldav" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.caldav')) ?></a>
             <a href="/profil/carddav" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.carddav')) ?></a>
@@ -822,9 +876,9 @@ $canDocuments = $canRentals;
 
       <?php if ($canInspections): ?>
       <a
-        href="/elektropruefung"
+        href="/pruefungen"
         class="block rounded-md px-3 py-2.5 text-sm font-medium <?= $activeNav === 'electrical-inspection' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
-      >Elektroprüfung</a>
+      >Prüfungen</a>
       <?php endif; ?>
 
       <?php if ($canDocuments): ?>
@@ -873,11 +927,27 @@ $canDocuments = $canRentals;
       </div>
       <?php endif; ?>
 
-      <?php if ($canRentals): ?>
-      <a
-        href="/fahrzeuge"
-        class="block rounded-md px-3 py-2.5 text-sm font-medium <?= $activeNav === 'vehicles' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
-      ><?= e(t('nav.vehicles')) ?></a>
+      <?php if ($fleetChildren !== []): ?>
+      <div data-mobile-group>
+        <div class="flex items-center gap-1">
+          <a
+            href="<?= e($fleetChildren[0]['href']) ?>"
+            class="block min-w-0 flex-1 rounded-md px-3 py-2.5 text-sm font-medium <?= $isFleetGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+          ><?= e(t('nav.fleet')) ?></a>
+          <button type="button" data-mobile-group-toggle aria-expanded="<?= $isFleetGroupActive ? 'true' : 'false' ?>" aria-label="<?= e(t('nav.toggle_subitems')) ?>"
+                  class="rounded-md px-3 py-2.5 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" style="transition: transform .15s;<?= $isFleetGroupActive ? ' transform: rotate(180deg);' : '' ?>"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+          </button>
+        </div>
+        <div data-mobile-group-children class="<?= $isFleetGroupActive ? '' : 'hidden' ?>">
+          <?php foreach ($fleetChildren as $child): ?>
+            <a
+              href="<?= e($child['href']) ?>"
+              class="block rounded-md py-2.5 pl-7 pr-3 text-sm <?= $activeNav === $child['key'] ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+            ><?= e($child['label']) ?></a>
+          <?php endforeach; ?>
+        </div>
+      </div>
       <?php endif; ?>
 
       <?php if ($isAdmin): ?>
@@ -1188,6 +1258,7 @@ $canDocuments = $canRentals;
       var titleEl = document.getElementById('global-confirm-title');
       var iconEl = document.getElementById('global-confirm-icon');
       var DEFAULT_TITLE = titleEl.textContent;
+      var hintEl = document.getElementById('global-confirm-hint');
       var DEFAULT_OK = okBtn.textContent;
       var DEFAULT_CANCEL = cancelBtn.textContent;
 
@@ -1201,6 +1272,10 @@ $canDocuments = $canRentals;
         cancelBtn.textContent = options && options.cancelLabel ? String(options.cancelLabel) : DEFAULT_CANCEL;
         return new Promise(function (resolve) {
           messageEl.textContent = message;
+          // options.hint: small note below the question (Shift bypass, see confirmGate).
+          var hint = options && options.hint ? String(options.hint) : '';
+          hintEl.textContent = hint;
+          hintEl.classList.toggle('hidden', hint === '');
           titleEl.textContent = okLabel !== '' ? okLabel + '?' : DEFAULT_TITLE;
           okBtn.textContent = okLabel !== '' ? okLabel : DEFAULT_OK;
 
@@ -1256,38 +1331,143 @@ $canDocuments = $canRentals;
         });
       };
 
-      // Formulare mit [data-confirm] verwenden das globale Modal statt
-      // window.confirm(). Wird der Absenden-Button (oder eine Umschalttaste-
-      // Variante davon) bei GEDRÜCKTER Umschalttaste (Shift) ausgelöst, wird
-      // die Rückfrage komplett übersprungen und sofort abgesendet.
-      document.addEventListener('click', function (e) {
-        var target = e.target.closest('button[type="submit"], input[type="submit"]');
-        if (!target) {
-          return;
+      // Skipping confirmations with Shift (migration 174). Every confirmation
+      // has a key (data-confirm-key, see App\Domain\Settings\ConfirmCatalog).
+      // confirmConfig.bypass: the shortcut is on (Einstellungen › Sicherheit
+      // and the user's own switch under Profil › Darstellung).
+      // confirmConfig.required: keys that must always be answered.
+      var confirmConfig = <?= json_encode(\App\Infrastructure\Http\ConfirmPolicy::clientConfig($currentUser ?? null), JSON_THROW_ON_ERROR) ?>;
+      var SUBMIT_SELECTOR = 'button:not([type]), button[type="submit"], input[type="submit"]';
+      var shiftDown = false;
+      // The tip is useless on touch-only devices.
+      var finePointer = !!window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+      function confirmRequired(key) {
+        return !!key && confirmConfig.required.indexOf(key) !== -1;
+      }
+
+      function confirmSkippable(key) {
+        return confirmConfig.bypass && !confirmRequired(key);
+      }
+
+      // Shift+click, or Shift+Enter/Space on the focused button itself. A
+      // keyboard click has detail 0; so has the implicit click when Enter is
+      // pressed in a text field, but then the field has the focus, not the
+      // button — that must not skip anything.
+      function shiftOnClick(e, button) {
+        if (e.detail === 0) {
+          return (e.shiftKey || shiftDown) && document.activeElement === button;
         }
-        var form = target.closest('form[data-confirm]');
+        return e.shiftKey;
+      }
+
+      function confirmHint(key, shift) {
+        if (!confirmConfig.bypass) {
+          return '';
+        }
+        if (confirmRequired(key)) {
+          return shift ? hintEl.getAttribute('data-hint-locked') : '';
+        }
+        return finePointer ? hintEl.getAttribute('data-hint-skip') : '';
+      }
+
+      // window.confirmGate(key, event, message, style, options): like
+      // confirmModal(), for confirmations asked from JavaScript. Resolves to
+      // true right away when the triggering event (a click, or the submit
+      // event of a form) was made with Shift and the key may be skipped.
+      window.confirmGate = function (key, event, message, style, options) {
+        var shift = false;
+        if (event && event.type === 'submit') {
+          shift = event.target.dataset.confirmShift === '1';
+        } else if (event) {
+          shift = shiftOnClick(event, event.target.closest('button, a, input'));
+        }
+        if (shift && confirmSkippable(key)) {
+          // Resolve in a new task, see the note on Shift in the submit handler below.
+          return new Promise(function (resolve) { setTimeout(function () { resolve(true); }, 0); });
+        }
+        var opts = { hint: confirmHint(key, shift) };
+        Object.keys(options || {}).forEach(function (name) { opts[name] = options[name]; });
+        return window.confirmModal(message, style, opts);
+      };
+
+      // Remember on the form whether its submit button was triggered with
+      // Shift; the submit event that follows synchronously reads it.
+      document.addEventListener('click', function (e) {
+        var target = e.target.closest(SUBMIT_SELECTOR);
+        var form = target ? target.form : null;
         if (!form) {
           return;
         }
-        form.dataset.skipConfirm = e.shiftKey ? '1' : '0';
+        form.dataset.confirmShift = shiftOnClick(e, target) ? '1' : '0';
+        setTimeout(function () { delete form.dataset.confirmShift; }, 0);
       }, true);
 
+      // While Shift is held, outline the buttons whose confirmation would be
+      // skipped — not while typing, where Shift just means a capital letter.
+      function markSkippable() {
+        document.querySelectorAll('[data-confirm-key]').forEach(function (el) {
+          var skippable = confirmSkippable(el.getAttribute('data-confirm-key'));
+          var buttons = el.tagName === 'FORM'
+            ? Array.prototype.filter.call(el.elements, function (control) { return control.matches(SUBMIT_SELECTOR); })
+            : [el];
+          buttons.forEach(function (button) { button.toggleAttribute('data-confirm-skippable', skippable); });
+        });
+      }
+
+      function isTyping() {
+        var el = document.activeElement;
+        if (!el) {
+          return false;
+        }
+        if (el.tagName === 'INPUT') {
+          return ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color'].indexOf(el.type) === -1;
+        }
+        return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+      }
+
+      function shiftReleased() {
+        shiftDown = false;
+        document.documentElement.classList.remove('confirm-shift');
+      }
+
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Shift' || shiftDown) {
+          return;
+        }
+        shiftDown = true;
+        if (confirmConfig.bypass && !isTyping()) {
+          markSkippable();
+          document.documentElement.classList.add('confirm-shift');
+        }
+      }, true);
+      document.addEventListener('keyup', function (e) {
+        if (e.key === 'Shift') {
+          shiftReleased();
+        }
+      }, true);
+      window.addEventListener('blur', shiftReleased);
+
+      // Formulare mit [data-confirm] verwenden das globale Modal statt
+      // window.confirm().
       document.addEventListener('submit', function (e) {
         var form = e.target;
         if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-confirm')) {
           return;
         }
 
-        var skip = form.dataset.skipConfirm === '1';
-        delete form.dataset.skipConfirm;
+        var key = form.getAttribute('data-confirm-key');
+        var shift = form.dataset.confirmShift === '1';
+        e.preventDefault();
 
-        if (skip) {
-          // Shift-Bypass: Formular ganz normal absenden lassen, kein
-          // preventDefault().
+        if (shift && confirmSkippable(key)) {
+          // Shift bypass. A follow-up question (data-storage-folder-delete)
+          // is skipped too, the folder stays. Submitted from a new task:
+          // Chromium opens a form submitted during a Shift+click in a new
+          // window, which is not what Shift means here.
+          setTimeout(function () { form.submit(); }, 0);
           return;
         }
-
-        e.preventDefault();
 
         var message = form.getAttribute('data-confirm');
         var style = form.getAttribute('data-confirm-style');
@@ -1295,9 +1475,14 @@ $canDocuments = $canRentals;
         // des geklickten Absenden-Buttons (sofern kurz genug für einen Button).
         var submitter = e.submitter || form.querySelector('button[type="submit"]');
         var submitterText = submitter ? (submitter.textContent || submitter.value || '').replace(/\s+/g, ' ').trim() : '';
+        // Icon-only buttons (e.g. "×", "🗑"): use their aria-label/title instead,
+        // otherwise fall back to the default title and OK label.
+        if (submitter && !/\p{L}/u.test(submitterText)) {
+          submitterText = (submitter.getAttribute('aria-label') || submitter.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+        }
         var okLabel = form.getAttribute('data-confirm-ok') || (submitterText.length > 0 && submitterText.length <= 40 ? submitterText : '');
 
-        window.confirmModal(message, style, { okLabel: okLabel }).then(function (confirmed) {
+        window.confirmModal(message, style, { okLabel: okLabel, hint: confirmHint(key, shift) }).then(function (confirmed) {
           // Ordner im Dateiablagesystem (Migration 148): nach der eigentlichen
           // Lösch-Bestätigung zusätzlich fragen, ob auch der Ordner gelöscht
           // werden soll. „Ordner behalten“ (auch Escape) löscht nur den Datensatz.
@@ -1570,11 +1755,25 @@ $canDocuments = $canRentals;
             details._popoverZ = popover.style.zIndex;
             popover.style.zIndex = '60';
             liftAncestors(details);
+            // Keep the panel inside the viewport horizontally: fixed-width
+            // panels (e.g. w-80) anchored to a trigger near the right edge
+            // would otherwise stick out on narrow screens.
+            details._popoverMaxWidth = popover.style.maxWidth;
+            details._popoverTransform = popover.style.transform;
+            var viewportWidth = document.documentElement.clientWidth;
+            popover.style.maxWidth = (viewportWidth - 16) + 'px';
+            var box = popover.getBoundingClientRect();
+            var shift = 0;
+            if (box.right > viewportWidth - 8) { shift = viewportWidth - 8 - box.right; }
+            if (box.left + shift < 8) { shift = 8 - box.left; }
+            if (shift !== 0) { popover.style.transform = 'translateX(' + Math.round(shift) + 'px)'; }
             // Unten aus dem Fenster ragend: Seite so weit scrollen, dass das Panel sichtbar ist.
             var rect = popover.getBoundingClientRect();
             if (rect.bottom > window.innerHeight) { popover.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
           } else {
             popover.style.zIndex = details._popoverZ || '';
+            popover.style.maxWidth = details._popoverMaxWidth || '';
+            popover.style.transform = details._popoverTransform || '';
             restoreAncestors(details);
           }
           return;
@@ -1646,6 +1845,7 @@ $canDocuments = $canRentals;
         'discardOk' => t('form_modal.discard_ok'),
     ], JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
     <script src="/assets/js/form-modal.js" defer></script>
+    <?php /* Global search dialog (Ctrl+K) */ require __DIR__ . '/partials/global_search.php'; ?>
     <?php /* Onboarding tour after the first login (migration 161) */ require __DIR__ . '/partials/onboarding_tour.php'; ?>
   <?php endif; ?>
 </body>

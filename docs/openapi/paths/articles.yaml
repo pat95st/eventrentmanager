@@ -1,0 +1,1399 @@
+# REST API v1 — articles. Paths are referenced from ../openapi.yaml.
+/api/v1/articles:
+  get:
+    tags:
+    - Articles
+    summary: List articles
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ArticlesIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - name: active
+      in: query
+      description: '`1` = active articles only.'
+      schema:
+        type: string
+        enum:
+        - '1'
+    - name: manufacturer_id
+      in: query
+      schema:
+        type: string
+    - name: category_id
+      in: query
+      schema:
+        type: string
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/ArticleResource
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Articles
+    summary: Create article
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ArticlesStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/ArticleInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/ArticleDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/articles/{id}:
+  get:
+    tags:
+    - Articles
+    summary: Get article
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ArticlesShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/ArticleDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Articles
+    summary: Update article
+    description: |
+      Partial update: fields not sent keep their value.
+
+      **Scopes:** `articles:write`
+    operationId: ArticlesUpdate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/ArticlePatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/ArticleDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Articles
+    summary: Delete article
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ArticlesDestroy
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/articles/{id}/activate:
+  post:
+    tags:
+    - Articles
+    summary: Activate article
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ArticlesActivate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/ArticleDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/articles/{id}/deactivate:
+  post:
+    tags:
+    - Articles
+    summary: Deactivate article
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ArticlesDeactivate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/ArticleDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/articles/{id}/images/{imageId}:
+  get:
+    tags:
+    - Articles
+    summary: Download article image
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ArticlesImage
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    - $ref: ../components/common.yaml#/parameters/ImageId
+    responses:
+      '200':
+        description: File.
+        content:
+          image/*:
+            schema:
+              type: string
+              format: binary
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Articles
+    summary: Delete article image
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ArticlesDeleteImage
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    - $ref: ../components/common.yaml#/parameters/ImageId
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/articles/{id}/images:
+  post:
+    tags:
+    - Articles
+    summary: Upload article image
+    description: |
+      `multipart/form-data` with the image file in the field `file`.
+
+      **Scopes:** `articles:write`
+    operationId: ArticlesUploadImage
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required:
+            - file
+            properties:
+              file:
+                type: string
+                format: binary
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    url:
+                      type: string
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/articles/{id}/availability:
+  get:
+    tags:
+    - Articles
+    summary: Availability of an article
+    description: |
+      Availability per day in the period (max. 366 days) — intended for shops.
+
+      **Scopes:** `articles:read`
+    operationId: ArticlesAvailability
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    - $ref: ../components/common.yaml#/parameters/From
+    - $ref: ../components/common.yaml#/parameters/To
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/Availability
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/availability:
+  get:
+    tags:
+    - Articles
+    summary: Availability of several articles
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ArticlesAvailabilityBulk
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - name: article_ids
+      in: query
+      required: true
+      description: Comma-separated article IDs (max. 100).
+      schema:
+        type: string
+    - $ref: ../components/common.yaml#/parameters/From
+    - $ref: ../components/common.yaml#/parameters/To
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/Availability
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/articles/{id}/inventory-numbers:
+  get:
+    tags:
+    - Articles
+    summary: Inventory numbers of an article
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ArticlesInventoryNumbers
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/InventoryNumberEntry
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Articles
+    summary: Create inventory number
+    description: |
+      The number is assigned automatically, as in the web interface.
+
+      **Scopes:** `articles:write`
+    operationId: ArticlesStoreInventoryNumber
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/InventoryNumberInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/InventoryNumberDetail
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/inventory-numbers/{id}:
+  get:
+    tags:
+    - Articles
+    summary: Get inventory number
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ArticlesShowInventoryNumber
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/InventoryNumberDetail
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Articles
+    summary: Update inventory number
+    description: |
+      Partial update. `current_value` sets the current value.
+
+      **Scopes:** `articles:write`
+    operationId: ArticlesUpdateInventoryNumber
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/InventoryNumberPatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/InventoryNumberDetail
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Articles
+    summary: Delete inventory number
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ArticlesDestroyInventoryNumber
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/article-sets:
+  get:
+    tags:
+    - Articles
+    summary: List sets
+    description: |
+      `items`, `rules` and `upgrades` have the same format as when writing.
+
+      **Scopes:** `articles:read`
+    operationId: ArticleSetsIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - name: active
+      in: query
+      schema:
+        type: string
+        enum:
+        - '1'
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/ArticleSetResource
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Articles
+    summary: Create set
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ArticleSetsStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/ArticleSetInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/ArticleSetResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/article-sets/{id}:
+  get:
+    tags:
+    - Articles
+    summary: Get set
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ArticleSetsShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/ArticleSetResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Articles
+    summary: Update set
+    description: |
+      Partial update: fields not sent keep their value.
+
+      **Scopes:** `articles:write`
+    operationId: ArticleSetsUpdate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/ArticleSetPatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/ArticleSetResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Articles
+    summary: Delete set
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ArticleSetsDestroy
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/categories:
+  get:
+    tags:
+    - Articles
+    summary: List categories
+    description: |
+      **Scopes:** `articles:read`
+    operationId: CategoriesIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/generated.yaml#/Category
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Articles
+    summary: Create category
+    description: |
+      **Scopes:** `articles:write`
+    operationId: CategoriesStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/CategoryInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Category
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/categories/{id}:
+  get:
+    tags:
+    - Articles
+    summary: Get category
+    description: |
+      **Scopes:** `articles:read`
+    operationId: CategoriesShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Category
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Articles
+    summary: Update category
+    description: |
+      Partial update: fields not sent keep their value.
+
+      **Scopes:** `articles:write`
+    operationId: CategoriesUpdate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/CategoryPatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Category
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Articles
+    summary: Delete category
+    description: |
+      **Scopes:** `articles:write`
+    operationId: CategoriesDestroy
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/manufacturers:
+  get:
+    tags:
+    - Articles
+    summary: List manufacturers
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ManufacturersIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/generated.yaml#/Manufacturer
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Articles
+    summary: Create manufacturer
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ManufacturersStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/ManufacturerInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Manufacturer
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/manufacturers/{id}:
+  get:
+    tags:
+    - Articles
+    summary: Get manufacturer
+    description: |
+      **Scopes:** `articles:read`
+    operationId: ManufacturersShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Manufacturer
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Articles
+    summary: Update manufacturer
+    description: |
+      Partial update: fields not sent keep their value.
+
+      **Scopes:** `articles:write`
+    operationId: ManufacturersUpdate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/ManufacturerPatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Manufacturer
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Articles
+    summary: Delete manufacturer
+    description: |
+      **Scopes:** `articles:write`
+    operationId: ManufacturersDestroy
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/labor-time-articles:
+  get:
+    tags:
+    - Articles
+    summary: List labor time articles
+    description: |
+      **Scopes:** `articles:read`
+    operationId: LaborTimeArticlesIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/generated.yaml#/LaborTimeArticle
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Articles
+    summary: Create labor time article
+    description: |
+      **Scopes:** `articles:write`
+    operationId: LaborTimeArticlesStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/LaborTimeArticleInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/LaborTimeArticle
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/labor-time-articles/{id}:
+  get:
+    tags:
+    - Articles
+    summary: Get labor time article
+    description: |
+      **Scopes:** `articles:read`
+    operationId: LaborTimeArticlesShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/LaborTimeArticle
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Articles
+    summary: Update labor time article
+    description: |
+      Partial update: fields not sent keep their value.
+
+      **Scopes:** `articles:write`
+    operationId: LaborTimeArticlesUpdate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/LaborTimeArticlePatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/LaborTimeArticle
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Articles
+    summary: Delete labor time article
+    description: |
+      **Scopes:** `articles:write`
+    operationId: LaborTimeArticlesDestroy
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests

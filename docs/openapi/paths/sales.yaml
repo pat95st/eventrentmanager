@@ -1,0 +1,834 @@
+# REST API v1 — sales. Paths are referenced from ../openapi.yaml.
+/api/v1/offers:
+  get:
+    tags:
+    - Offers
+    summary: List offers
+    description: |
+      A shop can create requests as offer drafts.
+
+      **Scopes:** `sales:read`
+    operationId: OffersIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:read
+    parameters:
+    - name: customer_id
+      in: query
+      description: Only documents of this customer.
+      schema:
+        type: string
+    - name: status
+      in: query
+      schema:
+        type: string
+        enum:
+        - draft
+        - sent
+        - accepted
+        - declined
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/OfferResource
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Offers
+    summary: Create offer
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OffersStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/OfferInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OfferDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}:
+  get:
+    tags:
+    - Offers
+    summary: Get offer
+    description: |
+      **Scopes:** `sales:read`
+    operationId: OffersShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OfferDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Offers
+    summary: Update offer
+    description: |
+      Partial update: fields not sent keep their value.
+
+      **Scopes:** `sales:write`
+    operationId: OffersUpdate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/OfferPatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OfferDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Offers
+    summary: Delete offer
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OffersDestroy
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}/mark-sent:
+  post:
+    tags:
+    - Offers
+    summary: Mark as sent
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OffersMarkSent
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OfferDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}/accept:
+  post:
+    tags:
+    - Offers
+    summary: Mark as accepted
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OffersAccept
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OfferDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}/decline:
+  post:
+    tags:
+    - Offers
+    summary: Mark as declined
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OffersDecline
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OfferDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}/rental:
+  post:
+    tags:
+    - Offers
+    summary: Convert into event
+    description: |
+      Checks availability like the web interface.
+
+      **Scopes:** `sales:write`, `rentals:write`
+    operationId: OffersConvertToRental
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Rental
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}/order-confirmation:
+  post:
+    tags:
+    - Offers
+    summary: Order confirmation from offer
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OffersCreateOrderConfirmation
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/OrderConfirmation
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}/invoice:
+  post:
+    tags:
+    - Offers
+    summary: Invoice from offer
+    description: |
+      **Scopes:** `sales:read`, `invoices:write`
+    operationId: OffersCreateInvoice
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:read
+    - invoices:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Invoice
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}/pdf:
+  get:
+    tags:
+    - Offers
+    summary: Offer as PDF
+    description: |
+      **Scopes:** `sales:read`
+    operationId: OffersPdf
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        $ref: ../components/common.yaml#/responses/Pdf
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/offers/{id}/email:
+  post:
+    tags:
+    - Offers
+    summary: Send offer by e-mail
+    description: |
+      Sends the document as a PDF attachment to `recipient_email` (the e-mail is archived as in the web interface).
+
+      **Scopes:** `sales:read`, `email:send`
+    operationId: OffersEmail
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:read
+    - email:send
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/EmailInput
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/common.yaml#/schemas/EmailResult
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+      '502':
+        $ref: ../components/common.yaml#/responses/MailFailed
+/api/v1/order-confirmations:
+  get:
+    tags:
+    - Offers
+    summary: List order confirmations
+    description: |
+      **Scopes:** `sales:read`
+    operationId: OrderConfirmationsIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:read
+    parameters:
+    - name: customer_id
+      in: query
+      description: Only documents of this customer.
+      schema:
+        type: string
+    - name: status
+      in: query
+      schema:
+        type: string
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/OrderConfirmationResource
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Offers
+    summary: Create order confirmation
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OrderConfirmationsStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/OrderConfirmationInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OrderConfirmationDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/order-confirmations/{id}:
+  get:
+    tags:
+    - Offers
+    summary: Get order confirmation
+    description: |
+      **Scopes:** `sales:read`
+    operationId: OrderConfirmationsShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OrderConfirmationDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Offers
+    summary: Update order confirmation
+    description: |
+      Partial update: fields not sent keep their value.
+
+      **Scopes:** `sales:write`
+    operationId: OrderConfirmationsUpdate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/OrderConfirmationPatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OrderConfirmationDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Offers
+    summary: Delete order confirmation
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OrderConfirmationsDestroy
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/order-confirmations/{id}/mark-sent:
+  post:
+    tags:
+    - Offers
+    summary: Mark order confirmation as sent
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OrderConfirmationsMarkSent
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OrderConfirmationDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/order-confirmations/{id}/confirm:
+  post:
+    tags:
+    - Offers
+    summary: Mark order confirmation as confirmed
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OrderConfirmationsConfirm
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OrderConfirmationDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/order-confirmations/{id}/cancel:
+  post:
+    tags:
+    - Offers
+    summary: Cancel order confirmation
+    description: |
+      **Scopes:** `sales:write`
+    operationId: OrderConfirmationsCancel
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/OrderConfirmationDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/order-confirmations/{id}/pdf:
+  get:
+    tags:
+    - Offers
+    summary: Order confirmation as PDF
+    description: |
+      **Scopes:** `sales:read`
+    operationId: OrderConfirmationsPdf
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - sales:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        $ref: ../components/common.yaml#/responses/Pdf
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests

@@ -62,8 +62,8 @@ final class CableSettingsHandler implements CommandHandlerInterface
             id: $existing?->id ?? Uuid::v4(),
             name: $name,
             description: $description,
-            // Analog multicores never need an electrical inspection (migration 157).
-            requiresElectricalInspection: $command->requiresElectricalInspection && !$command->isAnalogMulticore,
+            // Analog multicores never need an inspection (migration 157).
+            inspectionTypeIds: $command->isAnalogMulticore ? [] : array_values(array_unique(array_filter(array_map('strval', $command->inspectionTypeIds), static fn ($id) => $id !== ''))),
             protectionClass: $protectionClass,
             connectorIds: $connectorIds,
             sortOrder: self::sort($command->sortOrder, $existing?->sortOrder),

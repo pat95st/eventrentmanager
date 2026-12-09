@@ -8,6 +8,7 @@ use App\Application\Command\CommandHandlerInterface;
 use App\Application\Command\CommandInterface;
 use App\Domain\Exception\NotFoundException;
 use App\Domain\Exception\ValidationException;
+use App\Domain\User\UserRepositoryInterface;
 use App\Domain\Vehicle\VehicleRepositoryInterface;
 use DateTimeImmutable;
 
@@ -15,8 +16,10 @@ final class UpdateVehicleHandler implements CommandHandlerInterface
 {
     use ValidatesVehicleInput;
 
-    public function __construct(private readonly VehicleRepositoryInterface $vehicles)
-    {
+    public function __construct(
+        private readonly VehicleRepositoryInterface $vehicles,
+        private readonly ?UserRepositoryInterface $users = null,
+    ) {
     }
 
     public function handle(CommandInterface $command): mixed
@@ -44,7 +47,14 @@ final class UpdateVehicleHandler implements CommandHandlerInterface
             $command->acquisitionYear,
             $command->purchasePrice,
             $command->currentValue,
+            $command->heightCm,
+            $command->widthCm,
+            $command->lengthCm,
+            $command->grossWeightKg,
+            $command->passengerSeats,
+            $command->costPerKm,
         );
+        $ownerUserId = $this->validatePrivateOwner($command->isPrivate, $command->ownerUserId, $vehicle->ownerUserId, $this->users, $errors);
 
         if ($errors !== []) {
             throw new ValidationException($errors);
@@ -65,6 +75,14 @@ final class UpdateVehicleHandler implements CommandHandlerInterface
         $vehicle->acquisitionYear = $data['acquisitionYear'];
         $vehicle->purchasePrice = $data['purchasePrice'];
         $vehicle->currentValue = $data['currentValue'];
+        $vehicle->heightCm = $data['heightCm'];
+        $vehicle->widthCm = $data['widthCm'];
+        $vehicle->lengthCm = $data['lengthCm'];
+        $vehicle->grossWeightKg = $data['grossWeightKg'];
+        $vehicle->passengerSeats = $data['passengerSeats'];
+        $vehicle->costPerKm = $data['costPerKm'];
+        $vehicle->isPrivate = $command->isPrivate;
+        $vehicle->ownerUserId = $ownerUserId;
         $vehicle->updatedAt = new DateTimeImmutable();
 
         $this->vehicles->save($vehicle);

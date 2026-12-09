@@ -3,8 +3,7 @@
 /** @var \App\Domain\Supplier\Supplier|null $supplier */
 /** @var \App\Application\Rental\Query\RentalHistoryEntry[] $rentalHistory */
 /** @var int $rmaCount */
-/** @var int $electricalInspectionCount */
-/** @var \App\Domain\ElectricalInspection\ElectricalInspection|null $latestElectricalInspection */
+/** @var \App\Application\Inspection\UnitInspectionState[] $inspectionStates */
 /** @var \App\Domain\Printing\LabelPrinter[] $labelPrinters */
 /** @var \App\Domain\Sale\Sale|null $sale */
 /** @var \App\Domain\Customer\Customer|null $saleCustomer */
@@ -93,22 +92,20 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
                         </a>
                     </dd>
                 </div>
-                <?php if ($article->requiresElectricalInspection): ?>
-                    <div>
-                        <dt class="text-xs text-slate-400 dark:text-slate-500">Elektroprüfung (DGUV V3)</dt>
-                        <dd class="text-slate-800 dark:text-slate-200">
-                            <a href="/inventurnummern/<?= e($inv->id) ?>/elektropruefungen" class="text-brand-700 hover:underline dark:text-brand-400">
-                                <?= $electricalInspectionCount > 0 ? $electricalInspectionCount . ' Prüfung(en) ansehen' : 'Noch keine Prüfung — jetzt erfassen' ?>
-                            </a>
-                            <?php if ($latestElectricalInspection !== null): ?>
-                                <?php $latestStatus = $latestElectricalInspection->status(); ?>
-                                <span class="ml-1 inline-flex items-center rounded-full <?= $latestStatus->badgeClasses() ?> px-2 py-0.5 text-xs font-medium">
-                                    <?= e($latestStatus->label()) ?>
-                                </span>
-                            <?php endif; ?>
-                        </dd>
-                    </div>
-                <?php endif; ?>
+                <?php /** @var \App\Application\Inspection\UnitInspectionState[] $inspectionStates Prüfungen (Migration 190) */ ?>
+                <div>
+                    <dt class="text-xs text-slate-400 dark:text-slate-500">Prüfungen</dt>
+                    <dd class="space-y-1 text-slate-800 dark:text-slate-200">
+                        <?php foreach ($inspectionStates ?? [] as $inspectionState): ?>
+                            <div>
+                                <a href="/inventurnummern/<?= e($inv->id) ?>/pruefungen?typ=<?= e($inspectionState->type->id) ?>" class="text-brand-700 hover:underline dark:text-brand-400"><?= e($inspectionState->type->name) ?></a>
+                                <span class="ml-1 inline-flex items-center rounded-full <?= $inspectionState->status->badgeClasses() ?> px-2 py-0.5 text-xs font-medium"><?= e($inspectionState->status->label()) ?></span>
+                                <?php if ($inspectionState->dueDate() !== null): ?><span class="text-xs text-slate-500 dark:text-slate-400">fällig <?= e($inspectionState->dueDate()->format('d.m.Y')) ?></span><?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                        <a href="/inventurnummern/<?= e($inv->id) ?>/pruefungen" class="text-xs text-brand-700 hover:underline dark:text-brand-400"><?= ($inspectionStates ?? []) === [] ? 'Keine Prüfungen zugeordnet — Verlauf ansehen' : 'Alle Prüfungen ansehen' ?></a>
+                    </dd>
+                </div>
             </dl>
         </div>
 
@@ -167,7 +164,7 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
                     </div>
                 </dl>
                 <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
+                    <table class="w-full text-sm" data-responsive>
                         <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
                             <tr>
                                 <th class="py-2 pr-4 text-left">Jahr</th>
@@ -338,7 +335,7 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
                     Diese Inventarnummer wurde verkauft und steht daher nicht mehr für die Vermietung zur Verfügung. Sie bleibt dauerhaft erhalten und wird nie wieder neu vergeben.
                 </p>
             <?php else: ?>
-                <form method="post" action="/inventurnummern/<?= e($inv->id) ?>/verkaufen" class="space-y-3" data-confirm="Dieses Exemplar unwiderruflich aus dem Bestand verkaufen?" data-confirm-style="danger">
+                <form method="post" action="/inventurnummern/<?= e($inv->id) ?>/verkaufen" class="space-y-3" data-confirm-key="inventory_numbers.sell" data-confirm="Dieses Exemplar unwiderruflich aus dem Bestand verkaufen?" data-confirm-style="danger">
                     <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                     <div>
                         <label for="sale_customer_id" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Kunde (optional)</label>

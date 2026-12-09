@@ -309,7 +309,6 @@ final class RentalInsuranceListTest extends Unit
             heightUnits: null,
             installDepthCm: null,
             purchasePrice: $purchasePrice,
-            requiresElectricalInspection: false,
             protectionClass: null,
             hasFirmware: false,
             isBillable: true,
@@ -400,6 +399,11 @@ final class RentalInsuranceListTest extends Unit
             {
                 return false;
             }
+            public function findByLogbookQrToken(string $token): ?Vehicle
+            {
+                return null;
+            }
+
             public function isUsedByVehicleTows(string $id): bool
             {
                 return false;

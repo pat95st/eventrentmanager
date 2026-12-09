@@ -4,6 +4,8 @@
 /** @var string|null $rentalTermsMarkdown */
 /** @var array<string, \App\Domain\Rack\FixedRack> $fixedRacks fest zugeordnete Racks je Geräte-Exemplar (Migration 115) */
 $fixedRacks ??= [];
+/** @var array<string, \App\Application\Inspection\UnitInspectionState[]> $inspectionStates Prüfungen (Migration 190) */
+$inspectionStates ??= [];
 
 use function App\Infrastructure\Http\e;
 use function App\Infrastructure\Http\t;
@@ -116,6 +118,8 @@ foreach ($detail->issuedItems as $issued) {
     </div>
 <?php endif; ?>
 
+<?php require __DIR__ . '/_inspections.php'; /* Prüfungen (Migration 190) */ ?>
+
 <?php if ($detail->items === []): ?>
     <div class="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
         <?= t('rentals.checklist.no_items', ['link' => '<a href="/veranstaltungen/' . e($rental->id) . '" class="underline">' . e(t('rentals.checklist.detail_link')) . '</a>']) ?>
@@ -193,7 +197,7 @@ foreach ($detail->issuedItems as $issued) {
             <?php
             $issued = $issuedByArticle[$entry->article->id] ?? [];
             $available = $availableByArticle[$entry->article->id] ?? [];
-            $complete = count($issued) >= $entry->item->quantity;
+            $complete = count($issued) >= $entry->item->issueQuantity();
             ?>
             <?php $hasAccessories = $entry->accessories !== []; ?>
             <?php $hasPreIssueChecks = $entry->preIssueChecks !== []; ?>
@@ -201,7 +205,7 @@ foreach ($detail->issuedItems as $issued) {
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300"><?= e($entry->displayName()) ?></h2>
                     <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium <?= $complete ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-700' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700' ?>">
-                        <?= e(t('rentals.checklist.issued_of', ['issued' => (string) count($issued), 'planned' => (string) $entry->item->quantity])) ?>
+                        <?= e(t('rentals.checklist.issued_of', ['issued' => (string) count($issued), 'planned' => (string) $entry->item->issueQuantity()])) ?>
                     </span>
                 </div>
 
@@ -289,7 +293,7 @@ foreach ($detail->issuedItems as $issued) {
                                 <?php if (isset($fixedRacks[$issuedEntry->inventoryNumber->id])): ?>
                                     <span class="ml-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 font-sans text-xs font-medium text-amber-800 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700" title="Fest zugeordnetes Rack – geht mit diesem Gerät mit">+ Rack <?= e($fixedRacks[$issuedEntry->inventoryNumber->id]->name) ?> (<?= e($fixedRacks[$issuedEntry->inventoryNumber->id]->rackNumber) ?>)</span>
                                 <?php endif; ?></span>
-                                <form method="post" action="/ausgaben/<?= e($issuedEntry->issuedItem->id) ?>/loeschen" data-confirm="<?= e(t('rentals.checklist.confirm_undo_issue')) ?>" data-confirm-style="danger">
+                                <form method="post" action="/ausgaben/<?= e($issuedEntry->issuedItem->id) ?>/loeschen" data-confirm-key="rentals.issue.undo" data-confirm="<?= e(t('rentals.checklist.confirm_undo_issue')) ?>" data-confirm-style="danger">
                                   <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                                     <input type="hidden" name="rental_id" value="<?= e($rental->id) ?>">
                                     <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"><?= e(t('rentals.checklist.undo')) ?></button>
@@ -320,7 +324,19 @@ foreach ($detail->issuedItems as $issued) {
                                 <select name="inventory_number_id" required class="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm font-mono dark:border-slate-700">
                                     <option value=""><?= e(t('rentals.checklist.issue_select_placeholder')) ?></option>
                                     <?php foreach ($available as $inv): ?>
-                                        <option value="<?= e($inv->id) ?>"><?= e($inv->number) ?><?= isset($fixedRacks[$inv->id]) ? ' + Rack ' . e($fixedRacks[$inv->id]->name . ' ' . $fixedRacks[$inv->id]->rackNumber) : '' ?></option>
+                                        <?php
+                                        $inspectionMark = '';
+                                        foreach ($inspectionStates[$inv->id] ?? [] as $inspectionState) {
+                                            if ($inspectionState->blocksIssue()) {
+                                                $inspectionMark = ' – ' . t('rentals.checklist.inspections_badge_blocked');
+                                                break;
+                                            }
+                                            if ($inspectionState->needsConfirmation()) {
+                                                $inspectionMark = ' – ' . t('rentals.checklist.inspections_badge_warn');
+                                            }
+                                        }
+                                        ?>
+                                        <option value="<?= e($inv->id) ?>"><?= e($inv->number) ?><?= isset($fixedRacks[$inv->id]) ? ' + Rack ' . e($fixedRacks[$inv->id]->name . ' ' . $fixedRacks[$inv->id]->rackNumber) : '' ?><?= e($inspectionMark) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>

@@ -23,12 +23,12 @@ $gross = $correction->grossTotal();
     </div>
     <div class="flex flex-wrap items-center gap-2">
         <?php if ($correction->isDraft()): ?>
-            <form method="post" action="/rechnungskorrekturen/<?= e($correction->id) ?>/ausstellen" data-confirm="<?= e($correction->type->label()) ?> jetzt ausstellen? Danach wird eine Nummer vergeben und das Dokument kann nicht mehr geändert werden.">
+            <form method="post" action="/rechnungskorrekturen/<?= e($correction->id) ?>/ausstellen" data-confirm-key="invoice_corrections.issue" data-confirm="<?= e($correction->type->label()) ?> jetzt ausstellen? Danach wird eine Nummer vergeben und das Dokument kann nicht mehr geändert werden.">
                 <input type="hidden" name="csrf_token" value="<?= e(Csrf::token()) ?>">
                 <button type="submit" class="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">Ausstellen</button>
             </form>
             <a href="/rechnungskorrekturen/<?= e($correction->id) ?>/bearbeiten" class="<?= $btn ?>">Bearbeiten</a>
-            <form method="post" action="/rechnungskorrekturen/<?= e($correction->id) ?>/loeschen" data-confirm="Diesen Entwurf löschen?" data-confirm-style="danger">
+            <form method="post" action="/rechnungskorrekturen/<?= e($correction->id) ?>/loeschen" data-confirm-key="invoice_corrections.delete" data-confirm="Diesen Entwurf löschen?" data-confirm-style="danger">
                 <input type="hidden" name="csrf_token" value="<?= e(Csrf::token()) ?>">
                 <button type="submit" class="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-950/40">Löschen</button>
             </form>
@@ -99,9 +99,9 @@ $gross = $correction->grossTotal();
 <div class="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
     <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300">Positionen <span class="font-normal text-slate-500">(netto)</span></h2>
     <div class="overflow-x-auto">
-        <table class="w-full min-w-[560px] text-left text-sm">
+        <table class="w-full min-w-[560px] text-left text-sm" data-responsive>
             <thead class="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                <tr><th class="px-2 py-2">Bezeichnung</th><th class="px-2 py-2 text-right">Menge</th><th class="px-2 py-2 text-right">Einzelpreis</th><th class="px-2 py-2 text-right">Summe</th></tr>
+                <tr><th class="px-2 py-2">Bezeichnung</th><th data-priority="3" class="px-2 py-2 text-right">Menge</th><th data-priority="2" class="px-2 py-2 text-right">Einzelpreis</th><th data-priority="1" class="px-2 py-2 text-right">Summe</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                 <?php foreach ($correction->lines as $line): ?>

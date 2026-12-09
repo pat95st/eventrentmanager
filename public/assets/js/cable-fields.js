@@ -1,7 +1,7 @@
 // Leitungs-Abschnitt im Artikelformular (Migration 125):
 // - nur sichtbar, wenn die Kategorie "Leitungen" gewählt ist,
 // - bietet je Leitungstyp nur die erlaubten Steckverbinder an,
-// - übernimmt die Vorgabe des Leitungstyps zur Elektroprüfung/Schutzklasse,
+// - übernimmt die Prüfungen des Leitungstyps (Migration 190),
 // - schlägt den Produktnamen aus Typ, Länge und Steckverbindern vor,
 // - shows the analog multicore fields for multicore cable types (migration 157).
 (function () {
@@ -26,7 +26,7 @@
   var multicoreFields = section.querySelector('[data-cable-multicore-fields]');
   var multicoreCounts = section.querySelectorAll('[data-cable-multicore-count]');
   var name = document.getElementById('name');
-  var inspection = document.getElementById('requires_electrical_inspection');
+  var inspectionBoxes = document.querySelectorAll('[data-inspection-type]');
   var protectionClass = document.getElementById('protection_class');
   var lastSuggestion = null;
   var namePlaceholder = name ? name.getAttribute('placeholder') : null;
@@ -71,15 +71,19 @@
   }
 
   function applyInspectionDefault() {
+    // Inspection types of the cable type (migration 190); the server enforces them anyway.
     var entry = type.value ? config[type.value] : null;
-    if (!entry || !inspection || inspection.disabled) {
+    if (!entry || !inspectionBoxes.length) {
       return;
     }
-    inspection.checked = !!entry.inspection;
-    if (entry.inspection && entry.protectionClass && protectionClass) {
+    var ids = entry.inspectionTypeIds || [];
+    inspectionBoxes.forEach(function (box) {
+      box.checked = ids.indexOf(box.value) !== -1;
+      box.dispatchEvent(new Event('change'));
+    });
+    if (ids.length && entry.protectionClass && protectionClass) {
       protectionClass.value = entry.protectionClass;
     }
-    inspection.dispatchEvent(new Event('change'));
   }
 
   function suggestion() {

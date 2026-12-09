@@ -37,6 +37,8 @@ final class CreateArticleHandler implements CommandHandlerInterface
         private readonly ?\App\Domain\DigitalStagebox\DigitalStageboxRepositoryInterface $digitalStageboxes = null,
         // Mixing consoles (migration 154)
         private readonly ?\App\Domain\MixingConsole\MixingConsoleRepositoryInterface $mixingConsoles = null,
+        // Inspection types (migration 190)
+        private readonly ?\App\Application\Inspection\ArticleInspectionAssignment $inspectionAssignment = null,
     ) {
     }
 
@@ -67,8 +69,7 @@ final class CreateArticleHandler implements CommandHandlerInterface
         // Elektroprüfung ist dann immer erforderlich (Standard Schutzklasse I).
         $articleId = Uuid::v4();
         $distributor = null;
-        $requiresElectricalInspection = $command->requiresElectricalInspection;
-        $protectionClass = $command->requiresElectricalInspection ? self::normalizeProtectionClass($command->protectionClass) : null;
+        $forceElectrical = false;
         // Stromverteiler = Artikel der Kategorie "Stromverteiler" (Migration 118).
         $powerDistributorCategoryId = $this->powerDistributors !== null ? $this->categories->findPowerDistributorCategoryId() : null;
         if (!$command->isBundle && $powerDistributorCategoryId !== null && $command->categoryId === $powerDistributorCategoryId) {
@@ -78,9 +79,7 @@ final class CreateArticleHandler implements CommandHandlerInterface
                 null,
             );
             $errors = array_merge($errors, $distributorErrors);
-            unset($errors['protectionClass']);
-            $requiresElectricalInspection = true;
-            $protectionClass = self::normalizeProtectionClass($command->protectionClass) ?? ProtectionClass::I;
+            $forceElectrical = true;
         }
 
         // Leitungen (Migration 125): Artikel der Kategorie "Leitungen" bestehen aus
@@ -124,6 +123,16 @@ final class CreateArticleHandler implements CommandHandlerInterface
             $errors = array_merge($errors, $consoleErrors);
         }
 
+        $inspection = $this->inspectionAssignment?->resolve($command->inspectionTypeIds, $command->inspectionIntervals, $forceElectrical, $command->isBundle, null)
+            ?? ['assignments' => [], 'errors' => [], 'needsProtectionClass' => false];
+        $errors = array_merge($errors, $inspection['errors']);
+        $protectionClass = $inspection['assignments'] !== [] || $forceElectrical ? self::normalizeProtectionClass($command->protectionClass) : null;
+        if ($forceElectrical) {
+            $protectionClass ??= ProtectionClass::I;
+        } elseif ($inspection['needsProtectionClass'] && $protectionClass === null && !$isCableArticle) {
+            $errors['protectionClass'] = 'Bitte eine gültige Schutzklasse auswählen (für die Grenzwerte der zugeordneten Prüfungen nötig).';
+        }
+
         if ($isCableArticle) {
             unset($errors['protectionClass']); // Leitungen haben keine Schutzklasse
             if ($command->manufacturerId === '') {
@@ -151,7 +160,6 @@ final class CreateArticleHandler implements CommandHandlerInterface
             heightUnits: $command->is19Inch ? self::normalizeHeightUnits($command->heightUnits) : null,
             installDepthCm: $command->is19Inch ? self::normalizeInstallDepth($command->installDepthCm) : null,
             purchasePrice: Money::normalize($command->purchasePrice) ?: null,
-            requiresElectricalInspection: $requiresElectricalInspection,
             protectionClass: $protectionClass,
             hasFirmware: $command->hasFirmware,
             isBillable: $command->isBillable,
@@ -171,6 +179,7 @@ final class CreateArticleHandler implements CommandHandlerInterface
         }
 
         $this->articles->save($article);
+        $this->inspectionAssignment?->save($article->id, $command->isBundle ? [] : $inspection['assignments']);
         if ($command->isBundle && $this->bundleComponents !== null) {
             $this->bundleComponents->replaceForBundle($article->id, $components);
         }
@@ -241,10 +250,6 @@ final class CreateArticleHandler implements CommandHandlerInterface
             }
         }
 
-        if ($command->requiresElectricalInspection && !$command->isBundle && self::normalizeProtectionClass($command->protectionClass) === null) {
-            $errors['protectionClass'] = 'Bitte eine gültige Schutzklasse auswählen.';
-        }
-
         return $errors;
     }
 
@@ -264,7 +269,6 @@ final class CreateArticleHandler implements CommandHandlerInterface
     {
         $article->manufacturerId = null;
         $article->prefix = null;
-        $article->requiresElectricalInspection = false;
         $article->protectionClass = null;
         $article->hasFirmware = false;
         $article->is19Inch = false;

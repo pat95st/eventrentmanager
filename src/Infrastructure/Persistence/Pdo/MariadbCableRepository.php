@@ -46,16 +46,16 @@ final class MariadbCableRepository implements CableRepositoryInterface
 
     public function saveType(CableType $type): void
     {
+        $this->inspectionTypeCache = null;
         $ownTransaction = !$this->pdo->inTransaction();
         if ($ownTransaction) {
             $this->pdo->beginTransaction();
         }
         try {
             $stmt = $this->pdo->prepare(
-                'INSERT INTO cable_types (id, name, description, requires_electrical_inspection, is_analog_multicore, protection_class, sort_order)
-                 VALUES (:id, :name, :description, :requires, :is_analog_multicore, :protection_class, :sort_order)
+                'INSERT INTO cable_types (id, name, description, is_analog_multicore, protection_class, sort_order)
+                 VALUES (:id, :name, :description, :is_analog_multicore, :protection_class, :sort_order)
                  ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description),
-                    requires_electrical_inspection = VALUES(requires_electrical_inspection),
                     is_analog_multicore = VALUES(is_analog_multicore),
                     protection_class = VALUES(protection_class), sort_order = VALUES(sort_order)'
             );
@@ -63,7 +63,6 @@ final class MariadbCableRepository implements CableRepositoryInterface
                 'id' => $type->id,
                 'name' => $type->name,
                 'description' => $type->description,
-                'requires' => $type->requiresElectricalInspection ? 1 : 0,
                 'is_analog_multicore' => $type->isAnalogMulticore ? 1 : 0,
                 'protection_class' => $type->protectionClass?->value,
                 'sort_order' => $type->sortOrder,
@@ -72,6 +71,11 @@ final class MariadbCableRepository implements CableRepositoryInterface
             $insert = $this->pdo->prepare('INSERT INTO cable_type_connectors (cable_type_id, connector_type_id) VALUES (:type, :connector)');
             foreach (array_unique($type->connectorIds) as $connectorId) {
                 $insert->execute(['type' => $type->id, 'connector' => $connectorId]);
+            }
+            $this->pdo->prepare('DELETE FROM cable_type_inspection_types WHERE cable_type_id = :id')->execute(['id' => $type->id]);
+            $insertInspection = $this->pdo->prepare('INSERT INTO cable_type_inspection_types (cable_type_id, inspection_type_id) VALUES (:type, :inspection)');
+            foreach (array_unique($type->inspectionTypeIds) as $inspectionTypeId) {
+                $insertInspection->execute(['type' => $type->id, 'inspection' => $inspectionTypeId]);
             }
             if ($ownTransaction) {
                 $this->pdo->commit();
@@ -210,6 +214,22 @@ final class MariadbCableRepository implements CableRepositoryInterface
         $this->pdo->prepare('DELETE FROM article_cables WHERE article_id = :id')->execute(['id' => $articleId]);
     }
 
+    /** @var array<string, string[]>|null */
+    private ?array $inspectionTypeCache = null;
+
+    /** @return string[] */
+    private function inspectionTypeIds(string $cableTypeId): array
+    {
+        if ($this->inspectionTypeCache === null) {
+            $this->inspectionTypeCache = [];
+            foreach ($this->pdo->query('SELECT cable_type_id, inspection_type_id FROM cable_type_inspection_types')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $this->inspectionTypeCache[$row['cable_type_id']][] = $row['inspection_type_id'];
+            }
+        }
+
+        return $this->inspectionTypeCache[$cableTypeId] ?? [];
+    }
+
     /** @param string[] $connectorIds */
     private function hydrateType(array $row, array $connectorIds): CableType
     {
@@ -217,7 +237,7 @@ final class MariadbCableRepository implements CableRepositoryInterface
             id: $row['id'],
             name: $row['name'],
             description: $row['description'] ?? null,
-            requiresElectricalInspection: (bool) $row['requires_electrical_inspection'],
+            inspectionTypeIds: $this->inspectionTypeIds((string) $row['id']),
             protectionClass: ProtectionClass::tryFrom((string) ($row['protection_class'] ?? '')),
             connectorIds: $connectorIds,
             sortOrder: (int) $row['sort_order'],

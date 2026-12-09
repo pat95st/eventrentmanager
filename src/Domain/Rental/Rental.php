@@ -51,6 +51,21 @@ final class Rental
         public bool $blocksOtherRentals = false,
         // Migration 166: no strobe lighting may be used at this event.
         public bool $noStrobe = false,
+        // Migration 176: occurrence of a recurring event (see App\Domain\RentalSeries).
+        public ?string $seriesId = null,
+        public ?int $seriesIndex = null,
+        // Dates were changed by hand; a later rule change leaves this occurrence as it is.
+        public bool $seriesCustomized = false,
+        // Migration 177: tour with several stops (see App\Domain\Tour).
+        public bool $isTour = false,
+        // Migration 178: 'car', 'hgv' or 'hgv_vehicles' (see App\Domain\Routing\RouteProfile).
+        public string $routeProfile = 'car',
+        // Migration 182: travel costs of a tour are billed (default) and how
+        // they appear on documents: 'summary' or 'itemized' (see App\Domain\TravelCost\TravelCostMode).
+        public bool $travelCostsEnabled = true,
+        public string $travelCostsMode = 'summary',
+        // Migration 186: the default planned trips (events that are not tours) were created once.
+        public bool $plannedTripsInitialized = false,
     ) {
     }
 

@@ -4796,7 +4796,1124 @@ ALTER TABLE minute_program_template_items
     DROP COLUMN note_video,
     DROP COLUMN note_stage;
 
+-- --- 173_article_average_power.sql ---
+-- Migration 173: average power of a device in addition to its peak power.
+--
+-- articles.input_power_w (migration 159) stays the peak power (maximum
+-- consumption per type plate). articles.avg_power_w is the average
+-- consumption in watts (NULL = unknown). When an average is recorded, the
+-- application states and plans with it instead of the peak power.
+
+ALTER TABLE articles
+    ADD COLUMN avg_power_w INT UNSIGNED NULL AFTER input_power_w;
+
+-- --- 174_confirm_bypass.sql ---
+-- Migration 174: skipping confirmations by holding Shift becomes configurable.
+--  * security_settings.confirm_bypass_enabled: company-wide switch
+--    (Einstellungen › Sicherheit). Default on, the behaviour so far.
+--  * security_settings.confirm_overrides: JSON object "confirmation key =>
+--    required (true/false)" with the deviations from the defaults in
+--    App\Domain\Settings\ConfirmCatalog. NULL = all defaults.
+--  * users.confirm_bypass_enabled: a user can switch the shortcut off for
+--    themselves (Profil › Darstellung); only effective while the company-wide
+--    switch is on.
+
+ALTER TABLE security_settings
+    ADD COLUMN confirm_bypass_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER session_timeout_minutes,
+    ADD COLUMN confirm_overrides      TEXT       NULL AFTER confirm_bypass_enabled;
+
+ALTER TABLE users ADD COLUMN confirm_bypass_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER onboarding_tour_completed_at;
+
+-- --- 175_api_scopes_rate_limit.sql ---
+-- REST API v1 extension: scopes per token, read-only switch, rate limiting
+-- (database or Redis backend) and a log of write requests.
+-- See App\Domain\Api\ApiScope, App\Domain\Api\ApiToken, App\Domain\Settings\ApiSettings
+-- and docs/openapi/.
+
+-- Scopes as a JSON array of strings (e.g. ["articles:read","customers:write"]).
+ALTER TABLE api_tokens
+    ADD COLUMN scopes                TEXT       NULL AFTER enabled,
+    ADD COLUMN read_only             TINYINT(1) NOT NULL DEFAULT 0 AFTER scopes,
+    ADD COLUMN rate_limit_per_minute INT        NULL AFTER read_only;
+
+-- Existing tokens keep exactly their previous access: read articles only.
+UPDATE api_tokens SET scopes = '["articles:read"]', read_only = 1;
+
+ALTER TABLE api_settings
+    ADD COLUMN rate_limit_per_minute INT UNSIGNED NOT NULL DEFAULT 600 AFTER enabled,
+    ADD COLUMN rate_limit_backend    ENUM('database', 'redis') NOT NULL DEFAULT 'database' AFTER rate_limit_per_minute,
+    ADD COLUMN redis_connection      ENUM('tcp', 'tls', 'socket') NOT NULL DEFAULT 'tcp' AFTER rate_limit_backend,
+    ADD COLUMN redis_host            VARCHAR(255) NOT NULL DEFAULT '127.0.0.1' AFTER redis_connection,
+    ADD COLUMN redis_port            INT UNSIGNED NOT NULL DEFAULT 6379 AFTER redis_host,
+    ADD COLUMN redis_socket_path     VARCHAR(500) NULL AFTER redis_port,
+    ADD COLUMN redis_username        VARCHAR(255) NULL AFTER redis_socket_path,
+    ADD COLUMN redis_password        VARCHAR(500) NULL AFTER redis_username,
+    ADD COLUMN redis_database        INT UNSIGNED NOT NULL DEFAULT 0 AFTER redis_password,
+    ADD COLUMN redis_key_prefix      VARCHAR(100) NOT NULL DEFAULT 'mvl:ratelimit:' AFTER redis_database,
+    ADD COLUMN redis_timeout_ms      INT UNSIGNED NOT NULL DEFAULT 1000 AFTER redis_key_prefix,
+    ADD COLUMN redis_last_error      VARCHAR(500) NULL AFTER redis_timeout_ms,
+    ADD COLUMN redis_last_error_at   DATETIME NULL AFTER redis_last_error;
+
+-- Fixed one-minute windows per token (database backend; also the fallback
+-- when Redis is unreachable). Old windows are purged opportunistically.
+CREATE TABLE api_rate_limits (
+    token_id     CHAR(36)     NOT NULL,
+    window_start DATETIME     NOT NULL,
+    hits         INT UNSIGNED NOT NULL,
+    PRIMARY KEY (token_id, window_start)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- Every write request (POST/PATCH/PUT/DELETE) through /api/v1, kept 90 days.
+CREATE TABLE api_request_log (
+    id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    token_id    CHAR(36)     NOT NULL,
+    token_name  VARCHAR(255) NOT NULL,
+    method      VARCHAR(10)  NOT NULL,
+    path        VARCHAR(500) NOT NULL,
+    status_code SMALLINT UNSIGNED NOT NULL,
+    ip          VARCHAR(45)  NULL,
+    created_at  DATETIME     NOT NULL,
+    KEY idx_api_request_log_token (token_id, created_at),
+    KEY idx_api_request_log_created (created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- 176_rental_series.sql ---
+-- Recurring events (rental series). A series is created from an existing
+-- rental (its first occurrence); every occurrence stays an ordinary rental
+-- that points to the series via rentals.series_id.
+--
+--  - recurrence_type: weekly | monthly_day | monthly_weekday | yearly | manual
+--  - interval_n: every n weeks/months/years (ignored for manual)
+--  - weekdays: comma separated ISO weekdays 1 (Mon) .. 7 (Sun) for weekly
+--  - month_day: day of month for monthly_day (clamped to the month's length)
+--  - week_of_month / weekday: n-th weekday for monthly_weekday (-1 = last)
+--  - manual_dates: comma separated Y-m-d dates for manual
+--  - ends_on / occurrence_count: end condition (exactly one is set);
+--    occurrence_count counts from anchor_date (inclusive)
+--  - anchor_date: first occurrence the rule is calculated from
+--  - ended_at: series was ended, no further occurrences can be generated
+--  - rentals.series_index: running number within the series ({nr})
+--  - rentals.series_customized: dates were changed by hand, a later rule
+--    change leaves this occurrence untouched
+CREATE TABLE rental_series (
+    id               CHAR(36)          NOT NULL PRIMARY KEY,
+    name_template    VARCHAR(255)      NULL,
+    recurrence_type  VARCHAR(20)       NOT NULL,
+    interval_n       SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+    weekdays         VARCHAR(20)       NULL,
+    month_day        TINYINT UNSIGNED  NULL,
+    week_of_month    TINYINT           NULL,
+    weekday          TINYINT UNSIGNED  NULL,
+    manual_dates     TEXT              NULL,
+    ends_on          DATE              NULL,
+    occurrence_count SMALLINT UNSIGNED NULL,
+    anchor_date      DATE              NOT NULL,
+    source_rental_id CHAR(36)          NULL,
+    ended_at         DATETIME          NULL,
+    created_at       DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_rental_series_source_rental
+        FOREIGN KEY (source_rental_id) REFERENCES rentals (id) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+ALTER TABLE rentals
+    ADD COLUMN series_id         CHAR(36)          NULL AFTER deployment_days,
+    ADD COLUMN series_index      SMALLINT UNSIGNED NULL AFTER series_id,
+    ADD COLUMN series_customized TINYINT(1)        NOT NULL DEFAULT 0 AFTER series_index,
+    ADD CONSTRAINT fk_rentals_series
+        FOREIGN KEY (series_id) REFERENCES rental_series (id) ON DELETE SET NULL,
+    ADD INDEX idx_rentals_series (series_id, start_date);
+
+-- --- 177_rental_tours.sql ---
+-- Tours: one rental with several stops at different places and times
+-- (rentals.is_tour). The material of rental_items is the base list of the
+-- tour; per stop it can deviate (rental_tour_stop_items), and the crew can
+-- deviate per stop as well (rental_tour_stop_technicians).
+--
+--  - rental_tour_stops.kind: 'stop' (event at a venue) or 'waypoint'
+--    (stop between venues: warehouse, company address, saved or custom
+--    address; purpose load/overnight/break/other). A waypoint sits after
+--    the stop after_stop_id (NULL = before the first stop).
+--  - rental_tour_stop_items.delta: + additional / - fewer pieces at this
+--    stop compared to the base list. allocation 'whole_tour' = travels the
+--    whole tour (occupied for the whole period), 'stops_only' = occupied only
+--    around the affected stops; issue_waypoint_id/return_waypoint_id name an
+--    optional warehouse waypoint where it is loaded/unloaded.
+--  - rental_items.tour_extra_quantity: pieces that may be issued on top of
+--    the base quantity because stops need more (maintained by the tour code).
+--  - rental_tour_stop_technicians.action: 'replace' (user_id replaces
+--    replaces_user_id), 'add' or 'remove' (user_id) for this stop.
+--  - minute_programs.tour_stop_id: minute program of a single stop.
+ALTER TABLE rentals
+    ADD COLUMN is_tour TINYINT(1) NOT NULL DEFAULT 0 AFTER series_customized;
+
+ALTER TABLE rental_items
+    ADD COLUMN tour_extra_quantity INT UNSIGNED NOT NULL DEFAULT 0 AFTER quantity;
+
+CREATE TABLE tour_saved_addresses (
+    id          CHAR(36)       NOT NULL PRIMARY KEY,
+    label       VARCHAR(255)   NOT NULL,
+    street      VARCHAR(255)   NOT NULL,
+    postal_code VARCHAR(20)    NOT NULL,
+    city        VARCHAR(150)   NOT NULL,
+    country     VARCHAR(100)   NULL,
+    latitude    DECIMAL(10, 7) NULL,
+    longitude   DECIMAL(10, 7) NULL,
+    created_at  DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_tour_saved_addresses_label (label)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE rental_tour_stops (
+    id               CHAR(36)       NOT NULL PRIMARY KEY,
+    rental_id        CHAR(36)       NOT NULL,
+    kind             VARCHAR(10)    NOT NULL,
+    -- stop
+    venue_id         CHAR(36)       NULL,
+    location_text    VARCHAR(255)   NULL,
+    setup_at         DATETIME       NULL,
+    event_start_at   DATETIME       NULL,
+    event_end_at     DATETIME       NULL,
+    teardown_end_at  DATETIME       NULL,
+    contact_name     VARCHAR(150)   NULL,
+    contact_phone    VARCHAR(50)    NULL,
+    note             TEXT           NULL,
+    -- waypoint
+    after_stop_id    CHAR(36)       NULL,
+    purpose          VARCHAR(20)    NULL,
+    address_type     VARCHAR(20)    NULL,
+    warehouse_id     CHAR(36)       NULL,
+    saved_address_id CHAR(36)       NULL,
+    label            VARCHAR(255)   NULL,
+    street           VARCHAR(255)   NULL,
+    postal_code      VARCHAR(20)    NULL,
+    city             VARCHAR(150)   NULL,
+    country          VARCHAR(100)   NULL,
+    latitude         DECIMAL(10, 7) NULL,
+    longitude        DECIMAL(10, 7) NULL,
+    arrive_at        DATETIME       NULL,
+    depart_at        DATETIME       NULL,
+    created_at       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_rental_tour_stops_rental FOREIGN KEY (rental_id) REFERENCES rentals (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_tour_stops_venue FOREIGN KEY (venue_id) REFERENCES venues (id) ON DELETE SET NULL,
+    CONSTRAINT fk_rental_tour_stops_after FOREIGN KEY (after_stop_id) REFERENCES rental_tour_stops (id) ON DELETE SET NULL,
+    CONSTRAINT fk_rental_tour_stops_warehouse FOREIGN KEY (warehouse_id) REFERENCES warehouses (id) ON DELETE SET NULL,
+    CONSTRAINT fk_rental_tour_stops_saved_address FOREIGN KEY (saved_address_id) REFERENCES tour_saved_addresses (id) ON DELETE SET NULL,
+    INDEX idx_rental_tour_stops_rental (rental_id, event_start_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE rental_tour_stop_items (
+    id                 CHAR(36)    NOT NULL PRIMARY KEY,
+    stop_id            CHAR(36)    NOT NULL,
+    article_id         CHAR(36)    NOT NULL,
+    delta              INT         NOT NULL,
+    allocation         VARCHAR(20) NOT NULL DEFAULT 'stops_only',
+    issue_waypoint_id  CHAR(36)    NULL,
+    return_waypoint_id CHAR(36)    NULL,
+    CONSTRAINT fk_rental_tour_stop_items_stop FOREIGN KEY (stop_id) REFERENCES rental_tour_stops (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_tour_stop_items_article FOREIGN KEY (article_id) REFERENCES articles (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_rental_tour_stop_items_issue FOREIGN KEY (issue_waypoint_id) REFERENCES rental_tour_stops (id) ON DELETE SET NULL,
+    CONSTRAINT fk_rental_tour_stop_items_return FOREIGN KEY (return_waypoint_id) REFERENCES rental_tour_stops (id) ON DELETE SET NULL,
+    UNIQUE KEY uq_rental_tour_stop_items (stop_id, article_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE rental_tour_stop_technicians (
+    id               CHAR(36)    NOT NULL PRIMARY KEY,
+    stop_id          CHAR(36)    NOT NULL,
+    action           VARCHAR(10) NOT NULL,
+    user_id          CHAR(36)    NOT NULL,
+    replaces_user_id CHAR(36)    NULL,
+    created_at       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_rental_tour_stop_technicians_stop FOREIGN KEY (stop_id) REFERENCES rental_tour_stops (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_tour_stop_technicians_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_tour_stop_technicians_replaces FOREIGN KEY (replaces_user_id) REFERENCES users (id) ON DELETE CASCADE,
+    INDEX idx_rental_tour_stop_technicians_stop (stop_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+ALTER TABLE minute_programs
+    ADD COLUMN tour_stop_id CHAR(36) NULL AFTER rental_id,
+    ADD CONSTRAINT fk_minute_programs_tour_stop
+        FOREIGN KEY (tour_stop_id) REFERENCES rental_tour_stops (id) ON DELETE SET NULL;
+
+-- --- 178_tour_routing.sql ---
+-- Routes of tours (OpenRouteService), vehicle dimensions for truck routing
+-- and planned vehicles of an event.
+--
+--  - routing_settings: API key of OpenRouteService and the buffer (minutes)
+--    between teardown + driving time and the next setup.
+--  - company_settings.latitude/longitude: geocoded company address (start,
+--    destination or waypoint of a route).
+--  - vehicles.height_cm/width_cm/length_cm/gross_weight_kg: dimensions and
+--    permitted total weight for the truck profile, all optional.
+--  - rental_planned_vehicles: vehicles planned for an event already before
+--    issuing; towing_vehicle_id = car that pulls this trailer.
+--  - rentals.route_profile: 'car', 'hgv' (truck without restrictions) or
+--    'hgv_vehicles' (truck with the dimensions of the planned vehicles).
+--  - rental_tour_stops.kind 'start'/'end': start and destination of a tour
+--    route (same address fields as waypoints); without them the pickup and
+--    return warehouses are used.
+--  - rental_route_cache: last calculated route per event, keyed by a hash of
+--    points, profile and restrictions, so the API is not called on every
+--    page view.
+CREATE TABLE routing_settings (
+    id             TINYINT           NOT NULL PRIMARY KEY DEFAULT 1,
+    api_key        VARCHAR(255)      NULL,
+    buffer_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 30,
+    updated_at     DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_routing_settings_singleton CHECK (id = 1)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+INSERT INTO routing_settings (id) VALUES (1);
+
+ALTER TABLE company_settings
+    ADD COLUMN latitude  DECIMAL(10, 7) NULL,
+    ADD COLUMN longitude DECIMAL(10, 7) NULL;
+
+ALTER TABLE vehicles
+    ADD COLUMN height_cm       DECIMAL(6, 1) NULL AFTER empty_weight_kg,
+    ADD COLUMN width_cm        DECIMAL(6, 1) NULL AFTER height_cm,
+    ADD COLUMN length_cm       DECIMAL(6, 1) NULL AFTER width_cm,
+    ADD COLUMN gross_weight_kg DECIMAL(8, 2) NULL AFTER length_cm;
+
+CREATE TABLE rental_planned_vehicles (
+    id                CHAR(36) NOT NULL PRIMARY KEY,
+    rental_id         CHAR(36) NOT NULL,
+    vehicle_id        CHAR(36) NOT NULL,
+    towing_vehicle_id CHAR(36) NULL,
+    created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_rental_planned_vehicles_rental FOREIGN KEY (rental_id) REFERENCES rentals (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_planned_vehicles_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_planned_vehicles_towing FOREIGN KEY (towing_vehicle_id) REFERENCES vehicles (id) ON DELETE SET NULL,
+    UNIQUE KEY uq_rental_planned_vehicles (rental_id, vehicle_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+ALTER TABLE rentals
+    ADD COLUMN route_profile VARCHAR(20) NOT NULL DEFAULT 'car' AFTER is_tour;
+
+CREATE TABLE rental_route_cache (
+    rental_id  CHAR(36)   NOT NULL PRIMARY KEY,
+    hash       CHAR(64)   NOT NULL,
+    payload    MEDIUMTEXT NOT NULL,
+    created_at DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_rental_route_cache_rental FOREIGN KEY (rental_id) REFERENCES rentals (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- 179_tour_unbilled_legs.sql ---
+-- Legs of a tour route that are not billed (e.g. a technician without
+-- material rides along with someone else between two stops).
+--
+--  - rental_tour_stops.arrival_not_billed: 1 = the drive TO this stop,
+--    waypoint or stored destination is left out of the billable kilometres
+--    of the tour. The leg is still shown on the map and in the leg table and
+--    still counts for driving times.
+ALTER TABLE rental_tour_stops
+    ADD COLUMN arrival_not_billed TINYINT(1) NOT NULL DEFAULT 0 AFTER depart_at;
+
+-- --- 180_vehicle_passenger_seats.sql ---
+-- Passenger seats of a vehicle (excluding the driver), 0..8.
+--
+--  - vehicles.passenger_seats: only relevant for category = 'auto'; NULL =
+--    not specified, always NULL for trailers. The application enforces the
+--    range and the category rule (see ValidatesVehicleInput and
+--    Vehicle::MAX_PASSENGER_SEATS), not the database — analogous to
+--    tow_capacity_kg/empty_weight_kg.
+ALTER TABLE vehicles
+    ADD COLUMN passenger_seats TINYINT UNSIGNED NULL AFTER gross_weight_kg;
+
+-- --- 181_vehicle_cost_per_km.sql ---
+-- Cost per kilometre of vehicles and trailers.
+--
+--  - vehicle_settings: default cost per km for cars (0.30 EUR) and trailers
+--    (0.15 EUR), editable under Einstellungen › Fahrzeuge.
+--  - vehicles.cost_per_km: individual cost per km of a vehicle; NULL means
+--    the default of its category from vehicle_settings applies.
+CREATE TABLE vehicle_settings (
+    id                           TINYINT      NOT NULL PRIMARY KEY DEFAULT 1,
+    default_cost_per_km_auto     DECIMAL(6, 2) NOT NULL DEFAULT 0.30,
+    default_cost_per_km_trailer  DECIMAL(6, 2) NOT NULL DEFAULT 0.15,
+    updated_at                   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_vehicle_settings_singleton CHECK (id = 1)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+INSERT INTO vehicle_settings (id) VALUES (1);
+
+ALTER TABLE vehicles
+    ADD COLUMN cost_per_km DECIMAL(6, 2) NULL AFTER passenger_seats;
+
+-- --- 182_tour_travel_costs.sql ---
+-- Travel costs of tours on offers, order confirmations and invoices.
+--
+--  - rentals.travel_costs_enabled: 1 = the kilometres of the tour are billed
+--    (default for every tour). rentals.travel_costs_mode: 'summary' (one
+--    line with all kilometres) or 'itemized' (one line per trip).
+--  - rental_tour_stops.arrival_km_override: kilometres of the drive TO this
+--    point entered by hand (replaces the calculated distance of the leg).
+--  - vehicle_settings.travel_cost_markup_percent: markup on the cost per km
+--    of the vehicles when travel costs are billed (default 0).
+--  - document_travel_costs: travel cost section of exactly one document
+--    (offer_id, order_confirmation_id or invoice_id). The data is copied
+--    from the tour, so a sent document never changes afterwards. trips holds
+--    the trips as JSON ([{date, from, to, km}]) to rebuild the lines when the
+--    mode is switched; vehicles_label/route_label/rate_per_km are the values
+--    at the time of the import.
+--  - document_travel_cost_lines: the lines printed on the document (editable
+--    while the document is a draft).
+ALTER TABLE rentals
+    ADD COLUMN travel_costs_enabled TINYINT(1)  NOT NULL DEFAULT 1 AFTER route_profile,
+    ADD COLUMN travel_costs_mode    VARCHAR(10) NOT NULL DEFAULT 'summary' AFTER travel_costs_enabled;
+
+ALTER TABLE rental_tour_stops
+    ADD COLUMN arrival_km_override INT UNSIGNED NULL AFTER arrival_not_billed;
+
+ALTER TABLE vehicle_settings
+    ADD COLUMN travel_cost_markup_percent DECIMAL(5, 2) NOT NULL DEFAULT 0.00 AFTER default_cost_per_km_trailer;
+
+CREATE TABLE document_travel_costs (
+    id                    CHAR(36)      NOT NULL PRIMARY KEY,
+    offer_id              CHAR(36)      NULL,
+    order_confirmation_id CHAR(36)      NULL,
+    invoice_id            CHAR(36)      NULL,
+    source_rental_id      CHAR(36)      NULL,
+    mode                  VARCHAR(10)   NOT NULL DEFAULT 'summary',
+    vehicles_label        VARCHAR(255)  NULL,
+    route_label           VARCHAR(1000) NULL,
+    rate_per_km           DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+    trips                 MEDIUMTEXT    NOT NULL,
+    created_at            DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at            DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_document_travel_costs_offer FOREIGN KEY (offer_id) REFERENCES offers (id) ON DELETE CASCADE,
+    CONSTRAINT fk_document_travel_costs_order_confirmation FOREIGN KEY (order_confirmation_id) REFERENCES order_confirmations (id) ON DELETE CASCADE,
+    CONSTRAINT fk_document_travel_costs_invoice FOREIGN KEY (invoice_id) REFERENCES invoices (id) ON DELETE CASCADE,
+    CONSTRAINT fk_document_travel_costs_rental FOREIGN KEY (source_rental_id) REFERENCES rentals (id) ON DELETE SET NULL,
+    UNIQUE KEY uq_document_travel_costs_offer (offer_id),
+    UNIQUE KEY uq_document_travel_costs_order_confirmation (order_confirmation_id),
+    UNIQUE KEY uq_document_travel_costs_invoice (invoice_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE document_travel_cost_lines (
+    id              CHAR(36)       NOT NULL PRIMARY KEY,
+    travel_cost_id  CHAR(36)       NOT NULL,
+    sort_order      INT            NOT NULL DEFAULT 0,
+    trip_date       DATE           NULL,
+    description     VARCHAR(255)   NOT NULL,
+    detail          VARCHAR(1000)  NULL,
+    kilometers      DECIMAL(10, 2) NOT NULL,
+    rate_per_km     DECIMAL(10, 2) NOT NULL,
+    CONSTRAINT fk_document_travel_cost_lines_section FOREIGN KEY (travel_cost_id) REFERENCES document_travel_costs (id) ON DELETE CASCADE,
+    INDEX idx_document_travel_cost_lines_section (travel_cost_id, sort_order)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- 183_driver_logbook_vehicles.sql ---
+-- Driver's logbook, part 1: private vehicles and per-vehicle logbook settings.
+--
+--  - vehicles.is_private / owner_user_id: private vehicle of a user (e.g. a
+--    technician's own car). The owner is required while is_private = 1; if
+--    the user is deleted the vehicle keeps the flag without an owner.
+--  - vehicles.logbook_qr_enabled: trips can be recorded through the QR code
+--    of the vehicle.
+--  - vehicles.logbook_anonymous_allowed: the QR code also works without a
+--    login (external drivers enter their name).
+--  - vehicles.logbook_anonymous_private_allowed: external drivers may record
+--    private trips.
+--  - vehicles.logbook_anonymous_requires_approval: trips of external drivers
+--    only count for billing after a logbook manager approved them.
+--  - vehicles.logbook_odometer_check: the current odometer reading has to be
+--    entered correctly (last recorded reading +/- logbook_odometer_tolerance_km)
+--    before a trip can be recorded. logbook_odometer_initial_km is the
+--    reading the chain starts with.
+ALTER TABLE vehicles
+    ADD COLUMN is_private                          TINYINT(1)   NOT NULL DEFAULT 0 AFTER cost_per_km,
+    ADD COLUMN owner_user_id                       CHAR(36)     NULL AFTER is_private,
+    ADD COLUMN logbook_qr_enabled                  TINYINT(1)   NOT NULL DEFAULT 0 AFTER owner_user_id,
+    ADD COLUMN logbook_anonymous_allowed           TINYINT(1)   NOT NULL DEFAULT 0 AFTER logbook_qr_enabled,
+    ADD COLUMN logbook_anonymous_private_allowed   TINYINT(1)   NOT NULL DEFAULT 0 AFTER logbook_anonymous_allowed,
+    ADD COLUMN logbook_anonymous_requires_approval TINYINT(1)   NOT NULL DEFAULT 0 AFTER logbook_anonymous_private_allowed,
+    ADD COLUMN logbook_odometer_check              TINYINT(1)   NOT NULL DEFAULT 0 AFTER logbook_anonymous_requires_approval,
+    ADD COLUMN logbook_odometer_tolerance_km       INT UNSIGNED NOT NULL DEFAULT 0 AFTER logbook_odometer_check,
+    ADD COLUMN logbook_odometer_initial_km         INT UNSIGNED NULL AFTER logbook_odometer_tolerance_km,
+    ADD CONSTRAINT fk_vehicles_owner_user FOREIGN KEY (owner_user_id) REFERENCES users (id) ON DELETE SET NULL;
+
+-- --- 184_driver_logbook_entries.sql ---
+-- Driver's logbook, part 2: trips.
+--
+--  - logbook_settings: edit_window_days = how long drivers may edit or
+--    delete their own trips (logbook managers always can), default 7.
+--  - logbook_entries: one trip. category 'event' (rental_id required,
+--    tour_stop_id optional for tours), 'business' (purpose required),
+--    'private' or 'unclear' (gap in the odometer chain, created by the
+--    odometer check). Start and destination are stored as a snapshot
+--    (from_*/to_*): type warehouse | event_venue | tour_stop | company |
+--    saved_address | venue | custom, the referenced id, a label, the
+--    address and coordinates at the time of saving, so the trip does not
+--    change when master data changes later. distance_km is the whole trip
+--    (doubled for round_trip); with both odometer readings it is end - start.
+--    Drivers are users (driver_user_id) or external people (driver_name,
+--    is_external). status 'approved' | 'pending' | 'rejected' (approval of
+--    external trips). not_billed is set by logbook managers only.
+--    Deleting is a soft delete (deleted_at).
+--  - logbook_entry_changes: audit trail (created/updated/deleted/restored)
+--    with the changed fields as JSON {field: [old, new]}.
+CREATE TABLE logbook_settings (
+    id               TINYINT           NOT NULL PRIMARY KEY DEFAULT 1,
+    edit_window_days SMALLINT UNSIGNED NOT NULL DEFAULT 7,
+    updated_at       DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_logbook_settings_singleton CHECK (id = 1)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+INSERT INTO logbook_settings (id) VALUES (1);
+
+CREATE TABLE logbook_entries (
+    id                      CHAR(36)       NOT NULL PRIMARY KEY,
+    trip_date               DATE           NOT NULL,
+    depart_time             TIME           NULL,
+    arrive_time             TIME           NULL,
+    driver_user_id          CHAR(36)       NULL,
+    driver_name             VARCHAR(150)   NULL,
+    driver_phone            VARCHAR(50)    NULL,
+    is_external             TINYINT(1)     NOT NULL DEFAULT 0,
+    vehicle_id              CHAR(36)       NULL,
+    other_vehicle_label     VARCHAR(150)   NULL,
+    trailer_id              CHAR(36)       NULL,
+    category                VARCHAR(20)    NOT NULL,
+    rental_id               CHAR(36)       NULL,
+    tour_stop_id            CHAR(36)       NULL,
+    purpose                 VARCHAR(500)   NULL,
+    from_type               VARCHAR(20)    NULL,
+    from_ref_id             CHAR(36)       NULL,
+    from_label              VARCHAR(255)   NULL,
+    from_address            VARCHAR(500)   NULL,
+    from_latitude           DECIMAL(10, 7) NULL,
+    from_longitude          DECIMAL(10, 7) NULL,
+    to_type                 VARCHAR(20)    NULL,
+    to_ref_id               CHAR(36)       NULL,
+    to_label                VARCHAR(255)   NULL,
+    to_address              VARCHAR(500)   NULL,
+    to_latitude             DECIMAL(10, 7) NULL,
+    to_longitude            DECIMAL(10, 7) NULL,
+    round_trip              TINYINT(1)     NOT NULL DEFAULT 0,
+    distance_km             INT UNSIGNED   NOT NULL,
+    odometer_start          INT UNSIGNED   NULL,
+    odometer_end            INT UNSIGNED   NULL,
+    not_billed              TINYINT(1)     NOT NULL DEFAULT 0,
+    status                  VARCHAR(10)    NOT NULL DEFAULT 'approved',
+    odometer_check_bypassed TINYINT(1)     NOT NULL DEFAULT 0,
+    created_by_user_id      CHAR(36)       NULL,
+    created_at              DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at              DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted_at              DATETIME       NULL,
+    deleted_by_user_id      CHAR(36)       NULL,
+    CONSTRAINT fk_logbook_entries_driver FOREIGN KEY (driver_user_id) REFERENCES users (id) ON DELETE SET NULL,
+    CONSTRAINT fk_logbook_entries_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_logbook_entries_trailer FOREIGN KEY (trailer_id) REFERENCES vehicles (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_logbook_entries_rental FOREIGN KEY (rental_id) REFERENCES rentals (id) ON DELETE SET NULL,
+    CONSTRAINT fk_logbook_entries_tour_stop FOREIGN KEY (tour_stop_id) REFERENCES rental_tour_stops (id) ON DELETE SET NULL,
+    CONSTRAINT fk_logbook_entries_created_by FOREIGN KEY (created_by_user_id) REFERENCES users (id) ON DELETE SET NULL,
+    CONSTRAINT fk_logbook_entries_deleted_by FOREIGN KEY (deleted_by_user_id) REFERENCES users (id) ON DELETE SET NULL,
+    INDEX idx_logbook_entries_date (trip_date),
+    INDEX idx_logbook_entries_vehicle (vehicle_id, trip_date),
+    INDEX idx_logbook_entries_rental (rental_id),
+    INDEX idx_logbook_entries_driver (driver_user_id, trip_date)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE logbook_entry_changes (
+    id         CHAR(36)     NOT NULL PRIMARY KEY,
+    entry_id   CHAR(36)     NOT NULL,
+    user_id    CHAR(36)     NULL,
+    actor_name VARCHAR(150) NULL,
+    action     VARCHAR(10)  NOT NULL,
+    changes    MEDIUMTEXT   NOT NULL,
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_logbook_entry_changes_entry FOREIGN KEY (entry_id) REFERENCES logbook_entries (id) ON DELETE CASCADE,
+    CONSTRAINT fk_logbook_entry_changes_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
+    INDEX idx_logbook_entry_changes_entry (entry_id, created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- 185_driver_logbook_qr.sql ---
+-- Driver's logbook, part 3: QR capture and odometer check.
+--
+--  - vehicles.logbook_qr_token: random token of the QR code (URL /fahrt/<token>).
+--    It is stored as is so the QR code can be printed again at any time; a
+--    new token invalidates printed codes. NULL = no QR code generated yet.
+--  - logbook_attempts: counters of the public capture pages per vehicle and
+--    client (key = SHA-256 of scope, vehicle and IP address):
+--    scope 'odometer' counts wrong odometer readings (locked_until after 5
+--    failures for 15 minutes), scope 'submit' counts trips of external
+--    drivers per hour (rate limit).
+ALTER TABLE vehicles
+    ADD COLUMN logbook_qr_token VARCHAR(40) NULL AFTER logbook_odometer_initial_km,
+    ADD UNIQUE KEY uq_vehicles_logbook_qr_token (logbook_qr_token);
+
+CREATE TABLE logbook_attempts (
+    attempt_key  CHAR(64)          NOT NULL PRIMARY KEY,
+    scope        VARCHAR(10)       NOT NULL,
+    counter      SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    window_start DATETIME          NOT NULL,
+    locked_until DATETIME          NULL,
+    updated_at   DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_logbook_attempts_updated (updated_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- 186_rental_planned_trips.sql ---
+-- Driver's logbook, part 4: planned trips of events that are not tours.
+--
+--  - rental_planned_trips: planned trips of an event (tours keep their route,
+--    migration 178). Start and destination are snapshots like in
+--    logbook_entries (from_*/to_*). distance_km is the calculated driving
+--    distance (OpenRouteService), km_override the kilometres entered by
+--    hand (wins if set). default_kind 'outbound' (pickup warehouse → event)
+--    or 'return' (event → return warehouse) marks an unchanged default trip;
+--    it follows changes of the warehouses, location and dates of the event
+--    (default_signature = state the trip was built from). Editing a trip
+--    makes it a custom trip (default_kind NULL).
+--  - rentals.planned_trips_initialized: the default trips were created once,
+--    so deleting them does not bring them back automatically.
+--  - vehicle_settings.event_travel_costs_default: "Fahrtkosten abrechnen" for
+--    new events that are not tours (default off). Existing events that are
+--    not tours get travel costs switched off; tours keep theirs.
+ALTER TABLE vehicle_settings
+    ADD COLUMN event_travel_costs_default TINYINT(1) NOT NULL DEFAULT 0 AFTER travel_cost_markup_percent;
+
+ALTER TABLE rentals
+    ADD COLUMN planned_trips_initialized TINYINT(1) NOT NULL DEFAULT 0 AFTER travel_costs_mode;
+
+UPDATE rentals SET travel_costs_enabled = 0 WHERE is_tour = 0;
+
+CREATE TABLE rental_planned_trips (
+    id                CHAR(36)       NOT NULL PRIMARY KEY,
+    rental_id         CHAR(36)       NOT NULL,
+    sort_order        INT            NOT NULL DEFAULT 0,
+    trip_date         DATE           NULL,
+    from_type         VARCHAR(20)    NULL,
+    from_ref_id       CHAR(36)       NULL,
+    from_label        VARCHAR(255)   NULL,
+    from_address      VARCHAR(500)   NULL,
+    from_latitude     DECIMAL(10, 7) NULL,
+    from_longitude    DECIMAL(10, 7) NULL,
+    to_type           VARCHAR(20)    NULL,
+    to_ref_id         CHAR(36)       NULL,
+    to_label          VARCHAR(255)   NULL,
+    to_address        VARCHAR(500)   NULL,
+    to_latitude       DECIMAL(10, 7) NULL,
+    to_longitude      DECIMAL(10, 7) NULL,
+    distance_km       INT UNSIGNED   NULL,
+    km_override       INT UNSIGNED   NULL,
+    default_kind      VARCHAR(10)    NULL,
+    default_signature VARCHAR(500)   NULL,
+    created_at        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_rental_planned_trips_rental FOREIGN KEY (rental_id) REFERENCES rentals (id) ON DELETE CASCADE,
+    INDEX idx_rental_planned_trips_rental (rental_id, trip_date, sort_order)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- 187_travel_cost_basis.sql ---
+-- Driver's logbook, part 5: travel costs from planned or driven kilometres.
+--
+--  - document_travel_costs.basis: what the section was taken over from:
+--    'tour' (route of a tour, migration 182), 'planned' (planned trips of an
+--    event, migration 186) or 'actual' (billable trips of the driver's
+--    logbook, migration 184; invoices only).
+--  - document_travel_costs.source_hash: fingerprint of the logbook trips at
+--    the time of the import (basis 'actual'), to point out later changes.
+--  - document_travel_costs.estimate_note: note printed below planned travel
+--    costs on offers and order confirmations, copied from
+--    vehicle_settings.travel_cost_estimate_note when the travel costs are
+--    taken over (NULL = no note; can be switched off per document).
+--  - document_travel_costs.trips: trips may carry their own price per km and
+--    vehicle ({date, from, to, km, rate, vehicle}); trips of the logbook are
+--    billed with the cost per km of their own vehicle (+ trailer) plus markup.
+ALTER TABLE document_travel_costs
+    ADD COLUMN basis              VARCHAR(10) NOT NULL DEFAULT 'tour' AFTER mode,
+    ADD COLUMN source_hash        CHAR(64)    NULL AFTER basis,
+    ADD COLUMN estimate_note      VARCHAR(1000) NULL AFTER source_hash;
+
+ALTER TABLE vehicle_settings
+    ADD COLUMN travel_cost_estimate_note VARCHAR(1000) NULL AFTER event_travel_costs_default;
+
+UPDATE vehicle_settings
+   SET travel_cost_estimate_note = 'Die Fahrtkosten basieren auf den geplanten Kilometern. Abgerechnet werden die tatsächlich gefahrenen Kilometer; der Betrag kann daher abweichen.'
+ WHERE travel_cost_estimate_note IS NULL;
+-- --- 188_mcp_server.sql ---
+-- MCP server (Model Context Protocol) at /mcp, built on top of the REST API:
+-- global switch and global read-only switch on Settings › API, plus a per-token
+-- release ("Für MCP zulassen"). See App\Infrastructure\Mcp\McpServer and docs/mcp.md.
+
+ALTER TABLE api_settings
+    ADD COLUMN mcp_enabled   TINYINT(1) NOT NULL DEFAULT 0 AFTER enabled,
+    ADD COLUMN mcp_read_only TINYINT(1) NOT NULL DEFAULT 0 AFTER mcp_enabled;
+
+-- Existing tokens are not released for MCP automatically.
+ALTER TABLE api_tokens
+    ADD COLUMN mcp_allowed TINYINT(1) NOT NULL DEFAULT 0 AFTER read_only;
+
+-- --- 189_mcp_oauth.sql ---
+-- OAuth 2.1 authorization server for the MCP server /mcp, so clients such as
+-- claude.ai / Claude Desktop can connect with the user's normal login.
+-- Dynamic client registration (RFC 7591), authorization code + PKCE (S256),
+-- rotating refresh tokens. Access tokens are rows of api_tokens linked to a
+-- grant (connection of one user with one client); they are only valid for /mcp.
+-- See App\Application\OAuth\OAuthService and docs/mcp.md.
+
+CREATE TABLE oauth_clients (
+    id                         CHAR(36)      NOT NULL PRIMARY KEY,
+    name                       VARCHAR(255)  NOT NULL,
+    redirect_uris              TEXT          NOT NULL,
+    client_secret_hash         CHAR(64)      NULL,
+    token_endpoint_auth_method VARCHAR(30)   NOT NULL DEFAULT 'none',
+    created_at                 DATETIME      NOT NULL,
+    last_used_at               DATETIME      NULL,
+    KEY idx_oauth_clients_created (created_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- One row per connection of a user with a client ("Verbundene KI-Assistenten").
+-- Only the hash of the current refresh token is stored; the previous one is
+-- kept to detect reuse of a rotated token (then the whole grant is revoked).
+CREATE TABLE oauth_grants (
+    id                          CHAR(36)     NOT NULL PRIMARY KEY,
+    client_id                   CHAR(36)     NOT NULL,
+    user_id                     CHAR(36)     NOT NULL,
+    scopes                      TEXT         NOT NULL,
+    refresh_token_hash          CHAR(64)     NOT NULL,
+    previous_refresh_token_hash CHAR(64)     NULL,
+    refresh_expires_at          DATETIME     NOT NULL,
+    created_at                  DATETIME     NOT NULL,
+    last_used_at                DATETIME     NULL,
+    CONSTRAINT uniq_oauth_grants_refresh UNIQUE (refresh_token_hash),
+    KEY idx_oauth_grants_previous (previous_refresh_token_hash),
+    KEY idx_oauth_grants_user (user_id),
+    CONSTRAINT fk_oauth_grants_client FOREIGN KEY (client_id) REFERENCES oauth_clients (id) ON DELETE CASCADE,
+    CONSTRAINT fk_oauth_grants_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- Single-use authorization codes (10 minutes), stored as hash.
+CREATE TABLE oauth_authorization_codes (
+    code_hash      CHAR(64)      NOT NULL PRIMARY KEY,
+    client_id      CHAR(36)      NOT NULL,
+    user_id        CHAR(36)      NOT NULL,
+    redirect_uri   VARCHAR(2000) NOT NULL,
+    code_challenge VARCHAR(128)  NOT NULL,
+    scopes         TEXT          NOT NULL,
+    resource       VARCHAR(500)  NULL,
+    expires_at     DATETIME      NOT NULL,
+    created_at     DATETIME      NOT NULL,
+    KEY idx_oauth_codes_expires (expires_at),
+    CONSTRAINT fk_oauth_codes_client FOREIGN KEY (client_id) REFERENCES oauth_clients (id) ON DELETE CASCADE,
+    CONSTRAINT fk_oauth_codes_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- Access tokens issued via OAuth: owner, grant and expiry (NULL for the
+-- tokens created under Settings › API, which do not expire).
+ALTER TABLE api_tokens
+    ADD COLUMN user_id        CHAR(36) NULL AFTER mcp_allowed,
+    ADD COLUMN oauth_grant_id CHAR(36) NULL AFTER user_id,
+    ADD COLUMN expires_at     DATETIME NULL AFTER oauth_grant_id,
+    ADD CONSTRAINT fk_api_tokens_oauth_grant FOREIGN KEY (oauth_grant_id) REFERENCES oauth_grants (id) ON DELETE CASCADE;
+
+-- --- 190_inspections.sql ---
+-- Configurable inspections ("Prüfungen") for articles. Replaces the
+-- hard-wired electrical inspection (electrical_inspections, the article
+-- flag requires_electrical_inspection and the flag of the same name on cable
+-- types) with inspection types maintained under Settings › Prüfungen:
+-- values to record (number with unit and limits, yes/no, text), default
+-- interval, actions on failure, regulations (e.g. DGUV V3), inspection
+-- rights and inspection service providers. See App\Domain\Inspection.
+--
+-- Existing electrical inspections are migrated into the new tables (same ids)
+-- and become inspections of the shipped type "Elektroprüfung". A second type
+-- "TÜV-Prüfung Traversenlift" is shipped but not assigned to any article.
+
+-- --- Regulations (e.g. DGUV Vorschrift 3) -------------------------------
+CREATE TABLE inspection_regulations (
+    id          CHAR(36)     NOT NULL PRIMARY KEY,
+    code        VARCHAR(100) NOT NULL,
+    title       VARCHAR(255) NULL,
+    url         VARCHAR(500) NULL,
+    is_active   TINYINT(1)   NOT NULL DEFAULT 1,
+    sort_order  INT          NOT NULL DEFAULT 0,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- Inspection rights (e.g. "Elektrofachkraft"), assigned to users --------
+CREATE TABLE inspection_rights (
+    id          CHAR(36)     NOT NULL PRIMARY KEY,
+    name        VARCHAR(150) NOT NULL,
+    description TEXT         NULL,
+    is_active   TINYINT(1)   NOT NULL DEFAULT 1,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- valid_until: optional end of the qualification (e.g. after a training).
+CREATE TABLE user_inspection_rights (
+    user_id             CHAR(36) NOT NULL,
+    inspection_right_id CHAR(36) NOT NULL,
+    valid_until         DATE     NULL,
+    PRIMARY KEY (user_id, inspection_right_id),
+    CONSTRAINT fk_user_inspection_rights_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_user_inspection_rights_right FOREIGN KEY (inspection_right_id) REFERENCES inspection_rights (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- Inspection types ---------------------------------------------------
+-- interval_months NULL = no fixed interval (no due date, no block on expiry).
+-- on_expired: 'allow' | 'warn' (confirm at issue) | 'block'.
+-- system_key marks shipped types the code refers to ('electrical' for the
+-- deprecated /electrical-inspections API, protection class of power
+-- distributors).
+CREATE TABLE inspection_types (
+    id                     CHAR(36)     NOT NULL PRIMARY KEY,
+    system_key             VARCHAR(50)  NULL,
+    name                   VARCHAR(150) NOT NULL,
+    description            TEXT         NULL,
+    interval_months        SMALLINT     NULL,
+    due_soon_days          SMALLINT     NOT NULL DEFAULT 28,
+    on_fail_block          TINYINT(1)   NOT NULL DEFAULT 1,
+    on_fail_create_rma     TINYINT(1)   NOT NULL DEFAULT 0,
+    on_fail_rma_kind       VARCHAR(20)  NULL,
+    on_fail_notify         TINYINT(1)   NOT NULL DEFAULT 0,
+    notify_rights_holders  TINYINT(1)   NOT NULL DEFAULT 0,
+    notify_admins          TINYINT(1)   NOT NULL DEFAULT 1,
+    notify_emails          TEXT         NULL,
+    on_expired             VARCHAR(10)  NOT NULL DEFAULT 'warn',
+    is_active              TINYINT(1)   NOT NULL DEFAULT 1,
+    sort_order             INT          NOT NULL DEFAULT 0,
+    created_at             DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at             DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_inspection_types_system_key (system_key)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE inspection_type_regulations (
+    inspection_type_id CHAR(36) NOT NULL,
+    regulation_id      CHAR(36) NOT NULL,
+    PRIMARY KEY (inspection_type_id, regulation_id),
+    CONSTRAINT fk_inspection_type_regulations_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id) ON DELETE CASCADE,
+    CONSTRAINT fk_inspection_type_regulations_regulation FOREIGN KEY (regulation_id) REFERENCES inspection_regulations (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- A user may record a type if they hold at least one of its rights (types
+-- without rights: permission "Prüfungen" or "Artikelverwaltung" suffices).
+CREATE TABLE inspection_type_rights (
+    inspection_type_id  CHAR(36) NOT NULL,
+    inspection_right_id CHAR(36) NOT NULL,
+    PRIMARY KEY (inspection_type_id, inspection_right_id),
+    CONSTRAINT fk_inspection_type_rights_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id) ON DELETE CASCADE,
+    CONSTRAINT fk_inspection_type_rights_right FOREIGN KEY (inspection_right_id) REFERENCES inspection_rights (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- Values to record. field_type: 'number' | 'boolean' | 'text'.
+-- protection_classes: comma separated (I,II,III), NULL = asked for every class.
+-- class_limits: optional JSON with limits per protection class, e.g.
+-- {"I":{"min":"1"},"II":{"min":"2"}}; overrides min_value/max_value.
+-- legacy_key: column name in the former electrical_inspections table.
+CREATE TABLE inspection_fields (
+    id                 CHAR(36)       NOT NULL PRIMARY KEY,
+    inspection_type_id CHAR(36)       NOT NULL,
+    label              VARCHAR(255)   NOT NULL,
+    field_type         VARCHAR(10)    NOT NULL,
+    unit               VARCHAR(20)    NULL,
+    min_value          DECIMAL(14, 4) NULL,
+    max_value          DECIMAL(14, 4) NULL,
+    expected_bool      TINYINT(1)     NULL,
+    protection_classes VARCHAR(20)    NULL,
+    class_limits       TEXT           NULL,
+    is_required        TINYINT(1)     NOT NULL DEFAULT 0,
+    sort_order         INT            NOT NULL DEFAULT 0,
+    is_active          TINYINT(1)     NOT NULL DEFAULT 1,
+    legacy_key         VARCHAR(50)    NULL,
+    created_at         DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at         DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_inspection_fields_type (inspection_type_id, sort_order),
+    CONSTRAINT fk_inspection_fields_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- Inspection service providers ---------------------------------------
+CREATE TABLE inspection_providers (
+    id             CHAR(36)     NOT NULL PRIMARY KEY,
+    name           VARCHAR(255) NOT NULL,
+    contact_person VARCHAR(255) NULL,
+    street         VARCHAR(255) NULL,
+    postal_code    VARCHAR(20)  NULL,
+    city           VARCHAR(100) NULL,
+    phone          VARCHAR(50)  NULL,
+    email          VARCHAR(255) NULL,
+    notes          TEXT         NULL,
+    is_active      TINYINT(1)   NOT NULL DEFAULT 1,
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE inspection_provider_types (
+    provider_id        CHAR(36) NOT NULL,
+    inspection_type_id CHAR(36) NOT NULL,
+    PRIMARY KEY (provider_id, inspection_type_id),
+    CONSTRAINT fk_inspection_provider_types_provider FOREIGN KEY (provider_id) REFERENCES inspection_providers (id) ON DELETE CASCADE,
+    CONSTRAINT fk_inspection_provider_types_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- Assignment to articles and cable types -----------------------------
+-- interval_months: optional article-specific interval (overrides the type).
+CREATE TABLE article_inspection_types (
+    article_id         CHAR(36) NOT NULL,
+    inspection_type_id CHAR(36) NOT NULL,
+    interval_months    SMALLINT NULL,
+    PRIMARY KEY (article_id, inspection_type_id),
+    KEY idx_article_inspection_types_type (inspection_type_id),
+    CONSTRAINT fk_article_inspection_types_article FOREIGN KEY (article_id) REFERENCES articles (id) ON DELETE CASCADE,
+    CONSTRAINT fk_article_inspection_types_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE cable_type_inspection_types (
+    cable_type_id      CHAR(36) NOT NULL,
+    inspection_type_id CHAR(36) NOT NULL,
+    PRIMARY KEY (cable_type_id, inspection_type_id),
+    CONSTRAINT fk_cable_type_inspection_types_cable FOREIGN KEY (cable_type_id) REFERENCES cable_types (id) ON DELETE CASCADE,
+    CONSTRAINT fk_cable_type_inspection_types_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- Recorded inspections -----------------------------------------------
+-- override_reason: why the inspection counts as passed although a limit was
+-- violated. Exactly one of inspector_user_id / provider_id is usually set,
+-- inspector_name is the name of the inspecting person.
+CREATE TABLE inspections (
+    id                  CHAR(36)     NOT NULL PRIMARY KEY,
+    inventory_number_id CHAR(36)     NOT NULL,
+    inspection_type_id  CHAR(36)     NOT NULL,
+    inspected_at        DATE         NOT NULL,
+    interval_months     SMALLINT     NULL,
+    passed              TINYINT(1)   NOT NULL DEFAULT 1,
+    override_reason     TEXT         NULL,
+    inspector_user_id   CHAR(36)     NULL,
+    inspector_name      VARCHAR(255) NULL,
+    provider_id         CHAR(36)     NULL,
+    notes               TEXT         NULL,
+    created_by_user_id  CHAR(36)     NULL,
+    created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_inspections_unit (inventory_number_id, inspection_type_id, inspected_at),
+    KEY idx_inspections_inspected (inspected_at),
+    CONSTRAINT fk_inspections_inventory_number FOREIGN KEY (inventory_number_id) REFERENCES inventory_numbers (id) ON DELETE CASCADE,
+    CONSTRAINT fk_inspections_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id),
+    CONSTRAINT fk_inspections_provider FOREIGN KEY (provider_id) REFERENCES inspection_providers (id) ON DELETE SET NULL,
+    CONSTRAINT fk_inspections_inspector FOREIGN KEY (inspector_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- Recorded values with a snapshot of label, unit and the limits that applied
+-- (already resolved for the protection class of the article), so old
+-- protocols stay correct after the configuration changes.
+CREATE TABLE inspection_values (
+    id            CHAR(36)       NOT NULL PRIMARY KEY,
+    inspection_id CHAR(36)       NOT NULL,
+    field_id      CHAR(36)       NULL,
+    label         VARCHAR(255)   NOT NULL,
+    field_type    VARCHAR(10)    NOT NULL,
+    unit          VARCHAR(20)    NULL,
+    min_value     DECIMAL(14, 4) NULL,
+    max_value     DECIMAL(14, 4) NULL,
+    expected_bool TINYINT(1)     NULL,
+    value         VARCHAR(1000)  NULL,
+    sort_order    INT            NOT NULL DEFAULT 0,
+    KEY idx_inspection_values_inspection (inspection_id, sort_order),
+    CONSTRAINT fk_inspection_values_inspection FOREIGN KEY (inspection_id) REFERENCES inspections (id) ON DELETE CASCADE,
+    CONSTRAINT fk_inspection_values_field FOREIGN KEY (field_id) REFERENCES inspection_fields (id) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- Files under storage/uploads/inspections/<inspection id>/ (reports, photos).
+CREATE TABLE inspection_attachments (
+    id                CHAR(36)     NOT NULL PRIMARY KEY,
+    inspection_id     CHAR(36)     NOT NULL,
+    original_filename VARCHAR(255) NOT NULL,
+    stored_filename   VARCHAR(255) NOT NULL,
+    mime_type         VARCHAR(100) NOT NULL,
+    size_bytes        INT          NOT NULL,
+    uploaded_at       DATETIME     NOT NULL,
+    KEY idx_inspection_attachments_inspection (inspection_id),
+    CONSTRAINT fk_inspection_attachments_inspection FOREIGN KEY (inspection_id) REFERENCES inspections (id) ON DELETE CASCADE
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- Releases of blocked units by an administrator ----------------------
+-- scope: 'rental' (only for rental_id), 'until_date' (up to valid_until) or
+-- 'until_next_inspection' (until the next inspection of this type is recorded).
+CREATE TABLE inspection_releases (
+    id                  CHAR(36)    NOT NULL PRIMARY KEY,
+    inventory_number_id CHAR(36)    NOT NULL,
+    inspection_type_id  CHAR(36)    NOT NULL,
+    scope               VARCHAR(30) NOT NULL,
+    rental_id           CHAR(36)    NULL,
+    valid_until         DATE        NULL,
+    reason              TEXT        NOT NULL,
+    released_by_user_id CHAR(36)    NULL,
+    released_at         DATETIME    NOT NULL,
+    KEY idx_inspection_releases_unit (inventory_number_id, inspection_type_id),
+    CONSTRAINT fk_inspection_releases_inventory_number FOREIGN KEY (inventory_number_id) REFERENCES inventory_numbers (id) ON DELETE CASCADE,
+    CONSTRAINT fk_inspection_releases_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id) ON DELETE CASCADE,
+    CONSTRAINT fk_inspection_releases_rental FOREIGN KEY (rental_id) REFERENCES rentals (id) ON DELETE CASCADE,
+    CONSTRAINT fk_inspection_releases_user FOREIGN KEY (released_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- Confirmed warnings at issue (inspection expired, missing or expiring
+-- during the rental), one row per rental, unit and type.
+CREATE TABLE rental_inspection_confirmations (
+    id                   CHAR(36)    NOT NULL PRIMARY KEY,
+    rental_id            CHAR(36)    NOT NULL,
+    inventory_number_id  CHAR(36)    NOT NULL,
+    inspection_type_id   CHAR(36)    NOT NULL,
+    issue                VARCHAR(20) NOT NULL,
+    confirmed_by_user_id CHAR(36)    NULL,
+    confirmed_at         DATETIME    NOT NULL,
+    UNIQUE KEY uq_rental_inspection_confirmations (rental_id, inventory_number_id, inspection_type_id),
+    CONSTRAINT fk_rental_inspection_confirmations_rental FOREIGN KEY (rental_id) REFERENCES rentals (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_inspection_confirmations_inventory FOREIGN KEY (inventory_number_id) REFERENCES inventory_numbers (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_inspection_confirmations_type FOREIGN KEY (inspection_type_id) REFERENCES inspection_types (id) ON DELETE CASCADE,
+    CONSTRAINT fk_rental_inspection_confirmations_user FOREIGN KEY (confirmed_by_user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- Weekly digest of due inspections (singleton) -----------------------
+-- digest_weekday: 1 = Monday … 7 = Sunday. digest_user_ids: comma separated.
+CREATE TABLE inspection_settings (
+    id                  TINYINT    NOT NULL PRIMARY KEY,
+    digest_enabled      TINYINT(1) NOT NULL DEFAULT 0,
+    digest_weekday      TINYINT    NOT NULL DEFAULT 1,
+    digest_user_ids     TEXT       NULL,
+    digest_emails       TEXT       NULL,
+    digest_last_sent_on DATE       NULL,
+    CONSTRAINT chk_inspection_settings_singleton CHECK (id = 1)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+INSERT INTO inspection_settings (id) VALUES (1);
+
+-- --- Shipped configuration ----------------------------------------------
+INSERT INTO inspection_regulations (id, code, title, url, sort_order) VALUES
+    ('a1e1c7a0-0000-4000-8000-000000000201', 'DGUV Vorschrift 3', 'Elektrische Anlagen und Betriebsmittel', NULL, 10),
+    ('a1e1c7a0-0000-4000-8000-000000000202', 'DIN EN 50678 (VDE 0701)', 'Überprüfung elektrischer Geräte nach der Reparatur', NULL, 20),
+    ('a1e1c7a0-0000-4000-8000-000000000203', 'DIN EN 50699 (VDE 0702)', 'Wiederholungsprüfung elektrischer Geräte', NULL, 30),
+    ('a1e1c7a0-0000-4000-8000-000000000204', 'DGUV Vorschrift 54', 'Winden, Hub- und Zuggeräte', NULL, 40),
+    ('a1e1c7a0-0000-4000-8000-000000000205', 'DGUV Vorschrift 17/18', 'Veranstaltungs- und Produktionsstätten für szenische Darstellung', NULL, 50),
+    ('a1e1c7a0-0000-4000-8000-000000000206', 'DIN 56950-1', 'Veranstaltungstechnik – Maschinentechnische Einrichtungen – Sicherheitstechnische Anforderungen und Prüfung', NULL, 60);
+
+INSERT INTO inspection_rights (id, name, description) VALUES
+    ('a1e1c7a0-0000-4000-8000-000000000101', 'Elektrofachkraft', 'Elektrofachkraft bzw. elektrotechnisch unterwiesene Person (EuP) für die Prüfung ortsveränderlicher Geräte'),
+    ('a1e1c7a0-0000-4000-8000-000000000102', 'Sachkundiger Hebezeuge', 'Zur Prüfung von Hebezeugen und Traversenliften befähigte Person (Sachkundiger/Sachverständiger)');
+
+INSERT INTO inspection_types
+    (id, system_key, name, description, interval_months, due_soon_days, on_fail_block, on_fail_create_rma, on_fail_rma_kind, on_fail_notify, notify_rights_holders, notify_admins, on_expired, sort_order)
+VALUES
+    ('a1e1c7a0-0000-4000-8000-000000000001', 'electrical', 'Elektroprüfung', 'Prüfung ortsveränderlicher elektrischer Betriebsmittel', 12, 28, 1, 0, NULL, 1, 1, 1, 'warn', 10),
+    ('a1e1c7a0-0000-4000-8000-000000000002', 'truss_lift', 'TÜV-Prüfung Traversenlift', 'Wiederkehrende Prüfung von Traversenliften durch einen Sachkundigen', 12, 28, 1, 1, 'extern', 1, 1, 1, 'block', 20);
+
+INSERT INTO inspection_type_regulations (inspection_type_id, regulation_id) VALUES
+    ('a1e1c7a0-0000-4000-8000-000000000001', 'a1e1c7a0-0000-4000-8000-000000000201'),
+    ('a1e1c7a0-0000-4000-8000-000000000001', 'a1e1c7a0-0000-4000-8000-000000000202'),
+    ('a1e1c7a0-0000-4000-8000-000000000001', 'a1e1c7a0-0000-4000-8000-000000000203'),
+    ('a1e1c7a0-0000-4000-8000-000000000002', 'a1e1c7a0-0000-4000-8000-000000000204'),
+    ('a1e1c7a0-0000-4000-8000-000000000002', 'a1e1c7a0-0000-4000-8000-000000000205'),
+    ('a1e1c7a0-0000-4000-8000-000000000002', 'a1e1c7a0-0000-4000-8000-000000000206');
+
+INSERT INTO inspection_type_rights (inspection_type_id, inspection_right_id) VALUES
+    ('a1e1c7a0-0000-4000-8000-000000000001', 'a1e1c7a0-0000-4000-8000-000000000101'),
+    ('a1e1c7a0-0000-4000-8000-000000000002', 'a1e1c7a0-0000-4000-8000-000000000102');
+
+INSERT INTO inspection_fields
+    (id, inspection_type_id, label, field_type, unit, min_value, max_value, expected_bool, protection_classes, class_limits, is_required, sort_order, legacy_key)
+VALUES
+    ('a1e1c7a0-0000-4000-8000-000000000301', 'a1e1c7a0-0000-4000-8000-000000000001', 'Sichtprüfung i. O.', 'boolean', NULL, NULL, NULL, 1, NULL, NULL, 1, 10, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000302', 'a1e1c7a0-0000-4000-8000-000000000001', 'Schutzleiterwiderstand', 'number', 'Ω', NULL, 1.0, NULL, 'I', NULL, 0, 20, 'protective_conductor_resistance_ohm'),
+    ('a1e1c7a0-0000-4000-8000-000000000303', 'a1e1c7a0-0000-4000-8000-000000000001', 'Isolationswiderstand', 'number', 'MΩ', NULL, NULL, NULL, NULL, '{"I":{"min":"1"},"II":{"min":"2"},"III":{"min":"0.25"}}', 0, 30, 'insulation_resistance_mohm'),
+    ('a1e1c7a0-0000-4000-8000-000000000304', 'a1e1c7a0-0000-4000-8000-000000000001', 'Schutzleiterstrom/Ableitstrom', 'number', 'mA', NULL, 3.5, NULL, 'I', NULL, 0, 40, 'protective_conductor_current_ma'),
+    ('a1e1c7a0-0000-4000-8000-000000000305', 'a1e1c7a0-0000-4000-8000-000000000001', 'Berührungsstrom', 'number', 'mA', NULL, 0.5, NULL, NULL, NULL, 0, 50, 'touch_current_ma'),
+    ('a1e1c7a0-0000-4000-8000-000000000306', 'a1e1c7a0-0000-4000-8000-000000000001', 'Funktionsprüfung i. O.', 'boolean', NULL, NULL, NULL, 1, NULL, NULL, 1, 60, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000311', 'a1e1c7a0-0000-4000-8000-000000000002', 'Prüfbericht-/Plakettennummer', 'text', NULL, NULL, NULL, NULL, NULL, NULL, 1, 10, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000312', 'a1e1c7a0-0000-4000-8000-000000000002', 'Struktur/Schweißnähte i. O.', 'boolean', NULL, NULL, NULL, 1, NULL, NULL, 1, 20, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000313', 'a1e1c7a0-0000-4000-8000-000000000002', 'Drahtseil i. O.', 'boolean', NULL, NULL, NULL, 1, NULL, NULL, 1, 30, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000314', 'a1e1c7a0-0000-4000-8000-000000000002', 'Winde und Bremse i. O.', 'boolean', NULL, NULL, NULL, 1, NULL, NULL, 1, 40, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000315', 'a1e1c7a0-0000-4000-8000-000000000002', 'Sicherungsbolzen und Fallsicherung i. O.', 'boolean', NULL, NULL, NULL, 1, NULL, NULL, 1, 50, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000316', 'a1e1c7a0-0000-4000-8000-000000000002', 'Typenschild/Tragfähigkeit lesbar', 'boolean', NULL, NULL, NULL, 1, NULL, NULL, 1, 60, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000317', 'a1e1c7a0-0000-4000-8000-000000000002', 'Funktionsprüfung i. O.', 'boolean', NULL, NULL, NULL, 1, NULL, NULL, 1, 70, NULL),
+    ('a1e1c7a0-0000-4000-8000-000000000318', 'a1e1c7a0-0000-4000-8000-000000000002', 'Prüflast', 'number', 'kg', NULL, NULL, NULL, NULL, NULL, 0, 80, NULL);
+
+-- --- Migrate the former electrical inspections ---------------------------
+INSERT INTO inspections (id, inventory_number_id, inspection_type_id, inspected_at, interval_months, passed, inspector_name, notes, created_at, updated_at)
+SELECT id, inventory_number_id, 'a1e1c7a0-0000-4000-8000-000000000001', inspected_at, validity_years * 12, passed, inspector, notes, created_at, updated_at
+FROM electrical_inspections;
+
+INSERT INTO inspection_values (id, inspection_id, field_id, label, field_type, unit, min_value, max_value, value, sort_order)
+SELECT UUID(), id, 'a1e1c7a0-0000-4000-8000-000000000302', 'Schutzleiterwiderstand', 'number', 'Ω', NULL, 1.0, CAST(protective_conductor_resistance_ohm AS CHAR), 20
+FROM electrical_inspections WHERE protective_conductor_resistance_ohm IS NOT NULL;
+
+INSERT INTO inspection_values (id, inspection_id, field_id, label, field_type, unit, min_value, max_value, value, sort_order)
+SELECT UUID(), ei.id, 'a1e1c7a0-0000-4000-8000-000000000303', 'Isolationswiderstand', 'number', 'MΩ',
+       CASE a.protection_class WHEN 'I' THEN 1 WHEN 'II' THEN 2 WHEN 'III' THEN 0.25 ELSE NULL END,
+       NULL, CAST(ei.insulation_resistance_mohm AS CHAR), 30
+FROM electrical_inspections ei
+JOIN inventory_numbers n ON n.id = ei.inventory_number_id
+JOIN articles a ON a.id = n.article_id
+WHERE ei.insulation_resistance_mohm IS NOT NULL;
+
+INSERT INTO inspection_values (id, inspection_id, field_id, label, field_type, unit, min_value, max_value, value, sort_order)
+SELECT UUID(), id, 'a1e1c7a0-0000-4000-8000-000000000304', 'Schutzleiterstrom/Ableitstrom', 'number', 'mA', NULL, 3.5, CAST(protective_conductor_current_ma AS CHAR), 40
+FROM electrical_inspections WHERE protective_conductor_current_ma IS NOT NULL;
+
+INSERT INTO inspection_values (id, inspection_id, field_id, label, field_type, unit, min_value, max_value, value, sort_order)
+SELECT UUID(), id, 'a1e1c7a0-0000-4000-8000-000000000305', 'Berührungsstrom', 'number', 'mA', NULL, 0.5, CAST(touch_current_ma AS CHAR), 50
+FROM electrical_inspections WHERE touch_current_ma IS NOT NULL;
+
+-- Articles and cable types that required an electrical inspection.
+INSERT INTO article_inspection_types (article_id, inspection_type_id)
+SELECT id, 'a1e1c7a0-0000-4000-8000-000000000001' FROM articles WHERE requires_electrical_inspection = 1;
+
+INSERT INTO cable_type_inspection_types (cable_type_id, inspection_type_id)
+SELECT id, 'a1e1c7a0-0000-4000-8000-000000000001' FROM cable_types
+WHERE requires_electrical_inspection = 1 AND is_analog_multicore = 0;
+
+-- Everyone who could record electrical inspections so far keeps that ability:
+-- holders of the former permission "Elektroprüfung" and "Artikelverwaltung"
+-- get the inspection right "Elektrofachkraft".
+INSERT INTO user_inspection_rights (user_id, inspection_right_id)
+SELECT id, 'a1e1c7a0-0000-4000-8000-000000000101' FROM users
+WHERE FIND_IN_SET('elektropruefung', permissions) > 0 OR FIND_IN_SET('artikelverwaltung', permissions) > 0;
+
+-- The permission "Elektroprüfung" becomes the general permission "Prüfungen".
+UPDATE users SET permissions = REPLACE(permissions, 'elektropruefung', 'pruefungen')
+WHERE FIND_IN_SET('elektropruefung', permissions) > 0;
+
+UPDATE external_login_settings SET default_permissions = REPLACE(default_permissions, 'elektropruefung', 'pruefungen')
+WHERE FIND_IN_SET('elektropruefung', default_permissions) > 0;
+
+DROP TABLE electrical_inspections;
+
+ALTER TABLE articles DROP COLUMN requires_electrical_inspection;
+
+ALTER TABLE cable_types DROP COLUMN requires_electrical_inspection;
+
+-- --- 191_image_optimization.sql ---
+-- Image optimization (compression with ImageMagick) for uploaded images.
+-- Settings › Bildoptimierung: optimize new uploads automatically and choose
+-- the compression level; existing images can be optimized there as well.
+-- AI-generated images (article ad images and their copies in the article
+-- gallery) are never optimized, so gallery copies are flagged.
+
+CREATE TABLE image_optimization_settings (
+    id                  TINYINT UNSIGNED NOT NULL PRIMARY KEY DEFAULT 1,
+    optimize_on_upload  TINYINT(1)       NOT NULL DEFAULT 0,
+    compression_level   VARCHAR(20)      NOT NULL DEFAULT 'medium', -- low | medium | high, see App\Domain\Image\ImageCompressionLevel
+    CONSTRAINT chk_image_optimization_settings_singleton CHECK (id = 1)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+INSERT INTO image_optimization_settings (id) VALUES (1);
+
+-- Files that have already been optimized (path relative to storage/uploads/),
+-- so bulk runs skip them instead of compressing them again and again.
+CREATE TABLE optimized_images (
+    file_path         VARCHAR(500)  NOT NULL PRIMARY KEY,
+    compression_level VARCHAR(20)   NOT NULL,
+    original_bytes    INT UNSIGNED  NOT NULL,
+    optimized_bytes   INT UNSIGNED  NOT NULL,
+    optimized_at      DATETIME      NOT NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+ALTER TABLE article_images
+    ADD COLUMN is_ai_generated TINYINT(1) NOT NULL DEFAULT 0 AFTER position; -- copy of an AI ad image, never optimized
+
 -- =======================================================================
+
 -- Stand dieses Snapshots (maschinell ausgewertet — NICHT entfernen).
 --
 -- Die folgende Liste nennt jede Migration aus database/migrations/, deren
@@ -4990,4 +6107,23 @@ INSERT INTO schema_migrations (migration, applied_at) VALUES
     ('169_venue_images.sql', NOW()),
     ('170_vehicle_insurance.sql', NOW()),
     ('171_external_login.sql', NOW()),
-    ('172_minute_program_trades.sql', NOW());
+    ('172_minute_program_trades.sql', NOW()),
+    ('173_article_average_power.sql', NOW()),
+    ('174_confirm_bypass.sql', NOW()),
+    ('175_api_scopes_rate_limit.sql', NOW()),
+    ('176_rental_series.sql', NOW()),
+    ('177_rental_tours.sql', NOW()),
+    ('178_tour_routing.sql', NOW()),
+    ('179_tour_unbilled_legs.sql', NOW()),
+    ('180_vehicle_passenger_seats.sql', NOW()),
+    ('181_vehicle_cost_per_km.sql', NOW()),
+    ('182_tour_travel_costs.sql', NOW()),
+    ('183_driver_logbook_vehicles.sql', NOW()),
+    ('184_driver_logbook_entries.sql', NOW()),
+    ('185_driver_logbook_qr.sql', NOW()),
+    ('186_rental_planned_trips.sql', NOW()),
+    ('187_travel_cost_basis.sql', NOW()),
+    ('188_mcp_server.sql', NOW()),
+    ('189_mcp_oauth.sql', NOW()),
+    ('190_inspections.sql', NOW()),
+    ('191_image_optimization.sql', NOW());

@@ -40,6 +40,9 @@ final class UserController
         private readonly QueryBus $queries,
         // Techniker-Profil (Migration 134)
         private readonly ?\App\Domain\Technician\TechnicianProfileRepositoryInterface $technicianProfiles = null,
+        // Inspection rights (migration 190)
+        private readonly ?\App\Domain\Inspection\InspectionRightRepositoryInterface $inspectionRights = null,
+        private readonly ?\App\Application\Inspection\InspectionConfigService $inspectionConfig = null,
     ) {
     }
 
@@ -95,6 +98,7 @@ final class UserController
             /** @var array{id: string, inviteEmailSent: bool|null} $result */
             $result = $this->commands->dispatch($command);
             $this->saveTechnicianProfile($request, $result['id']);
+            $this->saveInspectionRights($request, $result['id']);
 
             if ($result['inviteEmailSent'] === false) {
                 Flash::error('Benutzer wurde angelegt, aber die Einladungs-E-Mail konnte nicht versendet werden. Bitte den Zugang manuell nachreichen (z. B. über "Passwort" in der Benutzerliste).');
@@ -141,6 +145,7 @@ final class UserController
         try {
             $this->commands->dispatch($command);
             $this->saveTechnicianProfile($request, $id);
+            $this->saveInspectionRights($request, $id);
             Flash::success('Benutzer wurde aktualisiert.');
             Response::redirect('/benutzer');
         } catch (ValidationException $e) {
@@ -414,6 +419,8 @@ final class UserController
             'editingId' => $editingId,
             'allPermissions' => Permission::all(),
             'technicianProfile' => $user !== null ? $this->technicianProfiles?->find($user->id) : null,
+            'inspectionRights' => $this->inspectionRights?->findAll() ?? [],
+            'userInspectionRights' => $user !== null ? ($this->inspectionRights?->forUser($user->id) ?? []) : [],
         ], activeNav: 'users', title: $user !== null ? 'Benutzer bearbeiten' : 'Neuer Benutzer');
     }
 
@@ -430,7 +437,25 @@ final class UserController
             'technician_requires_confirmation' => $request->input('technician_requires_confirmation') !== null,
             'technician_phone' => $request->input('technician_phone', ''),
             'technician_telegram' => $request->input('technician_telegram', ''),
+            'inspection_rights' => $request->inputArray('inspection_rights'),
+            'inspection_right_until' => $request->inputMap('inspection_right_until'),
         ];
+    }
+
+    /**
+     * Inspection rights of the user (migration 190), optionally with an end
+     * date. An invalid date is reported without undoing the user update.
+     */
+    private function saveInspectionRights(Request $request, string $userId): void
+    {
+        if ($this->inspectionConfig === null || $request->input('inspection_rights_submitted') === null) {
+            return;
+        }
+        try {
+            $this->inspectionConfig->setUserRights($userId, $request->inputArray('inspection_rights'), $request->inputMap('inspection_right_until'));
+        } catch (ValidationException $e) {
+            Flash::error(implode(' ', $e->errors()));
+        }
     }
 
     /**

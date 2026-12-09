@@ -174,7 +174,14 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   auch „offene Ladefläche“ angegeben werden (kein Aufbau, keine
   Höhenbegrenzung). Bei „Auto“ zusätzlich: ob eine Anhängekupplung
   vorhanden ist und, falls ja, die Anhängelast (kg). Bei „Anhänger“
-  zusätzlich: das Leergewicht (kg). Ein Fahrzeug lässt sich nicht löschen,
+  zusätzlich: das Leergewicht (kg). Außerdem Kilometerkosten (€/km,
+  Migration 181): ohne eigenen Wert gilt der Standard der Kategorie aus
+  „Einstellungen › Fahrzeuge“ (Auto 0,30 €, Anhänger 0,15 €, beide
+  änderbar). Touren rechnen damit ihre Fahrtkosten ab (Migration 182):
+  abgerechnete Kilometer der Route × Summe der Kilometerkosten der geplanten
+  Fahrzeuge zzgl. Aufschlag (Standard 0 %, „Einstellungen › Fahrzeuge“), auf
+  Cent gerundet; als Sammelposten oder einzelne Fahrten in Angeboten,
+  Auftragsbestätigungen und Rechnungen. Ein Fahrzeug lässt sich nicht löschen,
   solange es noch in einer Beladungsliste oder einer Zugfahrzeug-Zuordnung
   verwendet wird.
 - **Versicherungsliste** (je Veranstaltung unter „Dokumente › Versicherungsliste“,
@@ -376,6 +383,20 @@ unter „Einstellungen → Sicherung" exportierte Backup-ZIP hochgeladen werden
 (z. B. bei einem Server-Umzug) — siehe Abschnitt „Backup / Sicherung"
 unten. Enthält die Sicherung bereits eigene Administrator-Zugänge, fragt
 der Assistent danach, ob zusätzlich noch ein weiterer angelegt werden soll.
+
+**Schritt 4: Integrationen (optional).** Nach dem Administrator-Zugang führt
+der Assistent nacheinander durch alle Integrationen: Basis-URL,
+Online-Zahlungen (PayPal, SumUp), KI-Funktionen (OpenAI-API-Schlüssel und
+Bildmodell), Routenplanung (OpenRouteService-Schlüssel und Puffer), Google
+Merchant Center, Google Unternehmensprofil (Client-ID/-Secret), WhatsApp
+Business und DATEV-Export (Grunddaten). Jeder Schritt kann gespeichert oder übersprungen werden,
+„Alle weiteren Integrationen überspringen" beendet den Assistenten sofort.
+Die Installation selbst (inkl. `storage/installed.lock`) ist zu diesem
+Zeitpunkt bereits abgeschlossen; nur die Sitzung, die sie abgeschlossen hat,
+darf diese Schritte noch durchlaufen. Alles, was eine Anmeldung voraussetzt
+(Upload der Google-Service-Account-Datei, „Mit Google verbinden",
+„Verbindung testen" der Routenplanung, DATEV-Kontenzuordnung und
+automatischer Versand), bleibt in den Einstellungen.
 
 **Hinweis zur Testabdeckung:** `MigrationRunner` und die Installer-Logik
 (Konfigurationsdatei schreiben/lesen, Admin-Anlage) wurden ausführlich gegen
@@ -650,6 +671,29 @@ den Installer):**
    Mit `--force` lässt sich der Zeitraum erneut bzw. vor dem Versandtag
    verschicken.
 
+   **Wochenübersicht der Prüfungen per Cronjob (nach Migration 190):**
+   verschickt optional einmal pro Woche eine E-Mail mit allen Prüfungen, die
+   bald fällig, abgelaufen, noch nicht durchgeführt oder nicht bestanden sind
+   (Einstellungen → Prüfungen → Wochenübersicht, SMTP muss eingerichtet
+   sein). Empfohlen **täglich** — verschickt wird nur am gewählten Wochentag
+   und höchstens einmal pro Tag; `--force` verschickt sofort:
+
+   ```
+   0 7 * * * /usr/bin/php /pfad/zum/projekt/bin/send-inspection-digest.php >> /pfad/zum/projekt/storage/logs/inspection-digest.log 2>&1
+   ```
+
+   **Bildoptimierung (nach Migration 191, optional):** braucht ImageMagick
+   auf dem Server (`apt install imagemagick`, Befehl `magick` oder
+   `convert`). Unter Einstellungen → Bildoptimierung lassen sich neue Bilder
+   beim Hochladen automatisch komprimieren (Stufe gering/mittel/stark) und
+   bestehende Bilder nachträglich optimieren. Bei sehr vielen Bildern geht
+   das auch ohne Zeitlimit auf der Kommandozeile (`--again` komprimiert
+   bereits optimierte Bilder erneut); KI-Werbebilder bleiben unverändert:
+
+   ```
+   /usr/bin/php /pfad/zum/projekt/bin/optimize-images.php
+   ```
+
    **Automatische Sicherung per Cronjob (nach Migration 156):** überträgt die
    vollständige Sicherungs-ZIP regelmäßig auf die ausgewählten Speicherziele
    der Dokumentablage (Einstellungen → Sicherung → „Automatische Sicherung
@@ -845,6 +889,59 @@ Muster wie der Dark-Mode:
 - Es gibt **keine** Speicherung in der Datenbank: da die Software keine
   Benutzerkonten hat, gilt die Wahl je Gerät/Browser, genau wie der
   Dark-Mode.
+
+## REST API and API documentation
+
+The REST API `/api/v1` can be switched on under *Einstellungen › API*
+(Settings › API). Tokens are managed there as well, with scopes per area
+(read/write, `invoices:finalize`, `email:send`), the „Nur lesen“ (read only)
+switch, an IP filter and an individual request limit. Rate limiting counts
+either in the database or in Redis (Unix socket, TCP or TLS; no PHP extension
+needed, automatic fallback to the database on failure). Write requests are
+logged for 90 days (migration 175).
+
+All machine-readable interfaces (REST API v1, player device, run sheet,
+stage/FOH displays, partner instances, SumUp webhook) are described in
+`docs/openapi/` (OpenAPI 3). The specification is split into:
+
+- `openapi.yaml`: entry point, description, tags
+- `paths/*.yaml`: one file per area
+- `components/common.yaml`: shared parameters, responses and schemas
+- `components/generated.yaml`: generated from the domain classes and commands, do not edit by hand
+
+The standalone documentation built from it with Redoc is `api-docs.html` in the
+repository root and can be opened directly in the browser. The API
+documentation is written in English; detailed descriptions of the device and
+integration interfaces are in `docs/abspielgeraet-api.md`, `docs/display-api.md`,
+`docs/stagedisplay-api.md` and `docs/partner-instanzen-api.md`.
+
+- Rebuild with `bin/build-api-docs.sh`. The script requires Node.js/npx and
+  also runs `bin/generate-api-schemas.php`.
+- The routes are defined in `src/Infrastructure/Http/Api/ApiRoutes.php`.
+- `ApiDocumentationTest` fails if a route is not documented or
+  `generated.yaml` is stale.
+
+### MCP server for AI assistants
+
+Under *Einstellungen › API* the MCP server `/mcp` (Model Context Protocol) can
+be switched on in addition to the REST API, optionally as „MCP nur lesen“
+(read only). AI assistants such as Claude then use about 55 task-oriented
+tools (customers, articles and availability, events, issue and return of
+material, offers, invoices, receipts incl. their document, reports,
+inventory) with an API token that has „Für MCP zulassen“;
+scopes, IP filter, request limit and log of the token apply. Finalizing
+invoices, sending e-mails and deleting are never offered. Clients such as
+claude.ai and Claude Desktop connect via OAuth 2.1 with the user's normal
+login and a consent page; only scopes matching the user's permissions can be
+granted, and each user manages the connections under *Profil ›
+KI-Assistenten*. Setup, tool list and conventions: `docs/mcp.md`
+(migrations 188 and 189).
+
+- Server: `src/Infrastructure/Mcp/McpServer.php`, tools: `McpToolbox.php`
+  (wrappers around the REST API controllers); OAuth:
+  `src/Application/OAuth/OAuthService.php`, `OAuthController.php`.
+- `McpToolboxTest` fails if a tool is missing in `docs/mcp.md` or uses a
+  controller action that is not a REST route.
 
 ## Statische Analyse (PHPStan)
 

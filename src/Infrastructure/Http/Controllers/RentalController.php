@@ -99,7 +99,36 @@ final class RentalController
         private readonly ?\App\Application\Rental\RentalScheduleRules $schedule = null,
         // Techniker (Migration 134): Zugriff nur auf zugeordnete Veranstaltungen.
         private readonly ?\App\Domain\Technician\RentalTechnicianRepositoryInterface $rentalTechnicians = null,
+        // Planned trips and driver's logbook (migrations 184/186): kilometres planned vs. driven.
+        private readonly ?\App\Application\PlannedTrip\PlannedTripService $plannedTrips = null,
+        private readonly ?\App\Domain\Logbook\LogbookEntryRepositoryInterface $logbookEntries = null,
+        // Inspections at issue (migration 190)
+        private readonly ?\App\Application\Inspection\RentalInspectionGate $inspectionGate = null,
     ) {
+    }
+
+    /**
+     * Kilometres planned (planned trips; null for tours, whose plan is the
+     * route) and driven (billable logbook trips) of an event.
+     *
+     * @return array{planned: ?int, plannedMissing: int, driven: int, trips: int, enabled: bool}|null
+     */
+    private function travelSummary(\App\Domain\Rental\Rental $rental): ?array
+    {
+        if ($this->plannedTrips === null || $this->logbookEntries === null) {
+            return null;
+        }
+        $entries = $this->logbookEntries->search(new \App\Domain\Logbook\LogbookFilter(rentalId: $rental->id));
+
+        $planned = $rental->isTour ? [] : $this->plannedTrips->forRental($rental);
+
+        return [
+            'planned' => $rental->isTour ? null : array_sum(array_map(static fn (\App\Domain\PlannedTrip\PlannedTrip $t) => (int) $t->kilometers(), $planned)),
+            'plannedMissing' => count(array_filter($planned, static fn (\App\Domain\PlannedTrip\PlannedTrip $t) => $t->kilometers() === null)),
+            'driven' => array_sum(array_map(static fn (\App\Domain\Logbook\LogbookEntry $e) => $e->isBillable() ? $e->distanceKm : 0, $entries)),
+            'trips' => count($entries),
+            'enabled' => $rental->travelCostsEnabled,
+        ];
     }
 
     /**
@@ -440,6 +469,8 @@ final class RentalController
 
         echo View::page('rentals/show', [
             'detail' => $detail,
+            'travelSummary' => \App\Domain\Technician\TechnicianAccess::isRestricted(CurrentUser::get()) ? null : $this->travelSummary($detail->rental),
+            'seriesContext' => $detail->rental->seriesId !== null ? $this->queries->ask(new \App\Application\RentalSeries\Query\GetRentalSeriesContext($id)) : null,
             'bookedBundles' => $bookedBundles,
             'bookedSets' => $this->bookedSets($id, $articleDisplayNames ?? []),
             'bundleRequiredByArticle' => $bundleRequiredByArticle,
@@ -1029,9 +1060,23 @@ final class RentalController
             ));
         }
 
+        // Inspections (migration 190): planned (not yet issued) units without a
+        // valid inspection, for the collective confirmation / release.
+        $inspectionUnits = [];
+        foreach ($availableByArticle as $units) {
+            foreach ($units as $unit) {
+                $inspectionUnits[$unit->id] = $unit;
+            }
+        }
+        $inspectionStates = $this->inspectionGate?->statesForRental($detail->rental, array_values($inspectionUnits)) ?? [];
+
         echo View::page('rentals/checklist', [
             'detail' => $detail,
             'availableByArticle' => $availableByArticle,
+            'inspectionStates' => $inspectionStates,
+            'inspectionUnits' => $inspectionUnits,
+            'inspectionFocusUnit' => (string) ($request->query('pruefung') ?? ''),
+            'canReleaseInspections' => \App\Infrastructure\Http\Auth\CurrentUser::get()?->isAdministrator() ?? false,
             'rentalTermsMarkdown' => $this->legalSettings->get()->rentalTermsMarkdown,
             'fixedRacks' => $this->fixedRacks($detail, $availableByArticle),
             'spareFuseHints' => $this->spareFuseHints($detail->items),
@@ -1113,13 +1158,90 @@ final class RentalController
             $this->commands->dispatch(new IssueRentalItem($rentalId, $inventoryNumberId));
             Flash::success(t('rentals.flash.issued_full'));
         } catch (ValidationException $e) {
-            Flash::error(implode(' ', $e->errors()));
+            $errors = $e->errors();
+            $inspectionUnit = $errors[\App\Application\Inspection\RentalInspectionGate::UNIT_ERROR_KEY] ?? null;
+            unset($errors[\App\Application\Inspection\RentalInspectionGate::UNIT_ERROR_KEY]);
+            Flash::error(implode(' ', $errors));
+            if ($inspectionUnit !== null) {
+                // Inspection warning or block: open the dialog for just this unit.
+                Response::redirect('/veranstaltungen/' . $rentalId . '/ausgabe?pruefung=' . rawurlencode($inspectionUnit) . '#pruefungen');
+
+                return;
+            }
         } catch (NotFoundException $e) {
             Response::notFound($e->getMessage());
 
             return;
         }
 
+        Response::redirect('/veranstaltungen/' . $rentalId . '/ausgabe');
+    }
+
+    /**
+     * Inspections (migration 190): confirms the inspection warnings of the
+     * selected units for this rental; with issue_unit the unit is issued
+     * right away (single confirmation after a scan).
+     */
+    public function confirmInspections(Request $request): void
+    {
+        $this->handleInspectionAction($request, function (\App\Domain\Rental\Rental $rental, array $units): string {
+            $count = $this->inspectionGate->confirm($rental, $units, \App\Infrastructure\Http\Auth\CurrentUser::get());
+
+            return t('rentals.flash.inspections_confirmed', ['count' => (string) $count]);
+        });
+    }
+
+    /** Inspections (migration 190): an administrator releases blocked units (reason required, logged). */
+    public function releaseInspections(Request $request): void
+    {
+        $this->handleInspectionAction($request, function (\App\Domain\Rental\Rental $rental, array $units) use ($request): string {
+            $count = $this->inspectionGate->release(
+                $rental,
+                $units,
+                \App\Infrastructure\Http\Auth\CurrentUser::get(),
+                (string) ($request->input('scope') ?? ''),
+                $request->input('valid_until'),
+                $request->input('reason'),
+            );
+
+            return t('rentals.flash.inspections_released', ['count' => (string) $count]);
+        });
+    }
+
+    /** @param callable(\App\Domain\Rental\Rental, \App\Domain\InventoryNumber\InventoryNumber[]): string $action */
+    private function handleInspectionAction(Request $request, callable $action): void
+    {
+        $rentalId = $request->param('id');
+        if (!$this->technicianMayAccess($rentalId)) {
+            return;
+        }
+        $rental = $this->rentals->findById($rentalId);
+        if ($rental === null || $this->inspectionGate === null) {
+            Response::notFound(t('rentals.flash.not_found'));
+
+            return;
+        }
+        $units = [];
+        foreach ($request->inputArray('unit_ids') as $unitId) {
+            $unit = $this->inventoryNumbers->findById($unitId);
+            if ($unit !== null) {
+                $units[] = $unit;
+            }
+        }
+        $issueUnitId = (string) ($request->input('issue_unit') ?? '');
+        try {
+            Flash::success($action($rental, $units));
+            if ($issueUnitId !== '') {
+                $this->commands->dispatch(new IssueRentalItem($rentalId, $issueUnitId));
+                Flash::appendSuccess(t('rentals.flash.issued_full'));
+            }
+        } catch (ValidationException $e) {
+            $errors = $e->errors();
+            unset($errors[\App\Application\Inspection\RentalInspectionGate::UNIT_ERROR_KEY]);
+            Flash::error(implode(' ', $errors));
+        } catch (NotFoundException $e) {
+            Flash::error($e->getMessage());
+        }
         Response::redirect('/veranstaltungen/' . $rentalId . '/ausgabe');
     }
 

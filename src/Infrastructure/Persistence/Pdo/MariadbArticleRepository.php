@@ -22,15 +22,15 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
     {
         $stmt = $this->pdo->prepare(
             'INSERT INTO articles
-                (id, name, manufacturer_id, prefix, category_id, description, document_short_text, document_image_id, weight_value, weight_unit, dimensions, is_19_inch, rack_width, height_units, install_depth_cm, purchase_price, requires_electrical_inspection, protection_class, has_firmware, is_billable, is_rentable_individually, is_bundle, is_active, daily_rental_price, created_at, updated_at)
+                (id, name, manufacturer_id, prefix, category_id, description, document_short_text, document_image_id, weight_value, weight_unit, dimensions, is_19_inch, rack_width, height_units, install_depth_cm, purchase_price, protection_class, has_firmware, is_billable, is_rentable_individually, is_bundle, is_active, daily_rental_price, created_at, updated_at)
              VALUES
-                (:id, :name, :manufacturer_id, :prefix, :category_id, :description, :document_short_text, :document_image_id, :weight_value, :weight_unit, :dimensions, :is_19_inch, :rack_width, :height_units, :install_depth_cm, :purchase_price, :requires_electrical_inspection, :protection_class, :has_firmware, :is_billable, :is_rentable_individually, :is_bundle, :is_active, :daily_rental_price, :created_at, :updated_at)
+                (:id, :name, :manufacturer_id, :prefix, :category_id, :description, :document_short_text, :document_image_id, :weight_value, :weight_unit, :dimensions, :is_19_inch, :rack_width, :height_units, :install_depth_cm, :purchase_price, :protection_class, :has_firmware, :is_billable, :is_rentable_individually, :is_bundle, :is_active, :daily_rental_price, :created_at, :updated_at)
              ON DUPLICATE KEY UPDATE
                 name = :name2, manufacturer_id = :manufacturer_id2, prefix = :prefix2, category_id = :category_id2,
                 description = :description2, document_short_text = :document_short_text2, document_image_id = :document_image_id2, weight_value = :weight_value2, weight_unit = :weight_unit2,
                 dimensions = :dimensions2, is_19_inch = :is_19_inch2, rack_width = :rack_width2, height_units = :height_units2,
                 install_depth_cm = :install_depth_cm2, purchase_price = :purchase_price2,
-                requires_electrical_inspection = :requires_electrical_inspection2, protection_class = :protection_class2,
+                protection_class = :protection_class2,
                 has_firmware = :has_firmware2,
                 is_billable = :is_billable2, is_rentable_individually = :is_rentable_individually2, is_bundle = :is_bundle2, is_active = :is_active2, daily_rental_price = :daily_rental_price2, updated_at = :updated_at2'
         );
@@ -52,7 +52,6 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
             'height_units' => $article->heightUnits,
             'install_depth_cm' => $article->installDepthCm,
             'purchase_price' => $article->purchasePrice,
-            'requires_electrical_inspection' => $article->requiresElectricalInspection ? 1 : 0,
             'protection_class' => $article->protectionClass?->value,
             'has_firmware' => $article->hasFirmware ? 1 : 0,
             'is_billable' => $article->isBillable ? 1 : 0,
@@ -77,7 +76,6 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
             'height_units2' => $article->heightUnits,
             'install_depth_cm2' => $article->installDepthCm,
             'purchase_price2' => $article->purchasePrice,
-            'requires_electrical_inspection2' => $article->requiresElectricalInspection ? 1 : 0,
             'protection_class2' => $article->protectionClass?->value,
             'has_firmware2' => $article->hasFirmware ? 1 : 0,
             'is_billable2' => $article->isBillable ? 1 : 0,
@@ -249,8 +247,8 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
     public function addImage(ArticleImage $image): void
     {
         $stmt = $this->pdo->prepare(
-            'INSERT INTO article_images (id, article_id, file_path, position, created_at)
-             VALUES (:id, :article_id, :file_path, :position, :created_at)'
+            'INSERT INTO article_images (id, article_id, file_path, position, is_ai_generated, created_at)
+             VALUES (:id, :article_id, :file_path, :position, :is_ai_generated, :created_at)'
         );
 
         $stmt->execute([
@@ -258,6 +256,7 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
             'article_id' => $image->articleId,
             'file_path' => $image->filePath,
             'position' => $image->position,
+            'is_ai_generated' => $image->isAiGenerated ? 1 : 0,
             'created_at' => $image->createdAt->format('Y-m-d H:i:s'),
         ]);
     }
@@ -331,6 +330,7 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
             filePath: $row['file_path'],
             position: (int) $row['position'],
             createdAt: new DateTimeImmutable($row['created_at']),
+            isAiGenerated: (bool) ($row['is_ai_generated'] ?? false),
         );
     }
 
@@ -351,7 +351,6 @@ final class MariadbArticleRepository implements ArticleRepositoryInterface
             heightUnits: $row['height_units'] !== null ? (int) $row['height_units'] : null,
             installDepthCm: $row['install_depth_cm'],
             purchasePrice: $row['purchase_price'],
-            requiresElectricalInspection: (bool) $row['requires_electrical_inspection'],
             protectionClass: $row['protection_class'] !== null ? ProtectionClass::from($row['protection_class']) : null,
             hasFirmware: (bool) $row['has_firmware'],
             isBillable: (bool) $row['is_billable'],

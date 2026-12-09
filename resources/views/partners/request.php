@@ -50,7 +50,7 @@ $errorText = $errors !== [] ? implode(' ', $errors) : null;
         <section class="<?= $card ?>">
             <?php if ($r->kind === PartnerRequestKind::Material): ?>
                 <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300">Angefragtes Material</h2>
-                <table class="min-w-full divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                <table class="min-w-full divide-y divide-slate-100 text-sm dark:divide-slate-800" data-responsive>
                     <thead class="text-left text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         <tr><th class="py-1.5">Artikel</th><th class="py-1.5 text-right">Menge</th><th class="py-1.5 text-right">Preis/Tag</th><?php if ($r->discountPercent !== null && $r->discountPercent > 0): ?><th class="py-1.5 text-right">abzgl. <?= e(Discount::format($r->discountPercent)) ?></th><?php endif; ?></tr>
                     </thead>
@@ -170,7 +170,7 @@ $errorText = $errors !== [] ? implode(' ', $errors) : null;
             <?php if (!$incoming): ?>
                 <form method="post" action="/partner/anfragen/<?= e($r->id) ?>/aktualisieren"><input type="hidden" name="csrf_token" value="<?= $csrf ?>"><button type="submit" class="<?= $btnSecondary ?>">Stand abfragen</button></form>
                 <?php if (in_array($r->status, [PartnerRequestStatus::Pending, PartnerRequestStatus::Accepted], true)): ?>
-                    <form method="post" action="/partner/anfragen/<?= e($r->id) ?>/stornieren" data-confirm="Anfrage bei <?= e($partner->name) ?> stornieren?" data-confirm-style="danger"><input type="hidden" name="csrf_token" value="<?= $csrf ?>"><button type="submit" class="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400">Stornieren</button></form>
+                    <form method="post" action="/partner/anfragen/<?= e($r->id) ?>/stornieren" data-confirm-key="partners.request.cancel" data-confirm="Anfrage bei <?= e($partner->name) ?> stornieren?" data-confirm-style="danger"><input type="hidden" name="csrf_token" value="<?= $csrf ?>"><button type="submit" class="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400">Stornieren</button></form>
                 <?php endif; ?>
             <?php elseif (!$pending && $r->syncError !== null && $r->status !== PartnerRequestStatus::Cancelled): ?>
                 <form method="post" action="/partner/anfragen/<?= e($r->id) ?>/status-senden"><input type="hidden" name="csrf_token" value="<?= $csrf ?>"><button type="submit" class="<?= $btnSecondary ?>">Antwort erneut an Partner senden</button></form>

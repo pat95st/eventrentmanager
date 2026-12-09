@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Application\Vehicle\Command;
 
+use App\Domain\User\UserRepositoryInterface;
+use App\Domain\Vehicle\Vehicle;
 use App\Domain\Vehicle\VehicleCategory;
 
 /**
@@ -18,6 +20,9 @@ use App\Domain\Vehicle\VehicleCategory;
  *   (sonst könnte die Überladungsprüfung des Anhängers nie durchgeführt werden).
  * - Das Leergewicht ist nur bei category = Anhaenger relevant; bei category =
  *   Auto wird es stillschweigend auf null gesetzt.
+ * - Beifahrerplätze (0..Vehicle::MAX_PASSENGER_SEATS, ohne Fahrer) sind nur bei
+ *   category = Auto relevant; bei category = Anhaenger werden sie
+ *   stillschweigend auf null gesetzt.
  */
 trait ValidatesVehicleInput
 {
@@ -29,7 +34,9 @@ trait ValidatesVehicleInput
      *     loadAreaOpenTop: bool,
      *     towHitchAvailable: bool|null, towCapacityKg: string|null,
      *     emptyWeightKg: string|null, notes: string|null,
-     *     acquisitionYear: int|null, purchasePrice: string|null, currentValue: string|null
+     *     acquisitionYear: int|null, purchasePrice: string|null, currentValue: string|null,
+     *     heightCm: string|null, widthCm: string|null, lengthCm: string|null,
+     *     grossWeightKg: string|null, passengerSeats: int|null, costPerKm: string|null
      * }}
      */
     private function validateVehicleInput(
@@ -48,6 +55,12 @@ trait ValidatesVehicleInput
         ?string $acquisitionYear = null,
         ?string $purchasePrice = null,
         ?string $currentValue = null,
+        ?string $heightCm = null,
+        ?string $widthCm = null,
+        ?string $lengthCm = null,
+        ?string $grossWeightKg = null,
+        ?string $passengerSeats = null,
+        ?string $costPerKm = null,
     ): array {
         $errors = [];
 
@@ -101,6 +114,17 @@ trait ValidatesVehicleInput
             $towCapacityKg = null;
         }
 
+        // Passenger seats (migration 180): whole number 0..max, cars only.
+        $seats = null;
+        $passengerSeats = $passengerSeats !== null ? trim($passengerSeats) : '';
+        if ($category !== VehicleCategory::Anhaenger && $passengerSeats !== '') {
+            if (preg_match('/^\d+$/', $passengerSeats) !== 1 || (int) $passengerSeats > Vehicle::MAX_PASSENGER_SEATS) {
+                $errors['passengerSeats'] = 'Die Anzahl der Beifahrerplätze muss zwischen 0 und ' . Vehicle::MAX_PASSENGER_SEATS . ' liegen.';
+            } else {
+                $seats = (int) $passengerSeats;
+            }
+        }
+
         $notes = $notes !== null ? trim($notes) : null;
         if ($notes === '') {
             $notes = null;
@@ -119,6 +143,15 @@ trait ValidatesVehicleInput
         $purchasePrice = $this->parseOptionalAmount($purchasePrice, 'purchasePrice', 'Bitte den Anschaffungspreis als Betrag in Euro angeben.', $errors);
         $currentValue = $this->parseOptionalAmount($currentValue, 'currentValue', 'Bitte den Zeitwert als Betrag in Euro angeben.', $errors);
 
+        // Dimensions for truck routing (migration 178)
+        $heightCm = $this->parseOptionalDecimal($heightCm, 'heightCm', 'Bitte die Fahrzeughöhe als Zahl (cm) angeben.', $errors);
+        $widthCm = $this->parseOptionalDecimal($widthCm, 'widthCm', 'Bitte die Fahrzeugbreite als Zahl (cm) angeben.', $errors);
+        $lengthCm = $this->parseOptionalDecimal($lengthCm, 'lengthCm', 'Bitte die Fahrzeuglänge als Zahl (cm) angeben.', $errors);
+        $grossWeightKg = $this->parseOptionalDecimal($grossWeightKg, 'grossWeightKg', 'Bitte das zulässige Gesamtgewicht als Zahl (kg) angeben.', $errors);
+
+        // Cost per km (migration 181): empty = default of the category.
+        $costPerKm = $this->parseOptionalCostPerKm($costPerKm, $errors);
+
         return [$errors, [
             'category' => $category,
             'name' => $name,
@@ -135,7 +168,58 @@ trait ValidatesVehicleInput
             'acquisitionYear' => $year,
             'purchasePrice' => $purchasePrice,
             'currentValue' => $currentValue,
+            'heightCm' => $heightCm,
+            'widthCm' => $widthCm,
+            'lengthCm' => $lengthCm,
+            'grossWeightKg' => $grossWeightKg,
+            'passengerSeats' => $category === VehicleCategory::Auto ? $seats : null,
+            'costPerKm' => $costPerKm,
         ]];
+    }
+
+    /**
+     * Private vehicle (migration 183): the owner is required while the flag
+     * is set and must be an existing user; a newly chosen owner must be
+     * active (an inactive owner that is already assigned may stay). Without
+     * the flag the owner is dropped.
+     *
+     * @param array<string, string> $errors
+     */
+    private function validatePrivateOwner(bool $isPrivate, ?string $ownerUserId, ?string $currentOwnerUserId, ?UserRepositoryInterface $users, array &$errors): ?string
+    {
+        $ownerUserId = $ownerUserId !== null ? trim($ownerUserId) : null;
+        if (!$isPrivate) {
+            return null;
+        }
+        if ($ownerUserId === null || $ownerUserId === '') {
+            $errors['ownerUserId'] = 'Bitte den Benutzer angeben, dem das Privatfahrzeug gehört.';
+
+            return null;
+        }
+        if ($users !== null) {
+            $owner = $users->findById($ownerUserId);
+            if ($owner === null || (!$owner->isActive && $ownerUserId !== $currentOwnerUserId)) {
+                $errors['ownerUserId'] = 'Bitte einen aktiven Benutzer als Eigentümer wählen.';
+
+                return null;
+            }
+        }
+
+        return $ownerUserId;
+    }
+
+    /** @param array<string, string> $errors */
+    private function parseOptionalCostPerKm(?string $value, array &$errors): ?string
+    {
+        $message = 'Bitte die Kilometerkosten als Betrag in Euro angeben (z. B. 0,30).';
+        $amount = $this->parseOptionalAmount($value, 'costPerKm', $message, $errors);
+        if ($amount !== null && (float) $amount > 9999.99) {
+            $errors['costPerKm'] = $message;
+
+            return null;
+        }
+
+        return $amount;
     }
 
     /**

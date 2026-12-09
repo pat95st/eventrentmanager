@@ -9,12 +9,13 @@
 /** @var string $companyAddress */
 /** @var string|null $customerChecklistUrl */
 /** @var string|null $customerChecklistUrlError */
+/** @var \App\Application\RentalSeries\Query\RentalSeriesContext|null $seriesContext */
 
 use function App\Infrastructure\Http\e;
 use function App\Infrastructure\Http\t;
 
 $rental = $detail->rental;
-$totalPlanned = array_sum(array_map(fn ($entry) => $entry->item->quantity, $detail->items));
+$totalPlanned = array_sum(array_map(fn ($entry) => $entry->item->issueQuantity(), $detail->items));
 $totalIssued = count($detail->issuedItems);
 $totalReturned = count(array_filter($detail->issuedItems, fn ($issued) => $issued->issuedItem->returnedAt !== null));
 ?>
@@ -74,6 +75,16 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
         </p>
     <?php endif; ?>
 
+    <?php if (($travelSummary ?? null) !== null): ?>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            🚗 Fahrten:
+            <?php if ($travelSummary['planned'] !== null): ?>geplant <?= e(number_format($travelSummary['planned'], 0, ',', '.')) ?> km<?= $travelSummary['plannedMissing'] > 0 ? ' <span class="text-amber-700 dark:text-amber-400">(bei ' . $travelSummary['plannedMissing'] . ' ' . ($travelSummary['plannedMissing'] === 1 ? 'Fahrt' : 'Fahrten') . ' fehlen km)</span>' : '' ?> ·<?php endif; ?>
+            gefahren <?= e(number_format($travelSummary['driven'], 0, ',', '.')) ?> km<?= $travelSummary['trips'] > 0 ? ' (' . $travelSummary['trips'] . ' im Fahrtenbuch)' : '' ?>
+            · Fahrtkosten <?= $travelSummary['enabled'] ? 'werden abgerechnet' : 'werden nicht abgerechnet' ?>
+            · <a href="/veranstaltungen/<?= e($rental->id) ?><?= $rental->isTour ? '/tour/route#fahrtkosten' : '/fahrten' ?>" class="text-brand-700 underline dark:text-brand-400"><?= $rental->isTour ? 'Route &amp; Fahrtkosten' : 'Fahrten &amp; Fahrtkosten' ?></a>
+        </p>
+    <?php endif; ?>
+
     <div class="mt-4 flex flex-wrap items-center gap-2">
         <a href="/veranstaltungen/<?= e($rental->id) ?>/ausgabe" class="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">
             <?= e(t('rentals.show.checklist_link', ['issued' => (string) $totalIssued, 'planned' => (string) $totalPlanned])) ?>
@@ -118,7 +129,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
                     </form>
                 </details>
                 <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
-                <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/rechnung-erstellen" data-confirm="<?= e(t('rentals.show.confirm_create_invoice')) ?>">
+                <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/rechnung-erstellen" data-confirm-key="rentals.create_invoice" data-confirm="<?= e(t('rentals.show.confirm_create_invoice')) ?>">
                     <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                     <button type="submit" class="<?= $menuItemClass ?>"><?= e(t('rentals.show.create_invoice')) ?></button>
                 </form>
@@ -129,13 +140,44 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
             <?= e(t('common.edit')) ?>
         </a>
 
+        <?php if (\App\Domain\Logbook\LogbookAccess::canCapture(\App\Infrastructure\Http\Auth\CurrentUser::get())): ?>
+        <details class="relative">
+            <summary class="<?= $secondaryButtonClass ?>">
+                🚗 Fahrt erfassen
+                <svg class="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+            </summary>
+            <div data-dropdown-menu role="menu" class="absolute left-0 top-full z-20 mt-1 w-64 rounded-md border border-slate-200 bg-white py-1 text-left shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                <a href="/fahrtenbuch/neu?veranstaltung=<?= e($rental->id) ?>&amp;vorlage=hin" class="<?= $menuItemClass ?>">Hinfahrt (Lager → Veranstaltung)</a>
+                <a href="/fahrtenbuch/neu?veranstaltung=<?= e($rental->id) ?>&amp;vorlage=rueck" class="<?= $menuItemClass ?>">Rückfahrt (Veranstaltung → Lager)</a>
+                <a href="/fahrtenbuch/neu?veranstaltung=<?= e($rental->id) ?>" class="<?= $menuItemClass ?>">Andere Fahrt …</a>
+                <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                <a href="/fahrtenbuch?veranstaltung=<?= e($rental->id) ?>" class="<?= $menuItemClass ?>">Fahrten dieser Veranstaltung</a>
+            </div>
+        </details>
+        <?php endif; ?>
+
         <details class="relative">
             <summary class="<?= $secondaryButtonClass ?> px-2.5" title="<?= e(t('rentals.show.more_actions')) ?>">
                 <svg class="h-5 w-5 text-slate-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM15.5 8.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3z"/></svg>
                 <span class="sr-only"><?= e(t('rentals.show.more_actions')) ?></span>
             </summary>
             <div data-dropdown-menu role="menu" class="menu-fit absolute left-0 top-full z-20 mt-1 rounded-md border border-slate-200 bg-white py-1 text-left shadow-lg dark:border-slate-700 dark:bg-slate-900 sm:left-auto sm:right-0">
-                <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/loeschen" data-confirm="<?= e(t('rentals.show.confirm_delete')) ?>" data-confirm-style="danger"<?= \App\Infrastructure\Http\StorageFolderForm::deleteQuestionAttributes(\App\Domain\DocumentStorage\StorageFolderOwnerType::Rental, $rental->id) ?>>
+                <?php if (!$rental->isTour): ?>
+                    <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/tour" data-confirm-key="rentals.tour.make" data-confirm="Als Tour mit mehreren Tourstops planen? Der bisherige Ort wird Tourstop 1.">
+                        <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
+                        <button type="submit" class="<?= $menuItemClass ?>">🚚 Als Tour planen …</button>
+                    </form>
+                <?php endif; ?>
+                <?php if (($seriesContext ?? null) === null): ?>
+                    <a href="/veranstaltungen/<?= e($rental->id) ?>/serie/neu" class="<?= $menuItemClass ?>">🔁 Wiederkehrend machen …</a>
+                <?php else: ?>
+                    <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/serie/loesen" data-confirm-key="rentals.series.detach" data-confirm="Diesen Termin aus der Serie lösen? Er bleibt als normale Veranstaltung bestehen.">
+                        <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
+                        <button type="submit" class="<?= $menuItemClass ?>">Aus der Serie lösen</button>
+                    </form>
+                <?php endif; ?>
+                <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/loeschen" data-confirm-key="rentals.delete" data-confirm="<?= e(t('rentals.show.confirm_delete')) ?>" data-confirm-style="danger"<?= \App\Infrastructure\Http\StorageFolderForm::deleteQuestionAttributes(\App\Domain\DocumentStorage\StorageFolderOwnerType::Rental, $rental->id) ?>>
                     <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                     <button type="submit" class="block w-full px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40">
                         <?= e(t('rentals.show.delete_event')) ?>
@@ -145,6 +187,30 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
         </details>
     </div>
 </div>
+<?php if ($rental->isTour): ?>
+    <?php /* Tour (migration 177) */ ?>
+    <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm dark:border-emerald-900 dark:bg-emerald-950/30">
+        <span class="font-medium text-emerald-900 dark:text-emerald-200">🚚 Diese Veranstaltung ist eine Tour.</span>
+        <span class="text-emerald-800/80 dark:text-emerald-300/80">Die geplanten Artikel unten sind die Grundliste für alle Tourstops.</span>
+        <a href="/veranstaltungen/<?= e($rental->id) ?>/tour" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Tourstops, Material und Besetzung je Tourstop</a>
+    </div>
+<?php endif; ?>
+<?php if (($seriesContext ?? null) !== null): ?>
+    <?php /* Recurring event (migration 176) */ ?>
+    <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm dark:border-brand-900 dark:bg-brand-950/30">
+        <span class="font-medium text-brand-900 dark:text-brand-200">🔁 Termin <?= $seriesContext->position ?> von <?= $seriesContext->total ?> der Serie</span>
+        <span class="text-brand-800/80 dark:text-brand-300/80"><?= e($seriesContext->series->rule->describe()) ?></span>
+        <span class="flex flex-wrap gap-x-4 gap-y-1">
+            <a href="/serien/<?= e($seriesContext->series->id) ?>" class="font-medium text-brand-700 hover:underline dark:text-brand-400">Serie anzeigen</a>
+            <?php if ($seriesContext->previous !== null): ?>
+                <a href="/veranstaltungen/<?= e($rental->id) ?>/serie/uebernehmen?richtung=vorher" class="font-medium text-brand-700 hover:underline dark:text-brand-400">Aus vorherigem Termin übernehmen</a>
+            <?php endif; ?>
+            <?php if ($seriesContext->following !== []): ?>
+                <a href="/veranstaltungen/<?= e($rental->id) ?>/serie/uebernehmen?richtung=folgende" class="font-medium text-brand-700 hover:underline dark:text-brand-400">Auf folgende Termine übertragen</a>
+            <?php endif; ?>
+        </span>
+    </div>
+<?php endif; ?>
 <?php /* Warnings first: overlaps/exclusivity, then spare fuses to pack */ ?>
 <?php require __DIR__ . '/_schedule_notes.php'; /* Exklusiv / Betriebsurlaub (Migration 130) */ ?>
 <?php require __DIR__ . '/_spare_fuses.php'; /* Ersatzsicherungen (Migration 129) */ ?>
@@ -172,7 +238,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
                                 <p class="text-xs text-slate-500 dark:text-slate-400"><?= e($bookedBundle['description']) ?></p>
                             <?php endif; ?>
                         </div>
-                        <form method="post" action="/veranstaltungsbundles/<?= e($bookedBundle['id']) ?>/loeschen" data-confirm="<?= e(t('rentals.show.confirm_remove_bundle')) ?>" data-confirm-style="danger">
+                        <form method="post" action="/veranstaltungsbundles/<?= e($bookedBundle['id']) ?>/loeschen" data-confirm-key="rentals.bundle.delete" data-confirm="<?= e(t('rentals.show.confirm_remove_bundle')) ?>" data-confirm-style="danger">
                             <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                             <input type="hidden" name="rental_id" value="<?= e($rental->id) ?>">
                             <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"><?= e(t('rentals.show.remove')) ?></button>
@@ -196,7 +262,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
                                 <p class="text-xs text-slate-500 dark:text-slate-400"><?= e($bookedSet['description']) ?></p>
                             <?php endif; ?>
                         </div>
-                        <form method="post" action="/veranstaltungssets/<?= e($bookedSet['id']) ?>/loeschen" data-confirm="<?= e(t('rentals.show.confirm_remove_set')) ?>" data-confirm-style="danger">
+                        <form method="post" action="/veranstaltungssets/<?= e($bookedSet['id']) ?>/loeschen" data-confirm-key="rentals.set.delete" data-confirm="<?= e(t('rentals.show.confirm_remove_set')) ?>" data-confirm-style="danger">
                             <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                             <input type="hidden" name="rental_id" value="<?= e($rental->id) ?>">
                             <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"><?= e(t('rentals.show.remove')) ?></button>
@@ -216,7 +282,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
                     <div>
                         <p class="text-sm font-medium text-slate-800 dark:text-slate-200"><?= e($entry->displayName()) ?></p>
                         <p class="text-xs text-slate-400 dark:text-slate-500">
-                            <?= e(t('rentals.show.planned_label')) ?>: <?= $entry->item->quantity ?> · <?= e(t('rentals.show.issued_label')) ?>: <?= $entry->issuedCount ?>
+                            <?= e(t('rentals.show.planned_label')) ?>: <?= $entry->item->quantity ?><?= $entry->item->tourExtraQuantity > 0 ? ' (+' . $entry->item->tourExtraQuantity . ' an einzelnen Tourstops)' : '' ?> · <?= e(t('rentals.show.issued_label')) ?>: <?= $entry->issuedCount ?>
                             <?php if (($bundleRequiredByArticle[$entry->article->id] ?? 0) > 0): ?>
                                 · <?= e(t('rentals.show.of_which_bundle', ['count' => (string) $bundleRequiredByArticle[$entry->article->id]])) ?>
                             <?php endif; ?>
@@ -230,7 +296,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
                                    class="w-16 rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700">
                             <button type="submit" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-400"><?= e(t('rentals.show.change')) ?></button>
                         </form>
-                        <form method="post" action="/veranstaltungsposten/<?= e($entry->item->id) ?>/loeschen" data-confirm="<?= e(t('rentals.show.confirm_remove_item')) ?>" data-confirm-style="danger">
+                        <form method="post" action="/veranstaltungsposten/<?= e($entry->item->id) ?>/loeschen" data-confirm-key="rentals.item.delete" data-confirm="<?= e(t('rentals.show.confirm_remove_item')) ?>" data-confirm-style="danger">
                           <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                             <input type="hidden" name="rental_id" value="<?= e($rental->id) ?>">
                             <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"><?= e(t('rentals.show.remove')) ?></button>
@@ -412,7 +478,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
               <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                 <button type="submit" class="rounded-md bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700"><?= e(t('rentals.show.customer_checklist.send_now')) ?></button>
             </form>
-            <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/kundencheckliste/link/erneuern" data-confirm="<?= e(t('rentals.show.customer_checklist.confirm_regenerate')) ?>" data-confirm-style="danger">
+            <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/kundencheckliste/link/erneuern" data-confirm-key="rentals.customer_checklist.renew_link" data-confirm="<?= e(t('rentals.show.customer_checklist.confirm_regenerate')) ?>" data-confirm-style="danger">
               <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                 <button type="submit" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><?= e(t('rentals.show.customer_checklist.regenerate')) ?></button>
             </form>
@@ -499,7 +565,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
                 · Rabatt <?= e($voucherDiscountLabel) ?>
                 · eingelöst am <?= e($voucherRedemption->redeemedAt->format('d.m.Y')) ?>
             </p>
-            <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/gutschein/entfernen" data-confirm="Die Gutschein-Zuordnung wirklich aufheben? Der Gutschein selbst bleibt bestehen und kann danach erneut eingelöst werden.">
+            <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/gutschein/entfernen" data-confirm-key="rentals.voucher.remove" data-confirm="Die Gutschein-Zuordnung wirklich aufheben? Der Gutschein selbst bleibt bestehen und kann danach erneut eingelöst werden.">
                 <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                 <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400">Einlösung aufheben</button>
             </form>

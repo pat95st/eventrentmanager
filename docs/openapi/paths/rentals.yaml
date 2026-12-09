@@ -1,0 +1,974 @@
+# REST API v1 — rentals. Paths are referenced from ../openapi.yaml.
+/api/v1/rentals:
+  get:
+    tags:
+    - Events
+    summary: List events
+    description: |
+      Issuing and returning material: see `/rentals/{id}/issue-status`. The signature of the rental terms and the ID check of the
+      customer remain in the web interface.
+
+      **Scopes:** `rentals:read`
+    operationId: RentalsIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - name: customer_id
+      in: query
+      schema:
+        type: string
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/RentalResource
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Events
+    summary: Create event
+    description: |
+      **Scopes:** `rentals:write`
+    operationId: RentalsStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/RentalInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/RentalDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}:
+  get:
+    tags:
+    - Events
+    summary: Get event
+    description: |
+      **Scopes:** `rentals:read`
+    operationId: RentalsShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/RentalDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  patch:
+    tags:
+    - Events
+    summary: Update event
+    description: |
+      Partial update: fields not sent keep their value.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsUpdate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/RentalPatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/RentalDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Events
+    summary: Delete event
+    description: |
+      **Scopes:** `rentals:write`
+    operationId: RentalsDestroy
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/logistics:
+  patch:
+    tags:
+    - Events
+    summary: Update pickup and return
+    description: |
+      **Scopes:** `rentals:write`
+    operationId: RentalsUpdateLogistics
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/RentalLogisticsPatch
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/RentalDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/items:
+  post:
+    tags:
+    - Events
+    summary: Schedule article
+    description: |
+      Bundles and sets are resolved as in the web interface.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsAddItem
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/RentalItemInput
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/RentalDetailResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rental-items/{id}:
+  patch:
+    tags:
+    - Events
+    summary: Change quantity of an item
+    description: |
+      **Scopes:** `rentals:write`
+    operationId: RentalsUpdateItem
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/RentalItemPatch
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  delete:
+    tags:
+    - Events
+    summary: Remove item
+    description: |
+      **Scopes:** `rentals:write`
+    operationId: RentalsDeleteItem
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/technicians:
+  get:
+    tags:
+    - Events
+    summary: Technicians of an event
+    description: |
+      **Scopes:** `rentals:read`
+    operationId: RentalsTechnicians
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/RentalTechnicianEntry
+                meta:
+                  type: object
+                  properties:
+                    trade_ids:
+                      type: array
+                      items:
+                        type: string
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/issue-status:
+  get:
+    tags:
+    - Events
+    summary: Issue/return status of an event
+    description: |
+      State of the issue and return checklists (Ausgabe/Rücknahme): prerequisites (rental terms signed, ID of the customer checked),
+      per planned article the planned, issued and returned units, accessories and pre-issue checks still to confirm and free units,
+      and every issued unit.
+
+      **Scopes:** `rentals:read`
+    operationId: RentalsIssueStatus
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/IssueStatus
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/issued-items:
+  post:
+    tags:
+    - Events
+    summary: Issue a unit
+    description: |
+      Records that a unit was handed out for the event (Ausgabe-Checkliste), with the same checks as the web interface: rental terms
+      signed and ID of the customer checked (both only in the web interface), article planned for the event and not all units issued yet,
+      accessories and pre-issue checks of the item confirmed, unit not sold, not issued elsewhere, and its inspections valid (warnings
+      have to be confirmed and blocks released on the issue checklist of the web interface). Violations answer `422` with the reason.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsIssueUnit
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              inventory_number_id:
+                type: string
+                description: ID of the unit.
+              number:
+                type: string
+                description: Alternative to `inventory_number_id`, the inventory number as on the label (e.g. scanned).
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/IssuedUnit
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/issued-items/{id}:
+  delete:
+    tags:
+    - Events
+    summary: Undo the issue of a unit
+    description: |
+      Removes a wrongly recorded issue entry (the unit was not handed out). Returned units: undo the return first (`409`).
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsUnissueUnit
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '204':
+        $ref: ../components/common.yaml#/responses/NoContent
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rental-items/{id}/confirm-accessories:
+  post:
+    tags:
+    - Events
+    summary: Confirm accessories of an item
+    description: |
+      Confirms that the accessories of the planned article are complete (Zubehör-Prüfung); required before units of an article with
+      accessories can be issued.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsConfirmAccessories
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        $ref: ../components/common.yaml#/responses/Ok
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rental-items/{id}/confirm-pre-issue-checks:
+  post:
+    tags:
+    - Events
+    summary: Confirm pre-issue checks of an item
+    description: |
+      Confirms the pre-issue checks of the planned article (Vor-Ausgabe-Checks, e.g. "default show loaded"); required before units of an
+      article with such checks can be issued.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsConfirmPreIssueChecks
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        $ref: ../components/common.yaml#/responses/Ok
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/returns:
+  post:
+    tags:
+    - Events
+    summary: Return a unit
+    description: |
+      Records the return of an issued unit (Rückgabe-Checkliste) with the result of the function test. A failed function test opens an
+      RMA for the unit automatically.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsReturnUnit
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              issued_item_id:
+                type: string
+                description: ID of the issue entry.
+              inventory_number_id:
+                type: string
+                description: Alternative, the unit issued for this event.
+              number:
+                type: string
+                description: Alternative, the inventory number as on the label (e.g. scanned).
+              function_test_passed:
+                type: boolean
+                default: true
+                description: Result of the function test; `false` opens an RMA for the unit.
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  allOf:
+                  - $ref: ../components/common.yaml#/schemas/IssuedUnit
+                  - type: object
+                    properties:
+                      rma_created:
+                        type: boolean
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/issued-items/{id}/undo-return:
+  post:
+    tags:
+    - Events
+    summary: Undo the return of a unit
+    description: |
+      The unit counts as issued again. An RMA opened by a failed function test is kept.
+
+      **Scopes:** `rentals:write`
+    operationId: RentalsUndoReturn
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/IssuedUnit
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/packing-list.pdf:
+  get:
+    tags:
+    - Events
+    summary: Packing list as PDF
+    description: |
+      **Scopes:** `rentals:read`
+    operationId: RentalsPackingListPdf
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        $ref: ../components/common.yaml#/responses/Pdf
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/packing-list/email:
+  post:
+    tags:
+    - Events
+    summary: Send packing list by e-mail
+    description: |
+      Sends the document as a PDF attachment to `recipient_email` (the e-mail is archived as in the web interface).
+
+      **Scopes:** `rentals:read`, `email:send`
+    operationId: RentalsEmailPackingList
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    - email:send
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/generated.yaml#/EmailInput
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/common.yaml#/schemas/EmailResult
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+      '502':
+        $ref: ../components/common.yaml#/responses/MailFailed
+/api/v1/rentals/{id}/invoice:
+  post:
+    tags:
+    - Events
+    summary: Create invoice from event
+    description: |
+      Creates an invoice draft with the items of the event.
+
+      **Scopes:** `rentals:read`, `invoices:write`
+    operationId: RentalsCreateInvoice
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    - invoices:write
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/generated.yaml#/Invoice
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '409':
+        $ref: ../components/common.yaml#/responses/Conflict
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/calendar:
+  get:
+    tags:
+    - Events
+    summary: 'Calendar: events in a period'
+    description: |
+      Events overlapping the period (default: 30 days from `from`).
+
+      **Scopes:** `rentals:read`
+    operationId: RentalsCalendar
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/From
+    - $ref: ../components/common.yaml#/parameters/To
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/CalendarEntry
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/minute-programs:
+  get:
+    tags:
+    - Minute programs
+    summary: Minute programs of an event
+    description: |
+      **Scopes:** `minute_programs:read`
+    operationId: RentalsMinutePrograms
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - minute_programs:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/generated.yaml#/MinuteProgram
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/minute-programs/{id}:
+  get:
+    tags:
+    - Minute programs
+    summary: Minute program with program items
+    description: |
+      For the live state, see the run sheet or display interface.
+
+      **Scopes:** `minute_programs:read`
+    operationId: RentalsMinuteProgram
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - minute_programs:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/minute-program-templates:
+  get:
+    tags:
+    - Minute programs
+    summary: List templates
+    description: |
+      **Scopes:** `minute_programs:read`
+    operationId: ReportsMinuteProgramTemplates
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - minute_programs:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/generated.yaml#/MinuteProgramTemplate
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/minute-program-templates/{id}:
+  get:
+    tags:
+    - Minute programs
+    summary: Get template
+    description: |
+      **Scopes:** `minute_programs:read`
+    operationId: ReportsMinuteProgramTemplate
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - minute_programs:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  type: object
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests

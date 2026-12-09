@@ -14,7 +14,8 @@ final class SaveCableType implements CommandInterface
         public readonly ?string $id,
         public readonly string $name,
         public readonly ?string $description,
-        public readonly bool $requiresElectricalInspection,
+        /** @var string[] inspection type ids (migration 190) */
+        public readonly array $inspectionTypeIds,
         public readonly ?string $protectionClass,
         public readonly array $connectorIds,
         public readonly ?string $sortOrder = null,

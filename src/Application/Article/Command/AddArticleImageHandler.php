@@ -6,6 +6,7 @@ namespace App\Application\Article\Command;
 
 use App\Application\Command\CommandHandlerInterface;
 use App\Application\Command\CommandInterface;
+use App\Application\Image\UploadedImageOptimizer;
 use App\Domain\Article\ArticleImage;
 use App\Domain\Article\ArticleRepositoryInterface;
 use App\Domain\Exception\NotFoundException;
@@ -22,6 +23,7 @@ final class AddArticleImageHandler implements CommandHandlerInterface
     public function __construct(
         private readonly ArticleRepositoryInterface $articles,
         private readonly LocalFileStorage $fileStorage,
+        private readonly ?UploadedImageOptimizer $imageOptimizer = null,
     ) {
     }
 
@@ -46,6 +48,9 @@ final class AddArticleImageHandler implements CommandHandlerInterface
 
         $imageId = Uuid::v4();
         $stored = $this->fileStorage->storeUploadedFile($file, 'articles/' . $article->id, $imageId);
+        if ($this->imageOptimizer !== null) {
+            $stored = $this->imageOptimizer->optimizeStored($stored, 'articles/' . $article->id);
+        }
 
         $position = count($article->images);
         $image = new ArticleImage(

@@ -20,7 +20,7 @@ $discountLabel = static function (\App\Domain\Voucher\Voucher $voucher): string 
         <p class="py-12 text-center text-sm text-slate-500 dark:text-slate-400">Keine Gutscheine gefunden.</p>
     <?php else: ?>
         <div class="overflow-x-auto">
-        <table class="w-full min-w-[640px] table-fixed text-left text-sm">
+        <table class="w-full min-w-[640px] table-fixed text-left text-sm" data-responsive>
             <colgroup>
                 <col style="width: 20%">
                 <col style="width: 14%">
@@ -32,9 +32,9 @@ $discountLabel = static function (\App\Domain\Voucher\Voucher $voucher): string 
             <thead class="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 <tr>
                     <th class="break-words px-4 py-2.5">Code</th>
-                    <th class="break-words px-4 py-2.5">Rabatt</th>
-                    <th class="break-words px-4 py-2.5">Gültig</th>
-                    <th class="break-words px-4 py-2.5">Status</th>
+                    <th data-priority="2" class="break-words px-4 py-2.5">Rabatt</th>
+                    <th data-priority="3" class="break-words px-4 py-2.5">Gültig</th>
+                    <th data-priority="1" class="break-words px-4 py-2.5">Status</th>
                     <th class="break-words px-4 py-2.5">Notiz</th>
                     <th class="break-words px-4 py-2.5"></th>
                 </tr>
@@ -74,7 +74,7 @@ $discountLabel = static function (\App\Domain\Voucher\Voucher $voucher): string 
                         <td class="break-words px-4 py-3 text-right">
                             <a href="/gutscheine/<?= e($voucher->id) ?>/bearbeiten" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-400">Bearbeiten</a>
                             <?php if ($redemption === null): ?>
-                                <form method="post" action="/gutscheine/<?= e($voucher->id) ?>/loeschen" data-confirm="Diesen Gutschein wirklich löschen?" data-confirm-style="danger" class="mt-1">
+                                <form method="post" action="/gutscheine/<?= e($voucher->id) ?>/loeschen" data-confirm-key="vouchers.delete" data-confirm="Diesen Gutschein wirklich löschen?" data-confirm-style="danger" class="mt-1">
                                   <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                                     <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400">Löschen</button>
                                 </form>

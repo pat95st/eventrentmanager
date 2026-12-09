@@ -19,17 +19,17 @@ use function App\Infrastructure\Http\t;
         <p class="py-12 text-center text-sm text-slate-500 dark:text-slate-400"><?= e(t('articles.table.empty')) ?></p>
     <?php else: ?>
         <div class="overflow-x-auto">
-        <table class="w-full min-w-[640px] text-left text-sm">
+        <table class="w-full min-w-[640px] text-left text-sm" data-responsive>
             <thead class="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 <tr>
                     <th class="px-4 py-2.5"><?= e(t('articles.table.product_name')) ?></th>
-                    <th class="px-4 py-2.5"><?= e(t('articles.table.prefix')) ?></th>
-                    <th class="px-4 py-2.5"><?= e(t('articles.table.category')) ?></th>
-                    <th class="px-4 py-2.5 text-right"><?= e(t('articles.table.stock')) ?></th>
+                    <th data-priority="3" class="px-4 py-2.5"><?= e(t('articles.table.prefix')) ?></th>
+                    <th data-priority="2" class="px-4 py-2.5"><?= e(t('articles.table.category')) ?></th>
+                    <th data-priority="1" class="px-4 py-2.5 text-right"><?= e(t('articles.table.stock')) ?></th>
                     <th class="px-4 py-2.5"><?= e(t('articles.table.dimensions')) ?></th>
                     <th class="px-4 py-2.5"><?= e(t('articles.table.weight')) ?></th>
-                    <th class="px-4 py-2.5"><?= e(t('articles.table.electrical_inspection')) ?></th>
-                    <th class="px-4 py-2.5"><?= e(t('articles.table.billing')) ?></th>
+                    <th data-priority="5" class="px-4 py-2.5"><?= e(t('articles.table.electrical_inspection')) ?></th>
+                    <th data-priority="4" class="px-4 py-2.5"><?= e(t('articles.table.billing')) ?></th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -69,8 +69,9 @@ use function App\Infrastructure\Http\t;
                             <?= $article->weightValue !== null ? e($article->weightValue . ' ' . $article->weightUnit) : '–' ?>
                         </td>
                         <td class="px-4 py-3">
-                            <?php if ($article->requiresElectricalInspection): ?>
-                                <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700"><?= e(t('articles.table.electrical_inspection_required_short')) ?></span>
+                            <?php $inspectionNames = ($articleInspectionTypeNames ?? [])[$article->id] ?? []; ?>
+                            <?php if ($inspectionNames !== []): ?>
+                                <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700" title="<?= e(implode(', ', $inspectionNames)) ?>"><?= e(implode(', ', array_map(static fn ($n) => preg_replace('/ \(.*\)$/', '', $n), $inspectionNames))) ?></span>
                             <?php else: ?>
                                 <span class="text-xs text-slate-400 dark:text-slate-500">–</span>
                             <?php endif; ?>

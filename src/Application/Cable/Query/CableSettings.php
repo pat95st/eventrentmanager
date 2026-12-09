@@ -30,6 +30,7 @@ final class CableSettings
                 'name' => $type->name,
                 'connectors' => array_values($type->connectorIds),
                 'inspection' => $type->requiresInspection(),
+                'inspectionTypeIds' => $type->effectiveInspectionTypeIds(),
                 'multicore' => $type->isAnalogMulticore,
                 'protectionClass' => $type->protectionClass?->value,
             ];

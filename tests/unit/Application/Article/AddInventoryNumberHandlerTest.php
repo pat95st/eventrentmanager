@@ -43,7 +43,6 @@ final class AddInventoryNumberHandlerTest extends Unit
             heightUnits: null,
             installDepthCm: null,
             purchasePrice: null,
-            requiresElectricalInspection: false,
             protectionClass: null,
             hasFirmware: false,
             isBillable: true,

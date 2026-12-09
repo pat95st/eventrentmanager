@@ -1,0 +1,1365 @@
+# Shared parameters, responses and composite schemas of the REST API v1.
+parameters:
+  Id:
+    name: id
+    in: path
+    required: true
+    description: ID (UUID) of the resource.
+    schema:
+      type: string
+  ImageId:
+    name: imageId
+    in: path
+    required: true
+    schema:
+      type: string
+  Q:
+    name: q
+    in: query
+    description: 'Search term: case-insensitive substring in all top-level text fields.'
+    schema:
+      type: string
+  UpdatedSince:
+    name: updated_since
+    in: query
+    description: Only entries with `updated_at` ≥ this point in time (ISO 8601), e.g.
+      `2026-11-01T00:00:00+01:00`. For resources without `updated_at` → `400`.
+    schema:
+      type: string
+      format: date-time
+  Sort:
+    name: sort
+    in: query
+    description: Sort field (top-level field name), descending with a leading `-`,
+      e.g. `-updated_at`.
+    schema:
+      type: string
+  Page:
+    name: page
+    in: query
+    schema:
+      type: integer
+      minimum: 1
+      default: 1
+  PageSize:
+    name: page_size
+    in: query
+    schema:
+      type: integer
+      minimum: 1
+      maximum: 500
+      default: 100
+  From:
+    name: from
+    in: query
+    required: true
+    description: Start (Y-m-d).
+    schema:
+      type: string
+      format: date
+  To:
+    name: to
+    in: query
+    description: End (Y-m-d), default = `from`.
+    schema:
+      type: string
+      format: date
+responses:
+  NoContent:
+    description: Success, no response body.
+  Ok:
+    description: Success.
+    content:
+      application/json:
+        schema:
+          type: object
+          properties:
+            ok:
+              type: boolean
+              example: true
+  BadRequest:
+    description: Bad request (e.g. malformed JSON or unknown filter).
+    content:
+      application/json:
+        schema:
+          $ref: '#/schemas/Error'
+  Unauthorized:
+    description: No token, an unknown token or a deactivated token.
+    content:
+      application/json:
+        schema:
+          $ref: '#/schemas/Error'
+  Forbidden:
+    description: Scope missing, token is read only or the IP address is not allowed.
+    content:
+      application/json:
+        schema:
+          $ref: '#/schemas/Error'
+  NotFound:
+    description: Not found (or API disabled).
+    content:
+      application/json:
+        schema:
+          $ref: '#/schemas/Error'
+  Conflict:
+    description: Not possible in the current state (e.g. updating a finalized invoice).
+    content:
+      application/json:
+        schema:
+          $ref: '#/schemas/Error'
+  Unprocessable:
+    description: Validation error; `errors` names the fields.
+    content:
+      application/json:
+        schema:
+          $ref: '#/schemas/ValidationError'
+  TooManyRequests:
+    description: Rate limit exceeded. `Retry-After` gives the seconds until the next
+      minute.
+    headers:
+      Retry-After:
+        schema:
+          type: integer
+    content:
+      application/json:
+        schema:
+          $ref: '#/schemas/Error'
+  MailFailed:
+    description: Sending the e-mail failed (SMTP).
+    content:
+      application/json:
+        schema:
+          $ref: '#/schemas/Error'
+  Pdf:
+    description: PDF document.
+    content:
+      application/pdf:
+        schema:
+          type: string
+          format: binary
+  Xml:
+    description: E-invoice (XRechnung, UBL).
+    content:
+      application/xml:
+        schema:
+          type: string
+          format: binary
+schemas:
+  JsonRpcMessage:
+    type: object
+    required:
+    - jsonrpc
+    properties:
+      jsonrpc:
+        type: string
+        enum:
+        - '2.0'
+      id:
+        oneOf:
+        - type: string
+        - type: integer
+        description: Missing for notifications.
+      method:
+        type: string
+        enum:
+        - initialize
+        - ping
+        - tools/list
+        - tools/call
+        - notifications/initialized
+      params:
+        type: object
+  JsonRpcResponse:
+    type: object
+    properties:
+      jsonrpc:
+        type: string
+      id:
+        oneOf:
+        - type: string
+        - type: integer
+      result:
+        type: object
+        description: For `tools/call`, `content` (text with the JSON result), `structuredContent` and `isError`.
+      error:
+        type: object
+        properties:
+          code:
+            type: integer
+          message:
+            type: string
+  Error:
+    type: object
+    required:
+    - error
+    properties:
+      error:
+        type: string
+        example: Ungültiges oder deaktiviertes Token.
+  ValidationError:
+    type: object
+    required:
+    - error
+    - errors
+    properties:
+      error:
+        type: string
+        example: Die Eingaben sind ungültig.
+      errors:
+        type: object
+        additionalProperties:
+          type: string
+        example:
+          last_name: Pflichtfeld fehlt.
+  ListMeta:
+    type: object
+    required:
+    - page
+    - page_size
+    - total
+    - total_pages
+    properties:
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+  CustomerRef:
+    type: object
+    nullable: true
+    properties:
+      id:
+        type: string
+      customer_number:
+        type: string
+      display_name:
+        type: string
+  NamedRef:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+  InventoryNumberRef:
+    type: object
+    properties:
+      id:
+        type: string
+      number:
+        type: string
+  EmailResult:
+    type: object
+    properties:
+      ok:
+        type: boolean
+        example: true
+  ContactRow:
+    type: object
+    description: Contacts. Existing contacts keep their `id` if it is sent; contacts
+      not sent are removed.
+    required:
+    - name
+    properties:
+      id:
+        type: string
+      salutation:
+        type: string
+        enum:
+        - herr
+        - frau
+        - divers
+        - ''
+      name:
+        type: string
+      job_title:
+        type: string
+      phone:
+        type: string
+      email:
+        type: string
+      street:
+        type: string
+      address_line2:
+        type: string
+      postal_code:
+        type: string
+      city:
+        type: string
+  BundleComponentRow:
+    type: object
+    required:
+    - article_id
+    - quantity
+    properties:
+      article_id:
+        type: string
+      quantity:
+        type: string
+      alternative_ids:
+        type: string
+        description: Comma-separated article IDs of equivalent alternatives.
+  MixingConsoleInput:
+    type: object
+    description: >-
+      Mixing console details (Tonmischpult), required for articles of the
+      mixing console category. Only the fields of the chosen `type` are kept.
+      Analog: at least one input channel (`mic_inputs`, `stereo_inputs` or
+      `combo_inputs`). Digital: interfaces/cards reference a digital protocol
+      by id or name (Einstellungen › Digitale Protokolle). Counts are whole
+      numbers from 0 to 999, omitted counts are 0. In PATCH the object
+      replaces the whole mixing console.
+    required:
+    - type
+    properties:
+      type:
+        type: string
+        enum: [analog, digital]
+      mic_inputs:
+        type: integer
+        description: 'Analog: input channels with mic preamp.'
+      stereo_inputs:
+        type: integer
+        description: 'Analog: stereo inputs.'
+      combo_inputs:
+        type: integer
+        description: 'Analog: combo inputs.'
+      aux_pre:
+        type: integer
+        description: 'Analog: pre-fader aux sends.'
+      aux_post:
+        type: integer
+        description: 'Analog: post-fader aux sends.'
+      aux_switchable:
+        type: integer
+        description: 'Analog: switchable (pre/post) aux sends.'
+      subgroups:
+        type: integer
+        description: 'Analog: subgroups.'
+      has_mono_master:
+        type: boolean
+        description: 'Analog: mono master output.'
+      local_inputs:
+        type: integer
+        description: 'Digital: local analog inputs.'
+      local_outputs:
+        type: integer
+        description: 'Digital: local analog outputs.'
+      expansion_slots:
+        type: integer
+        description: 'Digital: number of expansion slots (needed for `cards`).'
+      expansion_slot_type:
+        type: string
+        description: 'Digital: slot designation, e.g. "Option slot" (max. 100 characters).'
+      interfaces:
+        type: array
+        description: 'Digital: built-in digital interfaces, one row per protocol.'
+        items:
+          type: object
+          required:
+          - protocol_id
+          properties:
+            protocol_id:
+              type: string
+              description: Protocol id or name, e.g. "Dante".
+            quantity:
+              type: integer
+              description: 1 to 99, default 1.
+      channels:
+        type: array
+        description: 'Digital: DSP channels.'
+        items:
+          type: object
+          required:
+          - kind
+          - quantity
+          properties:
+            kind:
+              type: string
+              enum: [input, aux, group, matrix, fx_return, main, other]
+            quantity:
+              type: integer
+            stereo:
+              type: boolean
+            label:
+              type: string
+              description: Manufacturer designation, e.g. "Mix Bus" (max. 100 characters).
+      cards:
+        type: array
+        description: 'Digital: expansion cards that fit the slots.'
+        items:
+          type: object
+          required:
+          - name
+          properties:
+            name:
+              type: string
+            protocol_id:
+              type: string
+              description: Protocol id or name (optional).
+            inputs:
+              type: integer
+            outputs:
+              type: integer
+            notes:
+              type: string
+      stageboxes:
+        type: array
+        description: 'Digital: compatible digital stageboxes (articles of the stagebox category). Their protocol must be offered by an interface or card.'
+        items:
+          type: object
+          required:
+          - article_id
+          properties:
+            article_id:
+              type: string
+            compatibility:
+              type: string
+              enum: [native, limited]
+              description: '`native` only for stageboxes of the same manufacturer; default `limited`.'
+  SetItemRow:
+    type: object
+    required:
+    - article_id
+    - quantity
+    properties:
+      article_id:
+        type: string
+      label:
+        type: string
+        readOnly: true
+      quantity:
+        type: string
+  SetRuleRow:
+    type: object
+    description: 'Time rule: `type` yearly (start/end as `DD.MM.`) or fixed period
+      (`Y-m-d`).'
+    properties:
+      type:
+        type: string
+      from_month_day:
+        type: string
+        example: 01.05.
+      to_month_day:
+        type: string
+        example: 30.09.
+      from_date:
+        type: string
+        format: date
+      to_date:
+        type: string
+        format: date
+  SetUpgradeRow:
+    type: object
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      price:
+        type: string
+      items:
+        type: array
+        items:
+          $ref: '#/schemas/SetItemRow'
+  DocumentItemRow:
+    type: object
+    description: Rental item.
+    required:
+    - article_id
+    - quantity
+    properties:
+      article_id:
+        type: string
+      article_name:
+        type: string
+        readOnly: true
+      quantity:
+        type: string
+      unit_price:
+        type: string
+        description: Price per day, decimal point.
+      line_note:
+        type: string
+      sort_order:
+        type: string
+      is_rental_item:
+        type: string
+        enum:
+        - '1'
+        - '0'
+        description: 'Invoices only: rental item (1) or sale/flat rate (0).'
+  LaborItemRow:
+    type: object
+    description: Labor time item.
+    required:
+    - labor_article_id
+    - hours
+    properties:
+      labor_article_id:
+        type: string
+      labor_article_name:
+        type: string
+        readOnly: true
+      labor_user_id:
+        type: string
+        description: Employee (optional).
+      hours:
+        type: string
+        description: Hours or days (see `labor_billing_unit`).
+      labor_billing_unit:
+        type: string
+        enum:
+        - hour
+        - day
+  TravelCostItemRow:
+    type: object
+    description: Travel costs of a tour (read only; taken over and edited in the web interface, "Fahrtkosten").
+    properties:
+      type:
+        type: string
+        enum:
+        - travel_cost
+      mode:
+        type: string
+        description: '`summary` (one line with all kilometres) or `itemized` (one line per trip).'
+        enum:
+        - summary
+        - itemized
+      trip_date:
+        type: string
+        format: date
+        nullable: true
+      description:
+        type: string
+      detail:
+        type: string
+        nullable: true
+        description: Second line, e.g. the route of the tour.
+      kilometers:
+        type: string
+      rate_per_km:
+        type: string
+        description: Price per km in EUR.
+      line_total:
+        type: string
+  SaleItemRow:
+    type: object
+    description: Sale item (offers only).
+    required:
+    - article_id
+    - source
+    properties:
+      article_id:
+        type: string
+      article_name:
+        type: string
+        readOnly: true
+      source:
+        type: string
+        enum:
+        - inventory_number
+        - stock
+        description: Specific unit from the rental pool or sales stock.
+      inventory_number_id:
+        type: string
+      quantity:
+        type: string
+      unit_price:
+        type: string
+      line_note:
+        type: string
+  FreeTextItemRow:
+    type: object
+    required:
+    - description
+    properties:
+      description:
+        type: string
+      quantity:
+        type: string
+      unit_price:
+        type: string
+      sort_order:
+        type: string
+      set_id:
+        type: string
+      set_upgrade_id:
+        type: string
+  SectionTextRow:
+    type: object
+    description: Section heading.
+    required:
+    - heading
+    properties:
+      heading:
+        type: string
+      sort_order:
+        type: string
+  PurchaseOrderItemRow:
+    type: object
+    required:
+    - article_id
+    - quantity
+    - unit_price
+    - target_type
+    properties:
+      article_id:
+        type: string
+      quantity:
+        type: string
+      unit_price:
+        type: string
+      target_type:
+        type: string
+        enum:
+        - rental_pool
+        - sale_stock
+  CustomerResource:
+    allOf:
+    - $ref: generated.yaml#/Customer
+    - type: object
+      properties:
+        display_name:
+          type: string
+        contacts:
+          type: array
+          items:
+            $ref: generated.yaml#/CustomerContact
+  ArticleResource:
+    allOf:
+    - $ref: generated.yaml#/Article
+    - type: object
+      description: Fields of the first API version are retained.
+      properties:
+        manufacturer:
+          type: string
+          nullable: true
+          description: Name of the manufacturer
+        category:
+          type: string
+          nullable: true
+          description: Name of the category
+        weight:
+          type: object
+          nullable: true
+          properties:
+            value:
+              type: string
+            unit:
+              type: string
+        billable:
+          type: boolean
+        active:
+          type: boolean
+        images:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              url:
+                type: string
+                example: /api/v1/articles/{id}/images/{imageId}
+        stock_count:
+          type: integer
+          nullable: true
+          description: 'Lists only: sales stock.'
+  InventoryNumberEntry:
+    allOf:
+    - $ref: generated.yaml#/InventoryNumber
+    - type: object
+      properties:
+        open_rma_count:
+          type: integer
+        total_rma_count:
+          type: integer
+        sold:
+          type: boolean
+        firmware_outdated:
+          type: boolean
+  InventoryNumberDetail:
+    allOf:
+    - $ref: generated.yaml#/InventoryNumber
+    - type: object
+      properties:
+        article:
+          $ref: '#/schemas/NamedRef'
+        manufacturer:
+          type: string
+        firmware_outdated:
+          type: boolean
+  ArticleDetailResource:
+    allOf:
+    - $ref: '#/schemas/ArticleResource'
+    - type: object
+      properties:
+        inventory_numbers:
+          type: array
+          items:
+            $ref: '#/schemas/InventoryNumberEntry'
+        bundle_components:
+          type: array
+          items:
+            $ref: '#/schemas/BundleComponentRow'
+  Availability:
+    type: object
+    description: Availability = number of active inventory numbers minus the quantity
+      scheduled per day.
+    properties:
+      article_id:
+        type: string
+      from:
+        type: string
+        format: date
+      to:
+        type: string
+        format: date
+      total:
+        type: integer
+        description: Active inventory numbers.
+      available:
+        type: integer
+        description: Minimum available over the whole period.
+      days:
+        type: array
+        items:
+          type: object
+          properties:
+            date:
+              type: string
+              format: date
+            reserved:
+              type: integer
+            available:
+              type: integer
+  ArticleSetResource:
+    allOf:
+    - $ref: generated.yaml#/ArticleSet
+    - type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/schemas/SetItemRow'
+        rules:
+          type: array
+          items:
+            $ref: '#/schemas/SetRuleRow'
+        upgrades:
+          type: array
+          items:
+            $ref: '#/schemas/SetUpgradeRow'
+  RentalResource:
+    allOf:
+    - $ref: generated.yaml#/Rental
+    - type: object
+      properties:
+        customer:
+          $ref: '#/schemas/CustomerRef'
+  CalendarEntry:
+    allOf:
+    - $ref: '#/schemas/RentalResource'
+    - type: object
+      properties:
+        material:
+          type: array
+          items:
+            type: string
+  RentalDetailResource:
+    allOf:
+    - $ref: '#/schemas/RentalResource'
+    - type: object
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+            - $ref: generated.yaml#/RentalItem
+            - type: object
+              properties:
+                article:
+                  $ref: '#/schemas/NamedRef'
+                issued_count:
+                  type: integer
+        issued_items:
+          type: array
+          items:
+            allOf:
+            - $ref: generated.yaml#/RentalIssuedItem
+            - type: object
+              properties:
+                inventory_number:
+                  $ref: '#/schemas/InventoryNumberRef'
+                article:
+                  $ref: '#/schemas/NamedRef'
+  IssuedUnit:
+    type: object
+    description: A unit (inventory number) recorded on the issue checklist of an event.
+    properties:
+      id:
+        type: string
+        description: ID of the issue entry (Ausgabe-Eintrag).
+      rental_id:
+        type: string
+      inventory_number:
+        $ref: '#/schemas/InventoryNumberRef'
+      article:
+        $ref: '#/schemas/NamedRef'
+      issued_at:
+        type: string
+        format: date-time
+      returned_at:
+        type: string
+        format: date-time
+        nullable: true
+      function_test_passed:
+        type: boolean
+        nullable: true
+        description: Result of the function test at return (`null` = not returned yet).
+  IssueStatus:
+    type: object
+    properties:
+      rental_id:
+        type: string
+      event_name:
+        type: string
+      start_date:
+        type: string
+        format: date
+      end_date:
+        type: string
+        format: date
+      customer:
+        $ref: '#/schemas/CustomerRef'
+      terms_signed_at:
+        type: string
+        format: date-time
+        nullable: true
+        description: Rental terms signed (web interface). Required before issuing.
+      customer_id_checked_at:
+        type: string
+        format: date-time
+        nullable: true
+        description: ID document of the customer checked (web interface). Required before issuing.
+      ready_to_issue:
+        type: boolean
+        description: Terms signed and ID checked.
+      totals:
+        type: object
+        properties:
+          planned:
+            type: integer
+          issued:
+            type: integer
+          returned:
+            type: integer
+      items:
+        type: array
+        items:
+          type: object
+          properties:
+            rental_item_id:
+              type: string
+            article:
+              $ref: '#/schemas/NamedRef'
+            planned:
+              type: integer
+              description: Units to issue (incl. extra units of tour stops).
+            issued:
+              type: integer
+            returned:
+              type: integer
+            open_to_issue:
+              type: integer
+            open_to_return:
+              type: integer
+            accessories:
+              type: array
+              items:
+                type: object
+                properties:
+                  quantity:
+                    type: integer
+                  description:
+                    type: string
+            accessories_confirmed:
+              type: boolean
+              nullable: true
+              description: '`null` = the article has no accessories.'
+            pre_issue_checks:
+              type: array
+              items:
+                type: string
+            pre_issue_checks_confirmed:
+              type: boolean
+              nullable: true
+              description: '`null` = the article has no pre-issue checks.'
+            available_units:
+              type: array
+              description: Up to 20 active units that are not issued at the moment (inspection blocks are checked when issuing).
+              items:
+                $ref: '#/schemas/InventoryNumberRef'
+      issued_items:
+        type: array
+        items:
+          $ref: '#/schemas/IssuedUnit'
+  RentalTechnicianEntry:
+    allOf:
+    - $ref: generated.yaml#/RentalTechnician
+    - type: object
+      properties:
+        user:
+          $ref: '#/schemas/NamedRef'
+        trade_names:
+          type: array
+          items:
+            type: string
+  OfferResource:
+    allOf:
+    - $ref: generated.yaml#/Offer
+    - type: object
+      properties:
+        customer:
+          $ref: '#/schemas/CustomerRef'
+  OfferDetailResource:
+    allOf:
+    - $ref: generated.yaml#/Offer
+    - type: object
+      properties:
+        customer:
+          $ref: '#/schemas/CustomerRef'
+        contact:
+          type: object
+          allOf:
+          - $ref: generated.yaml#/CustomerContact
+          nullable: true
+        totals:
+          $ref: generated.yaml#/DocumentTotals
+        items:
+          type: array
+          items:
+            $ref: '#/schemas/DocumentItemRow'
+        labor_items:
+          type: array
+          items:
+            $ref: '#/schemas/LaborItemRow'
+        sale_items:
+          type: array
+          items:
+            $ref: '#/schemas/SaleItemRow'
+        free_text_items:
+          type: array
+          items:
+            $ref: '#/schemas/FreeTextItemRow'
+        section_texts:
+          type: array
+          items:
+            $ref: '#/schemas/SectionTextRow'
+        travel_cost_items:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/schemas/TravelCostItemRow'
+  OrderConfirmationResource:
+    allOf:
+    - $ref: generated.yaml#/OrderConfirmation
+    - type: object
+      properties:
+        customer:
+          $ref: '#/schemas/CustomerRef'
+  OrderConfirmationDetailResource:
+    allOf:
+    - $ref: generated.yaml#/OrderConfirmation
+    - type: object
+      properties:
+        customer:
+          $ref: '#/schemas/CustomerRef'
+        contact:
+          type: object
+          allOf:
+          - $ref: generated.yaml#/CustomerContact
+          nullable: true
+        totals:
+          $ref: generated.yaml#/DocumentTotals
+        items:
+          type: array
+          items:
+            $ref: '#/schemas/DocumentItemRow'
+        free_text_items:
+          type: array
+          items:
+            $ref: '#/schemas/FreeTextItemRow'
+        section_texts:
+          type: array
+          items:
+            $ref: '#/schemas/SectionTextRow'
+        travel_cost_items:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/schemas/TravelCostItemRow'
+  InvoiceResource:
+    allOf:
+    - $ref: generated.yaml#/Invoice
+    - type: object
+      properties:
+        customer:
+          $ref: '#/schemas/CustomerRef'
+  InvoiceDetailResource:
+    allOf:
+    - $ref: generated.yaml#/Invoice
+    - type: object
+      properties:
+        customer:
+          $ref: '#/schemas/CustomerRef'
+        contact:
+          type: object
+          allOf:
+          - $ref: generated.yaml#/CustomerContact
+          nullable: true
+        totals:
+          $ref: generated.yaml#/DocumentTotals
+        items:
+          type: array
+          items:
+            $ref: '#/schemas/DocumentItemRow'
+        labor_items:
+          type: array
+          items:
+            $ref: '#/schemas/LaborItemRow'
+        free_text_items:
+          type: array
+          items:
+            $ref: '#/schemas/FreeTextItemRow'
+        section_texts:
+          type: array
+          items:
+            $ref: '#/schemas/SectionTextRow'
+        travel_cost_items:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/schemas/TravelCostItemRow'
+  InvoiceCorrectionResource:
+    allOf:
+    - $ref: generated.yaml#/InvoiceCorrection
+    - type: object
+      properties:
+        invoice_number:
+          type: string
+          nullable: true
+        customer_name:
+          type: string
+          nullable: true
+  InvoiceCorrectionDetailResource:
+    allOf:
+    - $ref: generated.yaml#/InvoiceCorrection
+    - type: object
+      properties:
+        invoice_number:
+          type: string
+          nullable: true
+        invoice_net_total:
+          type: number
+        invoice_gross_total:
+          type: number
+  DunningNoticeResource:
+    allOf:
+    - $ref: generated.yaml#/DunningNotice
+    - type: object
+      properties:
+        invoice_number:
+          type: string
+          nullable: true
+        customer:
+          $ref: '#/schemas/CustomerRef'
+  ReceiptResource:
+    allOf:
+    - $ref: generated.yaml#/Receipt
+    - type: object
+      properties:
+        supplier:
+          type: object
+          allOf:
+          - $ref: '#/schemas/NamedRef'
+          nullable: true
+        file_url:
+          type: string
+          example: /api/v1/receipts/{id}/file
+  ReceiptDetailResource:
+    allOf:
+    - $ref: '#/schemas/ReceiptResource'
+    - type: object
+      properties:
+        inventory_numbers:
+          type: array
+          items:
+            type: object
+  PurchaseOrderResource:
+    allOf:
+    - $ref: generated.yaml#/PurchaseOrder
+    - type: object
+      properties:
+        supplier:
+          type: object
+          allOf:
+          - $ref: '#/schemas/NamedRef'
+          nullable: true
+  PurchaseOrderDetailResource:
+    allOf:
+    - $ref: '#/schemas/PurchaseOrderResource'
+    - type: object
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+            - $ref: generated.yaml#/PurchaseOrderItem
+            - type: object
+              properties:
+                article:
+                  $ref: '#/schemas/NamedRef'
+  LedgerEntry:
+    allOf:
+    - $ref: generated.yaml#/AccountTransaction
+    - type: object
+      properties:
+        amount:
+          type: number
+          description: Amount in euros (income positive).
+        balance_after:
+          type: number
+          nullable: true
+  LedgerMeta:
+    type: object
+    properties:
+      account:
+        $ref: generated.yaml#/BankAccount
+      period:
+        type: string
+        enum:
+        - monat
+        - jahr
+        - jahre
+      from:
+        type: string
+        format: date
+      to:
+        type: string
+        format: date
+      start_balance:
+        type: number
+        nullable: true
+      end_balance:
+        type: number
+        nullable: true
+      income:
+        type: number
+      expense:
+        type: number
+      current_balance:
+        type: number
+        nullable: true
+  CaseResource:
+    allOf:
+    - $ref: generated.yaml#/CaseItem
+    - type: object
+      properties:
+        manufacturer:
+          type: string
+        inventory_numbers:
+          type: array
+          items:
+            type: object
+  RackResource:
+    allOf:
+    - $ref: generated.yaml#/Rack
+    - type: object
+      properties:
+        manufacturer:
+          type: string
+          nullable: true
+        exemplar_count:
+          type: integer
+  RackDetailResource:
+    allOf:
+    - $ref: generated.yaml#/Rack
+    - type: object
+      properties:
+        manufacturer:
+          type: string
+          nullable: true
+        exemplars:
+          type: array
+          items:
+            type: object
+  RmaResource:
+    allOf:
+    - $ref: generated.yaml#/Rma
+    - type: object
+      properties:
+        inventory_number:
+          $ref: '#/schemas/InventoryNumberRef'
+        article:
+          $ref: '#/schemas/NamedRef'
+        manufacturer:
+          type: string
+        document_count:
+          type: integer
+  RmaDetailResource:
+    allOf:
+    - $ref: generated.yaml#/Rma
+    - type: object
+      properties:
+        documents:
+          type: array
+          items:
+            type: object
+        receipts:
+          type: array
+          items:
+            type: object
+        package_photos:
+          type: array
+          items:
+            type: object
+  InspectionResource:
+    allOf:
+    - $ref: generated.yaml#/Inspection
+    - type: object
+      properties:
+        valid_until:
+          type: string
+          format: date
+          nullable: true
+        violations:
+          type: array
+          items:
+            type: string
+  RecentInspectionResource:
+    allOf:
+    - $ref: '#/schemas/InspectionResource'
+    - type: object
+      properties:
+        inventory_number:
+          type: string
+        article_label:
+          type: string
+  InspectionType:
+    type: object
+    description: Inspection type with the values to record.
+    properties:
+      id:
+        type: string
+      system_key:
+        type: string
+        nullable: true
+      name:
+        type: string
+      description:
+        type: string
+        nullable: true
+      interval_months:
+        type: integer
+        nullable: true
+      due_soon_days:
+        type: integer
+      on_fail_block:
+        type: boolean
+      on_fail_create_rma:
+        type: boolean
+      on_fail_rma_kind:
+        type: string
+        nullable: true
+      on_fail_notify:
+        type: boolean
+      on_expired:
+        type: string
+        enum:
+        - allow
+        - warn
+        - block
+      is_active:
+        type: boolean
+      regulation_ids:
+        type: array
+        items:
+          type: string
+      right_ids:
+        type: array
+        items:
+          type: string
+      fields:
+        type: array
+        items:
+          type: object
+          properties:
+            id:
+              type: string
+            label:
+              type: string
+            field_type:
+              type: string
+              enum:
+              - number
+              - boolean
+              - text
+            unit:
+              type: string
+              nullable: true
+            min_value:
+              type: string
+              nullable: true
+            max_value:
+              type: string
+              nullable: true
+            expected_bool:
+              type: boolean
+              nullable: true
+            protection_classes:
+              type: array
+              items:
+                type: string
+            class_limits:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  min:
+                    type: string
+                    nullable: true
+                  max:
+                    type: string
+                    nullable: true
+            is_required:
+              type: boolean
+            is_active:
+              type: boolean
+            sort_order:
+              type: integer
+  RecentInspection:
+    allOf:
+    - $ref: generated.yaml#/ElectricalInspection
+    - type: object
+      properties:
+        inventory_number:
+          type: string
+        article_label:
+          type: string
+  SaleResource:
+    allOf:
+    - $ref: generated.yaml#/Sale
+    - type: object
+      properties:
+        article:
+          type: object
+          allOf:
+          - $ref: '#/schemas/NamedRef'
+          nullable: true
+        customer:
+          $ref: '#/schemas/CustomerRef'

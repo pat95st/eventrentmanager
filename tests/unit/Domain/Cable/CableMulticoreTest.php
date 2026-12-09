@@ -19,7 +19,7 @@ final class CableMulticoreTest extends Unit
 
     public function testMulticoreTypeOverridesStoredInspectionFlag(): void
     {
-        $this->assertFalse((new CableType('t', 'Multicore', null, true, null, [], isAnalogMulticore: true))->requiresInspection());
-        $this->assertTrue((new CableType('t', 'H07RN-F', null, true, null, []))->requiresInspection());
+        $this->assertFalse((new CableType('t', 'Multicore', null, ['el'], null, [], isAnalogMulticore: true))->requiresInspection());
+        $this->assertTrue((new CableType('t', 'H07RN-F', null, ['el'], null, []))->requiresInspection());
     }
 }

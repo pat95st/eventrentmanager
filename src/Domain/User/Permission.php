@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\User;
 
 /**
- * Die vier Rechte, die einem Benutzer beliebig kombiniert zugewiesen werden
+ * Die Rechte, die einem Benutzer beliebig kombiniert zugewiesen werden
  * können (Mehrfachauswahl, siehe User::$permissions). "Administration"
  * schließt fachlich alle übrigen Rechte ein — das wird NICHT zusätzlich in
  * der Datenbank gespeichert, sondern zentral in User::has() geprüft, damit
@@ -23,13 +23,21 @@ enum Permission: string
     // zur Veranstaltungsplanung als zur Material-Logistik gehören, siehe
     // architektur-und-setup.md Abschnitt „Minutenprogramme“).
     case Minutenprogramme = 'minutenprogramme';
-    // Nur Elektroprüfungen erfassen (Nutzerwunsch); der Benutzer wird dabei
-    // automatisch als Prüfer eingetragen. Artikelverwaltung darf das auch.
-    case Elektropruefung = 'elektropruefung';
+    // Inspections (migration 190, formerly "Elektroprüfung"): open the
+    // inspection menu and see inspections and due dates. Recording a type
+    // additionally needs one of its inspection rights (see
+    // App\Application\Inspection\InspectionAccess); the user is entered as
+    // inspector automatically.
+    case Pruefungen = 'pruefungen';
     // Techniker (Migration 134): sieht nur Veranstaltungen, für die er
     // angefragt oder eingeplant ist (ohne Abrechnungsdaten), kann dort
     // Ausgabe/Rückgabe machen und RMA-Vorgänge anlegen.
     case Techniker = 'techniker';
+    // Driver's logbook (migration 183): "Fahrer" records own trips,
+    // "Fahrtenbuch verwalten" sees and edits all trips and configures the
+    // logbook settings of the vehicles.
+    case Fahrer = 'fahrer';
+    case FahrtenbuchVerwalten = 'fahrtenbuch_verwalten';
 
     public function label(): string
     {
@@ -39,14 +47,16 @@ enum Permission: string
             self::Kundenverwaltung => 'Kundenverwaltung',
             self::AusgabeRuecknahme => 'Ausgabe und Rücknahme',
             self::Minutenprogramme => 'Minutenprogramme',
-            self::Elektropruefung => 'Elektroprüfung',
+            self::Pruefungen => 'Prüfungen',
             self::Techniker => 'Techniker',
+            self::Fahrer => 'Fahrer',
+            self::FahrtenbuchVerwalten => 'Fahrtenbuch verwalten',
         };
     }
 
     /** @return Permission[] Alle Rechte in fester Anzeigereihenfolge. */
     public static function all(): array
     {
-        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Elektropruefung, self::Techniker];
+        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten];
     }
 }

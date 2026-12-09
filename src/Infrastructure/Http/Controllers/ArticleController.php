@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Http\Controllers;
 
 use App\Application\Article\Command\AddArticleAccessory;
+use App\Application\Article\Command\AddArticleAdImageToGallery;
 use App\Application\Article\Command\AddArticleImage;
 use App\Application\Article\Command\AddArticlePreIssueCheck;
 use App\Application\Article\Command\AddFirmwareVersion;
@@ -67,6 +68,9 @@ use App\Infrastructure\Pdf\PriceListPdfGenerator;
 
 final class ArticleController
 {
+    /** Upper limit for creating several inventory numbers in one go. */
+    public const MAX_INVENTORY_BATCH = 50;
+
     public function __construct(
         private readonly CommandBus $commands,
         private readonly QueryBus $queries,
@@ -77,7 +81,37 @@ final class ArticleController
         private readonly CustomerRepositoryInterface $customers,
         // Bundles (Migration 107): Bestandteile fürs Formular/die Detailseite.
         private readonly ?\App\Domain\Article\ArticleBundleComponentRepositoryInterface $bundleComponents = null,
+        // Inspections (migration 190): assigned inspection types of the article.
+        private readonly ?\App\Domain\Inspection\InspectionTypeRepositoryInterface $inspectionTypes = null,
+        private readonly ?\App\Domain\Inspection\InspectionAssignmentRepositoryInterface $inspectionAssignments = null,
     ) {
+    }
+
+    /**
+     * Inspections (migration 190): names of the assigned inspection types.
+     *
+     * @param string[] $articleIds
+     * @return array<string, string[]> article id => type names (with interval if article specific)
+     */
+    private function inspectionTypeNames(array $articleIds): array
+    {
+        if ($this->inspectionTypes === null || $this->inspectionAssignments === null || $articleIds === []) {
+            return [];
+        }
+        $names = [];
+        foreach ($this->inspectionTypes->findAll() as $type) {
+            $names[$type->id] = $type->name;
+        }
+        $result = [];
+        foreach ($this->inspectionAssignments->forArticles($articleIds) as $articleId => $assignments) {
+            foreach ($assignments as $typeId => $interval) {
+                if (isset($names[$typeId])) {
+                    $result[$articleId][] = $names[$typeId] . ($interval !== null ? ' (' . \App\Domain\Inspection\InspectionType::formatInterval($interval) . ')' : '');
+                }
+            }
+        }
+
+        return $result;
     }
 
     /** Exportiert die Preisliste (abrechenbare Artikel × Einsatztage-Staffelung) als PDF-Download. */
@@ -356,6 +390,8 @@ final class ArticleController
             // "New article > Analog multicore" only if a multicore cable type exists (migration 157).
             'hasAnalogMulticoreCableType' => $this->firstAnalogMulticoreCableTypeId() !== null,
             'articles' => $result->items,
+            // Inspections (migration 190): names of the assigned inspection types per article.
+            'articleInspectionTypeNames' => $this->inspectionTypeNames(array_map(static fn ($item) => $item->article->id, $result->items)),
             'manufacturers' => $manufacturers,
             'categories' => $categories,
             'search' => $search ?? '',
@@ -465,7 +501,8 @@ final class ArticleController
             weightUnit: $this->nullIfEmpty($request->input('weight_unit')),
             dimensions: $request->input('dimensions'),
             purchasePrice: $this->nullIfEmpty($request->input('purchase_price')),
-            requiresElectricalInspection: $request->input('requires_electrical_inspection') !== null,
+            inspectionTypeIds: $request->input('inspection_types_submitted') !== null ? $request->inputArray('inspection_type_ids') : null,
+            inspectionIntervals: $request->inputMap('inspection_intervals'),
             protectionClass: $this->nullIfEmpty($request->input('protection_class')),
             isBillable: $request->input('is_billable') !== null,
             dailyRentalPrice: $this->nullIfEmpty($request->input('daily_rental_price')),
@@ -569,8 +606,40 @@ final class ArticleController
         $saleStockLots = $this->stockLots->findByArticle($id);
         $saleCustomers = $this->customers->findAll();
 
+        // Paginate the inventory number list (page/pageSize like every other list).
+        // An inventory number opened for editing always lands on its own page.
+        $inventoryTotal = count($detail->inventoryNumbers);
+        $inventoryPageSize = Pagination::pageSize($request, CurrentUser::get());
+        $inventoryTotalPages = max(1, (int) ceil($inventoryTotal / $inventoryPageSize));
+        $inventoryPage = min(Pagination::page($request), $inventoryTotalPages);
+        if ($editInventoryId !== null) {
+            foreach ($detail->inventoryNumbers as $index => $entry) {
+                if ($entry->inventoryNumber->id === $editInventoryId) {
+                    $inventoryPage = intdiv($index, $inventoryPageSize) + 1;
+                    break;
+                }
+            }
+        }
+        $editInventoryEntry = null;
+        foreach ($detail->inventoryNumbers as $entry) {
+            if ($entry->inventoryNumber->id === $editInventoryId) {
+                $editInventoryEntry = $entry;
+                break;
+            }
+        }
+
         echo View::page('articles/show', [
             'detail' => $detail,
+            'articleInspectionTypeNames' => $this->inspectionTypeNames([$detail->article->id])[$detail->article->id] ?? [],
+            'inventoryPageEntries' => array_slice($detail->inventoryNumbers, ($inventoryPage - 1) * $inventoryPageSize, $inventoryPageSize),
+            'inventoryPage' => $inventoryPage,
+            'inventoryPageSize' => $inventoryPageSize,
+            'inventoryTotalPages' => $inventoryTotalPages,
+            'inventoryListQuery' => array_diff_key(
+                array_map(static fn ($value) => is_scalar($value) ? (string) $value : '', $request->query),
+                ['page' => true, 'pageSize' => true, 'edit_inventory' => true],
+            ),
+            'editInventoryEntry' => $editInventoryEntry,
             'bundleComponentRows' => $detail->article->isBundle ? $this->bundleComponentRows($detail->article->id) : [],
             'containingBundles' => $this->containingBundles($detail->article->id),
             // Stromverteiler (Migration 117)
@@ -588,7 +657,7 @@ final class ArticleController
             'networkAddForm' => $detail->article->isBundle ? null : $this->queries->ask(new \App\Application\Network\Query\GetInventoryNumberNetworkForm($id)),
             'networkEditForm' => $detail->article->isBundle || $editInventoryId === null ? null : $this->queries->ask(new \App\Application\Network\Query\GetInventoryNumberNetworkForm($id, $editInventoryId)),
             // Power planning (migration 159)
-            'inputPowerW' => $detail->article->isBundle ? null : $this->queries->ask(new \App\Application\PowerPlan\Query\GetArticleInputPower($id)),
+            'articlePower' => $detail->article->isBundle ? null : $this->queries->ask(new \App\Application\PowerPlan\Query\GetArticleInputPower($id)),
             'editAccessoryId' => $editAccessoryId,
             'editPreIssueCheckId' => $editPreIssueCheckId,
             'suppliers' => $suppliers,
@@ -675,7 +744,8 @@ final class ArticleController
             weightUnit: $this->nullIfEmpty($request->input('weight_unit')),
             dimensions: $request->input('dimensions'),
             purchasePrice: $this->nullIfEmpty($request->input('purchase_price')),
-            requiresElectricalInspection: $request->input('requires_electrical_inspection') !== null,
+            inspectionTypeIds: $request->input('inspection_types_submitted') !== null ? $request->inputArray('inspection_type_ids') : null,
+            inspectionIntervals: $request->inputMap('inspection_intervals'),
             protectionClass: $this->nullIfEmpty($request->input('protection_class')),
             isBillable: $request->input('is_billable') !== null,
             dailyRentalPrice: $this->nullIfEmpty($request->input('daily_rental_price')),
@@ -747,7 +817,7 @@ final class ArticleController
             return;
         }
         try {
-            $this->commands->dispatch(new \App\Application\PowerPlan\Command\SetArticleInputPower($articleId, $request->input('input_power_w')));
+            $this->commands->dispatch(new \App\Application\PowerPlan\Command\SetArticleInputPower($articleId, $request->input('input_power_w'), $request->input('avg_power_w')));
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
         }
@@ -756,7 +826,7 @@ final class ArticleController
     /** @return array<string, string> input power for re-rendering the form after validation errors */
     private function inputPowerOld(Request $request): array
     {
-        return $request->input('input_power_section') === '1' ? ['input_power_w' => (string) $request->input('input_power_w', '')] : [];
+        return $request->input('input_power_section') === '1' ? ['input_power_w' => (string) $request->input('input_power_w', ''), 'avg_power_w' => (string) $request->input('avg_power_w', '')] : [];
     }
 
     /** @return array<string, bool> network checkboxes for re-rendering the form after validation errors */
@@ -824,21 +894,74 @@ final class ArticleController
         Response::redirect('/artikel/' . $id);
     }
 
+    /**
+     * Upload one or more article images (multi-select or drag and drop).
+     *
+     * Accepts "images[]" (multiple) as well as the legacy single field "image".
+     * The drag-and-drop zone on the article page sends one file per fetch()
+     * request (X-Requested-With) so large batches stay within
+     * post_max_size/max_file_uploads; those requests get a JSON response
+     * instead of a redirect with flash messages.
+     */
     public function uploadImage(Request $request): void
     {
         $articleId = $request->param('id');
-        $file = $request->file('image');
+        $ajax = $request->ajax;
 
-        if ($file !== null) {
+        $files = $request->fileList('images');
+        if ($files === [] && ($single = $request->file('images') ?? $request->file('image')) !== null) {
+            $files = [$single];
+        }
+
+        if ($files === []) {
+            if ($ajax) {
+                Response::json(['added' => 0, 'errors' => [t('articles.show.images_flash_none_selected')]], 422);
+
+                return;
+            }
+            Flash::error(t('articles.show.images_flash_none_selected'));
+            Response::redirect('/artikel/' . $articleId);
+
+            return;
+        }
+
+        $added = 0;
+        $errors = [];
+        foreach ($files as $file) {
+            if ($file['error'] !== UPLOAD_ERR_OK) {
+                $errors[] = $file['name'] . ': ' . t('articles.show.images_upload_failed');
+                continue;
+            }
             try {
                 $this->commands->dispatch(new AddArticleImage($articleId, $file));
+                $added++;
             } catch (ValidationException $e) {
-                Flash::error(implode(' ', $e->errors()));
+                $errors[] = $file['name'] . ': ' . implode(' ', $e->errors());
             } catch (NotFoundException $e) {
+                if ($ajax) {
+                    Response::json(['added' => $added, 'errors' => [$e->getMessage()]], 404);
+
+                    return;
+                }
                 Response::notFound($e->getMessage());
 
                 return;
             }
+        }
+
+        if ($ajax) {
+            Response::json(['added' => $added, 'errors' => $errors], $added === 0 ? 422 : 200);
+
+            return;
+        }
+
+        if ($added > 0) {
+            Flash::success($added === 1
+                ? t('articles.show.images_flash_added_one')
+                : t('articles.show.images_flash_added_many', ['count' => (string) $added]));
+        }
+        if ($errors !== []) {
+            Flash::error(implode(' ', $errors));
         }
 
         Response::redirect('/artikel/' . $articleId);
@@ -958,11 +1081,36 @@ final class ArticleController
         $storageLocation = $this->nullIfEmpty($request->input('storage_location'));
         $installedFirmwareVersionId = $this->nullIfEmpty($request->input('installed_firmware_version_id'));
 
+        // Batch creation from the modal: the same details are applied to every
+        // new number. Network addresses are unique per device, so they are only
+        // accepted when exactly one number is created.
+        $rawQuantity = trim((string) ($request->input('quantity') ?? '1'));
+        if ($rawQuantity === '') {
+            $rawQuantity = '1';
+        }
+        if (preg_match('/^\d+$/', $rawQuantity) !== 1 || (int) $rawQuantity < 1 || (int) $rawQuantity > self::MAX_INVENTORY_BATCH) {
+            Flash::error(t('articles.show.inventory_batch_invalid_quantity', ['max' => (string) self::MAX_INVENTORY_BATCH]));
+            Response::redirect('/artikel/' . $articleId);
+
+            return;
+        }
+        $quantity = (int) $rawQuantity;
+        $networkInterfaces = $quantity === 1 ? $this->networkInterfacesFromRequest($request) : null;
+
+        $created = 0;
         try {
-            $this->commands->dispatch(new AddInventoryNumber($articleId, $acquisitionDate, $supplierId, $receiptId, $purchasePriceOverride, $storageLocation, $installedFirmwareVersionId, $this->networkInterfacesFromRequest($request)));
-            Flash::success('Inventurnummer wurde angelegt.');
+            for ($i = 0; $i < $quantity; $i++) {
+                $this->commands->dispatch(new AddInventoryNumber($articleId, $acquisitionDate, $supplierId, $receiptId, $purchasePriceOverride, $storageLocation, $installedFirmwareVersionId, $networkInterfaces));
+                $created++;
+            }
+            Flash::success($created === 1
+                ? 'Inventurnummer wurde angelegt.'
+                : t('articles.show.inventory_batch_created', ['count' => (string) $created]));
         } catch (ValidationException $e) {
-            Flash::error(implode(' ', $e->errors()));
+            // Validation runs before anything is saved, so a failure normally
+            // happens on the first number; report partial success otherwise.
+            $prefix = $created > 0 ? t('articles.show.inventory_batch_partial', ['count' => (string) $created]) . ' ' : '';
+            Flash::error($prefix . implode(' ', $e->errors()));
         } catch (NotFoundException $e) {
             Response::notFound($e->getMessage());
 
@@ -999,7 +1147,7 @@ final class ArticleController
             Flash::success('Inventurnummer wurde aktualisiert.');
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
-            Response::redirect('/artikel/' . $articleId . '?edit_inventory=' . $inventoryNumberId);
+            Response::redirect($this->inventoryListUrl($articleId, $request, ['edit_inventory' => $inventoryNumberId]));
 
             return;
         } catch (NotFoundException $e) {
@@ -1008,7 +1156,27 @@ final class ArticleController
             return;
         }
 
-        Response::redirect('/artikel/' . $articleId);
+        Response::redirect($this->inventoryListUrl($articleId, $request));
+    }
+
+    /**
+     * Article page URL that returns to the inventory number list on the page
+     * the form was submitted from (hidden fields "page"/"pageSize").
+     *
+     * @param array<string, string> $extra
+     */
+    private function inventoryListUrl(string $articleId, Request $request, array $extra = []): string
+    {
+        $params = [];
+        foreach (['page', 'pageSize'] as $key) {
+            $value = $request->input($key, '') ?? '';
+            if (preg_match('/^[1-9]\d{0,5}$/', $value) === 1) {
+                $params[$key] = $value;
+            }
+        }
+        $query = http_build_query($params + $extra);
+
+        return '/artikel/' . $articleId . ($query !== '' ? '?' . $query : '') . '#inventurnummern';
     }
 
     /**
@@ -1044,7 +1212,7 @@ final class ArticleController
             Flash::error($e->getMessage());
         }
 
-        Response::redirect('/artikel/' . $articleId);
+        Response::redirect($this->inventoryListUrl($articleId, $request));
     }
 
     public function addFirmwareVersion(Request $request): void
@@ -1207,9 +1375,27 @@ final class ArticleController
         $count = (int) ($request->input('count', '1') ?? '1');
         $includeArticleName = $request->input('include_article_name') === '1';
         $includeProperties = $request->input('include_properties') === '1';
+        $includePrice = $request->input('include_price') === '1';
+        $priceAsFrom = $request->input('price_as_from') === '1';
+        $useGalleryImages = $request->input('use_gallery_images') === '1';
+        // The photo selection only applies while gallery images are used.
+        if (!$useGalleryImages) {
+            $sourceArticleImageId = null;
+        }
 
         try {
-            $ids = $this->commands->dispatch(new GenerateArticleAdImage($articleId, $format, $sourceArticleImageId, $additionalInstructions, $count, $includeArticleName, $includeProperties));
+            $ids = $this->commands->dispatch(new GenerateArticleAdImage(
+                $articleId,
+                $format,
+                $sourceArticleImageId,
+                $additionalInstructions,
+                $count,
+                $includeArticleName,
+                $includeProperties,
+                $includePrice,
+                $useGalleryImages,
+                $priceAsFrom,
+            ));
             $generated = is_array($ids) ? count($ids) : 1;
             Flash::success($generated === 1
                 ? t('articles.show.ad_images_flash_generated')
@@ -1238,6 +1424,23 @@ final class ArticleController
             Flash::success($generated === 1
                 ? t('articles.show.ad_images_flash_refined')
                 : t('articles.show.ad_images_flash_refined_many', ['count' => (string) $generated]));
+        } catch (ValidationException $e) {
+            Flash::error(implode(' ', $e->errors()));
+        } catch (NotFoundException $e) {
+            Flash::error($e->getMessage());
+        }
+
+        Response::redirect('/artikel/' . $articleId);
+    }
+
+    public function addAdImageToGallery(Request $request): void
+    {
+        $imageId = $request->param('id');
+        $articleId = $request->input('article_id', '') ?? '';
+
+        try {
+            $this->commands->dispatch(new AddArticleAdImageToGallery($imageId));
+            Flash::success(t('articles.show.ad_images_flash_added_to_gallery'));
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
         } catch (NotFoundException $e) {
@@ -1407,6 +1610,9 @@ final class ArticleController
             // Stromverteiler (Migration 117): Angaben direkt im Artikelformular.
             'powerDistributor' => $article !== null && !$article->isBundle ? $this->queries->ask(new \App\Application\PowerDistributor\Query\GetPowerDistributor($article->id)) : null,
             'powerDistributorCategoryId' => $this->queries->ask(new \App\Application\Category\Query\GetPowerDistributorCategoryId()),
+            // Inspections (migration 190)
+            'inspectionTypes' => $this->inspectionTypes?->findAll() ?? [],
+            'articleInspectionAssignments' => $article !== null ? ($this->inspectionAssignments?->forArticle($article->id) ?? []) : [],
             // Leitungen (Migration 125): Typ, Länge, Steckverbinder direkt im Artikelformular.
             'cable' => $article !== null && !$article->isBundle ? $this->articleCable($article->id) : null,
             'cableCategoryId' => $this->queries->ask(new \App\Application\Category\Query\GetCableCategoryId()),
@@ -1421,8 +1627,8 @@ final class ArticleController
             'mixingConsoleFormData' => $this->mixingConsoleFormData(),
             // Networks (migration 155): network interface of the article
             'networkOverview' => $article !== null && !$article->isBundle ? $this->queries->ask(new \App\Application\Network\Query\GetArticleNetworkOverview($article->id)) : null,
-            // Power planning (migration 159): input power of the device
-            'inputPowerW' => $article !== null && !$article->isBundle ? $this->queries->ask(new \App\Application\PowerPlan\Query\GetArticleInputPower($article->id)) : null,
+            // Power planning (migrations 159, 173): peak and average power of the device
+            'articlePower' => $article !== null && !$article->isBundle ? $this->queries->ask(new \App\Application\PowerPlan\Query\GetArticleInputPower($article->id)) : null,
         ], activeNav: 'articles', title: $bundleMode ? ($article !== null ? t('articles.bundle.edit') : t('articles.bundle.new')) : ($article !== null ? t('articles.edit') : t('articles.new')));
     }
 
@@ -1439,7 +1645,8 @@ final class ArticleController
             'weight_unit' => $command->weightUnit,
             'dimensions' => $command->dimensions,
             'purchase_price' => $command->purchasePrice,
-            'requires_electrical_inspection' => $command->requiresElectricalInspection,
+            'inspection_type_ids' => $command->inspectionTypeIds,
+            'inspection_intervals' => $command->inspectionIntervals,
             'protection_class' => $command->protectionClass,
             'is_billable' => $command->isBillable,
             'daily_rental_price' => $command->dailyRentalPrice,

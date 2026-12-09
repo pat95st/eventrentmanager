@@ -91,16 +91,16 @@ $rows = $detail->orderedRows();
     </div>
     <div class="flex flex-wrap items-center gap-3">
         <?php if ($status === \App\Domain\Invoice\InvoiceStatus::Draft): ?>
-            <form method="post" action="/rechnungen/<?= e($invoice->id) ?>/versenden" data-confirm="<?= e(t('invoices.show.confirm_mark_sent')) ?>">
+            <form method="post" action="/rechnungen/<?= e($invoice->id) ?>/versenden" data-confirm-key="invoices.send" data-confirm="<?= e(t('invoices.show.confirm_mark_sent')) ?>">
                 <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                 <button type="submit" class="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"><?= e(t('invoices.show.mark_sent')) ?></button>
             </form>
             <a href="/rechnungen/<?= e($invoice->id) ?>/bearbeiten" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><?= e(t('common.edit')) ?></a>
-            <form method="post" action="/rechnungen/<?= e($invoice->id) ?>/stornieren" data-confirm="<?= e(t('invoices.show.confirm_cancel')) ?>" data-confirm-style="danger">
+            <form method="post" action="/rechnungen/<?= e($invoice->id) ?>/stornieren" data-confirm-key="invoices.cancel" data-confirm="<?= e(t('invoices.show.confirm_cancel')) ?>" data-confirm-style="danger">
                 <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                 <button type="submit" class="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-950/40"><?= e(t('invoices.show.mark_cancelled')) ?></button>
             </form>
-            <form method="post" action="/rechnungen/<?= e($invoice->id) ?>/loeschen" data-confirm="<?= e(t('invoices.show.confirm_delete')) ?>" data-confirm-style="danger">
+            <form method="post" action="/rechnungen/<?= e($invoice->id) ?>/loeschen" data-confirm-key="invoices.delete" data-confirm="<?= e(t('invoices.show.confirm_delete')) ?>" data-confirm-style="danger">
                 <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                 <button type="submit" class="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-950/40"><?= e(t('common.delete')) ?></button>
             </form>
@@ -227,17 +227,17 @@ $rows = $detail->orderedRows();
 <div class="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
     <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300"><?= e(t('invoices.show.items_title')) ?></h2>
 
-    <?php if ($rows === []): ?>
+    <?php if ($rows === [] && $detail->travelCosts === null): ?>
         <p class="text-sm text-slate-500 dark:text-slate-400"><?= e(t('invoices.show.no_items')) ?></p>
     <?php else: ?>
         <div class="overflow-x-auto">
-        <table class="w-full min-w-[480px] text-left text-sm">
+        <table class="w-full min-w-[480px] text-left text-sm" data-responsive>
             <thead class="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <tr>
                     <th class="px-2 py-2"><?= e(t('invoices.show.article_col')) ?></th>
-                    <th class="px-2 py-2"><?= e(t('invoices.show.quantity_col')) ?></th>
-                    <th class="px-2 py-2"><?= e(t('invoices.show.unit_price_col')) ?></th>
-                    <th class="px-2 py-2 text-right"><?= e(t('invoices.show.line_total_col')) ?></th>
+                    <th data-priority="3" class="px-2 py-2"><?= e(t('invoices.show.quantity_col')) ?></th>
+                    <th data-priority="2" class="px-2 py-2"><?= e(t('invoices.show.unit_price_col')) ?></th>
+                    <th data-priority="1" class="px-2 py-2 text-right"><?= e(t('invoices.show.line_total_col')) ?></th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -380,6 +380,7 @@ $rows = $detail->orderedRows();
                         <td class="px-2 py-1 text-right text-slate-700 dark:text-slate-300">+<?= number_format((float) $invoice->shippingAmount, 2, ',', '.') ?> €</td>
                     </tr>
                 <?php endif; ?>
+                <?php $travelCosts = $detail->travelCosts; require __DIR__ . '/../partials/travel_cost_rows.php'; ?>
                 <?php if ($isSmallBusiness): ?>
                     <tr class="border-t border-slate-200 dark:border-slate-700">
                         <td class="px-2 py-2 font-semibold text-slate-800 dark:text-slate-200" colspan="3"><?= e(t('invoices.show.grand_total')) ?></td>
@@ -407,6 +408,15 @@ $rows = $detail->orderedRows();
         </div>
     <?php endif; ?>
 </div>
+
+<?php
+$travelCosts = $detail->travelCosts;
+$travelCostDocType = \App\Domain\TravelCost\TravelCostDocumentType::Invoice;
+$travelCostDocId = $detail->invoice->id;
+$travelCostEditable = $detail->invoice->isEditable();
+$travelCostTourId = $linkedRental !== null && $linkedRental->isTour ? $linkedRental->id : null;
+require __DIR__ . '/../partials/travel_cost_panel.php';
+?>
 
 <?php if ($detail->invoice->closingText !== null && trim($detail->invoice->closingText) !== ''): ?>
 <div class="mt-6 rounded-lg border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">

@@ -122,6 +122,41 @@ $techTelegram = (string) $val('technician_telegram', $technicianProfile?->telegr
         <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">"Administration" schließt automatisch alle übrigen Rechte ein. "Techniker" sieht nur Veranstaltungen, für die er angefragt oder eingeplant ist – ohne Abrechnungsdaten.</p>
     </div>
 
+    <?php
+    /** @var \App\Domain\Inspection\InspectionRight[] $inspectionRights */
+    $inspectionRights ??= [];
+    /** @var array<string, ?\DateTimeImmutable> $userInspectionRights */
+    $userInspectionRights ??= [];
+    $selectedInspectionRights = array_key_exists('inspection_rights', $old) ? (array) $old['inspection_rights'] : array_keys($userInspectionRights);
+    $inspectionRightUntil = array_key_exists('inspection_right_until', $old)
+        ? (array) $old['inspection_right_until']
+        : array_map(static fn (?\DateTimeImmutable $d) => $d?->format('Y-m-d') ?? '', $userInspectionRights);
+    ?>
+    <?php if ($inspectionRights !== []): ?>
+        <!-- Inspection rights (migration 190) -->
+        <fieldset class="space-y-2 rounded-md border border-slate-200 p-4 dark:border-slate-700">
+            <legend class="px-1 text-sm font-semibold text-slate-800 dark:text-slate-200">Prüfrechte</legend>
+            <input type="hidden" name="inspection_rights_submitted" value="1">
+            <p class="text-xs text-slate-500 dark:text-slate-400">Welche Prüfungen dieser Benutzer erfassen darf (zusätzlich zum Recht „Prüfungen“). Optional mit Datum, bis zu dem die Befähigung gilt.</p>
+            <?php foreach ($inspectionRights as $inspectionRight): ?>
+                <?php $isSelectedRight = in_array($inspectionRight->id, $selectedInspectionRights, true); ?>
+                <?php if (!$inspectionRight->isActive && !$isSelectedRight) { continue; } ?>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="flex min-w-[14rem] flex-1 items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                        <input type="checkbox" name="inspection_rights[]" value="<?= e($inspectionRight->id) ?>" <?= $isSelectedRight ? 'checked' : '' ?>>
+                        <?= e($inspectionRight->name) ?><?= $inspectionRight->isActive ? '' : ' (deaktiviert)' ?>
+                    </label>
+                    <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        befähigt bis
+                        <input type="date" name="inspection_right_until[<?= e($inspectionRight->id) ?>]" value="<?= e((string) ($inspectionRightUntil[$inspectionRight->id] ?? '')) ?>"
+                               class="rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700">
+                    </label>
+                </div>
+            <?php endforeach; ?>
+            <?php if (isset($errors['inspection_rights'])): ?><p class="text-xs text-red-600 dark:text-red-400"><?= e($errors['inspection_rights']) ?></p><?php endif; ?>
+        </fieldset>
+    <?php endif; ?>
+
     <!-- Techniker (Migration 134): nur sichtbar, wenn das Recht angehakt ist -->
     <fieldset id="technician-fields" class="space-y-3 rounded-md border border-slate-200 p-4 dark:border-slate-700" <?= in_array('techniker', $selectedPermissions, true) ? '' : 'hidden' ?>>
         <legend class="px-1 text-sm font-semibold text-slate-800 dark:text-slate-200">Techniker</legend>

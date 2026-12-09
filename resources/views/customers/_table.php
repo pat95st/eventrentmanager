@@ -22,15 +22,15 @@ $canCreateDocuments = \App\Infrastructure\Http\Auth\CurrentUser::get()?->has(\Ap
         <div class="overflow-x-auto">
         <!-- Wie die Artikelliste: automatische Spaltenbreiten, Mindestbreite und
              waagerechtes Scrollen auf kleinen Bildschirmen (Wrapper overflow-x-auto). -->
-        <table class="w-full text-left text-sm" style="min-width:860px">
+        <table class="w-full text-left text-sm" style="min-width:860px" data-responsive>
             <thead class="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 <tr>
                     <th class="whitespace-nowrap px-4 py-2.5"><?= e(t('customers.table.number')) ?></th>
-                    <th class="whitespace-nowrap px-4 py-2.5"><?= e(t('customers.table.type')) ?></th>
-                    <th class="whitespace-nowrap px-4 py-2.5"><?= e(t('customers.table.name')) ?></th>
-                    <th class="whitespace-nowrap px-4 py-2.5"><?= e(t('customers.table.address')) ?></th>
-                    <th class="whitespace-nowrap px-4 py-2.5"><?= e(t('common.phone')) ?></th>
-                    <th class="whitespace-nowrap px-4 py-2.5"><?= e(t('common.email')) ?></th>
+                    <th data-priority="5" class="whitespace-nowrap px-4 py-2.5"><?= e(t('customers.table.type')) ?></th>
+                    <th data-priority="1" class="whitespace-nowrap px-4 py-2.5"><?= e(t('customers.table.name')) ?></th>
+                    <th data-priority="4" class="whitespace-nowrap px-4 py-2.5"><?= e(t('customers.table.address')) ?></th>
+                    <th data-priority="2" class="whitespace-nowrap px-4 py-2.5"><?= e(t('common.phone')) ?></th>
+                    <th data-priority="3" class="whitespace-nowrap px-4 py-2.5"><?= e(t('common.email')) ?></th>
                     <th class="whitespace-nowrap px-4 py-2.5"></th>
                 </tr>
             </thead>
@@ -101,7 +101,7 @@ $canCreateDocuments = \App\Infrastructure\Http\Auth\CurrentUser::get()?->has(\Ap
                                         <?php if ($canCreateDocuments): ?>
                                             <a role="menuitem" href="/veranstaltungen?kunde=<?= e(rawurlencode($customer->id)) ?>" class="block px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"><?= e(t('customers.quick_actions.show_rentals')) ?></a>
                                         <?php endif; ?>
-                                        <form method="post" action="/kunden/<?= e($customer->id) ?>/loeschen" data-confirm="<?= e(t('customers.confirm_delete')) ?>" data-confirm-style="danger" data-confirm-ok="<?= e(t('customers.quick_actions.delete')) ?>"<?= \App\Infrastructure\Http\StorageFolderForm::deleteQuestionAttributes(\App\Domain\DocumentStorage\StorageFolderOwnerType::Customer, $customer->id) ?>>
+                                        <form method="post" action="/kunden/<?= e($customer->id) ?>/loeschen" data-confirm-key="customers.delete" data-confirm="<?= e(t('customers.confirm_delete')) ?>" data-confirm-style="danger" data-confirm-ok="<?= e(t('customers.quick_actions.delete')) ?>"<?= \App\Infrastructure\Http\StorageFolderForm::deleteQuestionAttributes(\App\Domain\DocumentStorage\StorageFolderOwnerType::Customer, $customer->id) ?>>
                                             <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                                             <button type="submit" class="block w-full px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"><?= e(t('common.delete')) ?></button>
                                         </form>

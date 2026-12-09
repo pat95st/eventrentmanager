@@ -76,13 +76,13 @@ $filterLabel = function (\App\Domain\Calendar\Calendar $calendar) use ($categori
 <div class="space-y-6">
     <!-- Kalenderliste -->
     <div class="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-        <table class="w-full min-w-[720px] text-left text-sm">
+        <table class="w-full min-w-[720px] text-left text-sm" data-responsive>
             <thead class="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 <tr>
                     <th class="px-4 py-2.5"><?= e(t('settings.calendars.column.name')) ?></th>
                     <th class="px-4 py-2.5"><?= e(t('settings.calendars.column.filter')) ?></th>
-                    <th class="px-4 py-2.5"><?= e(t('settings.calendars.column.status')) ?></th>
-                    <th class="px-4 py-2.5 text-right"><?= e(t('settings.calendars.column.actions')) ?></th>
+                    <th data-priority="1" class="px-4 py-2.5"><?= e(t('settings.calendars.column.status')) ?></th>
+                    <th data-priority="0" class="px-4 py-2.5 text-right"><?= e(t('settings.calendars.column.actions')) ?></th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -118,7 +118,7 @@ $filterLabel = function (\App\Domain\Calendar\Calendar $calendar) use ($categori
                                     </form>
                                 <?php endif; ?>
                                 <?php if ($calendar->kind === CalendarKind::Rental): ?>
-                                    <form method="post" action="/einstellungen/kalender/<?= e($calendar->id) ?>/loeschen" data-confirm="<?= e(t('settings.calendars.confirm_delete')) ?>" data-confirm-style="danger">
+                                    <form method="post" action="/einstellungen/kalender/<?= e($calendar->id) ?>/loeschen" data-confirm-key="settings.calendars.delete" data-confirm="<?= e(t('settings.calendars.confirm_delete')) ?>" data-confirm-style="danger">
                                         <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                                         <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"><?= e(t('settings.calendars.delete')) ?></button>
                                     </form>
@@ -234,7 +234,7 @@ $filterLabel = function (\App\Domain\Calendar\Calendar $calendar) use ($categori
         </form>
 
         <?php if ($signingSettings->certificateFilename !== null && !$signingSettings->isSelfSigned): ?>
-            <form method="post" action="/einstellungen/kalender/signatur/loeschen" class="mt-3" data-confirm="<?= e(t('settings.calendars.signing.confirm_delete')) ?>" data-confirm-style="danger">
+            <form method="post" action="/einstellungen/kalender/signatur/loeschen" class="mt-3" data-confirm-key="settings.calendars.signature.delete" data-confirm="<?= e(t('settings.calendars.signing.confirm_delete')) ?>" data-confirm-style="danger">
                 <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                 <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"><?= e(t('settings.calendars.signing.delete')) ?></button>
             </form>

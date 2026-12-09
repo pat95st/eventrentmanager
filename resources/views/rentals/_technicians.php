@@ -60,7 +60,11 @@ $uncovered = $technicianTeam->uncoveredTradeNames();
                 <div class="py-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <span class="text-sm font-medium text-slate-800 dark:text-slate-200"><?= e($u?->displayName() ?? 'Gelöschter Benutzer') ?></span>
+                            <?php if ($u !== null): ?>
+                                <a href="/techniker/<?= e(rawurlencode($u->id)) ?>" class="text-sm font-medium text-slate-800 hover:underline dark:text-slate-200"><?= e($u->displayName()) ?></a>
+                            <?php else: ?>
+                                <span class="text-sm font-medium text-slate-800 dark:text-slate-200">Gelöschter Benutzer</span>
+                            <?php endif; ?>
                             <span class="ml-1 rounded-full px-2 py-0.5 text-xs font-medium" style="<?= $a->status->badgeStyle() ?>"><?= e($a->status->label()) ?></span>
                             <span class="block text-xs text-slate-400 dark:text-slate-500">
                                 <?= $a->status === RentalTechnicianStatus::Requested ? 'angefragt am ' . e($a->requestedAt->format('d.m.Y H:i')) . ($a->reminderCount > 0 ? ' · ' . $a->reminderCount . '× erinnert' : '') : '' ?>
@@ -82,7 +86,7 @@ $uncovered = $technicianTeam->uncoveredTradeNames();
                                     <button type="submit" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-400">Erneut anfragen</button>
                                 </form>
                             <?php endif; ?>
-                            <form method="post" action="/veranstaltungs-techniker/<?= e($a->id) ?>/loeschen" data-confirm="<?= e(($u?->displayName() ?? 'Techniker') . ' von der Veranstaltung entfernen?') ?>" data-confirm-style="danger">
+                            <form method="post" action="/veranstaltungs-techniker/<?= e($a->id) ?>/loeschen" data-confirm-key="rentals.technician.delete" data-confirm="<?= e(($u?->displayName() ?? 'Techniker') . ' von der Veranstaltung entfernen?') ?>" data-confirm-style="danger">
                                 <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
                                 <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400">Entfernen</button>
                             </form>

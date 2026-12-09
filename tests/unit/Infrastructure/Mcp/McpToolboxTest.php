@@ -267,6 +267,12 @@ final class McpToolboxTest extends Unit
             $console = $toolbox->find($tool)->definition()['inputSchema']['properties']['mixing_console'];
             $this->assertSame(['type'], $console['required'], $tool . ' offers the mixing console details');
             $this->assertSame(['analog', 'digital'], $console['properties']['type']['enum']);
+            $properties = $toolbox->find($tool)->definition()['inputSchema']['properties'];
+            $this->assertSame(['cable_type_id', 'length', 'connector_a_id', 'connector_b_id'], $properties['cable']['required'], $tool . ' offers the cable details');
+            $this->assertSame(['protocol_id'], $properties['digital_stagebox']['required'], $tool . ' offers the stagebox details');
+            $this->assertSame(['inlet_type'], $properties['power_distributor']['required'], $tool . ' offers the power distributor details');
+            $this->assertContains('cee_red_32', $properties['power_distributor']['properties']['inlet_type']['enum']);
+            $this->assertSame(['rcd', 'mcb', 'rcbo', 'fuse'], $properties['power_distributor']['properties']['devices']['items']['properties']['type']['enum']);
         }
 
         $result = $toolbox->find('create_article')->call(['name' => 'K12.2', 'manufacturer_id' => 'm1', 'prefix' => 'K12', 'daily_rental_price' => '25.00'], $context);
@@ -276,10 +282,51 @@ final class McpToolboxTest extends Unit
         $toolbox->find('create_article')->call(['name' => 'MG10', 'manufacturer_id' => 'm1', 'prefix' => 'MG', 'mixing_console' => ['type' => 'analog', 'mic_inputs' => 4]], $context);
         $this->assertSame(['type' => 'analog', 'mic_inputs' => 4], $articles->body['mixing_console'], 'passed on to the REST API');
 
+        $cable = ['cable_type_id' => 'H07RN-F 3G2,5', 'length' => 10, 'connector_a_id' => 'Schuko Stecker', 'connector_b_id' => 'Schuko Kupplung'];
+        $toolbox->find('create_article')->call(['name' => '', 'manufacturer_id' => 'm1', 'prefix' => 'KAB', 'cable' => $cable], $context);
+        $this->assertSame($cable, $articles->body['cable'], 'passed on to the REST API');
+
         $unit = $toolbox->find('add_inventory_number')->call(['article_id' => 'a1', 'storage_location' => 'Regal 3'], $context);
         $this->assertSame(['id' => 'a1'], $articles->params);
         $this->assertSame(['storage_location' => 'Regal 3'], $articles->body);
         $this->assertSame('K12-0001', $unit['number']);
+    }
+
+    public function testCableTypesAndProtocolsCanBeListed(): void
+    {
+        $articles = new class () {
+            /** @var array<string, mixed> */
+            public array $query = [];
+
+            public function cableTypes(ApiRequest $request): ApiResponse
+            {
+                $this->query = $request->query;
+
+                return ApiResponse::json(['data' => [[
+                    'id' => 't1',
+                    'name' => 'H07RN-F 3G2,5',
+                    'description' => null,
+                    'is_analog_multicore' => false,
+                    'requires_inspection' => true,
+                    'connectors' => [['id' => 'c1', 'name' => 'Schuko Stecker']],
+                ]], 'meta' => ['total' => 1, 'total_pages' => 1]]);
+            }
+
+            public function digitalProtocols(ApiRequest $request): ApiResponse
+            {
+                return ApiResponse::json(['data' => [['id' => 'p1', 'name' => 'Dante', 'is_ip_based' => true]], 'meta' => ['total' => 1, 'total_pages' => 1]]);
+            }
+        };
+        $toolbox = new McpToolbox(['articles' => $articles]);
+        $context = $this->context([ApiScope::ArticlesRead]);
+
+        $types = $toolbox->find('list_cable_types')->call(['query' => 'H07'], $context);
+        $this->assertSame('H07', $articles->query['q']);
+        $this->assertSame([['id' => 't1', 'name' => 'H07RN-F 3G2,5', 'is_analog_multicore' => false, 'connectors' => [['id' => 'c1', 'name' => 'Schuko Stecker']]]], $types['items']);
+        $this->assertFalse($types['has_more']);
+
+        $protocols = $toolbox->find('list_digital_protocols')->call([], $context);
+        $this->assertSame([['id' => 'p1', 'name' => 'Dante']], $protocols['items']);
     }
 
     public function testIssueUnitsReportsFailuresPerUnit(): void

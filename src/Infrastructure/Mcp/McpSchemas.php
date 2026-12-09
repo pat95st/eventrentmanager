@@ -193,6 +193,9 @@ final class McpSchemas
                 'alternative_ids' => $string('Comma-separated article ids of equivalent alternatives.'),
             ], ['article_id', 'quantity']) + ['description' => 'Component of a bundle article (only with is_bundle).'],
             'MixingConsoleInput' => self::mixingConsole(),
+            'CableInput' => self::cable(),
+            'DigitalStageboxInput' => self::digitalStagebox(),
+            'PowerDistributorInput' => self::powerDistributor(),
             'SectionTextRow' => self::object([
                 'heading' => $string(),
                 'sort_order' => $number('Position in the document.'),
@@ -246,5 +249,82 @@ final class McpSchemas
                 'compatibility' => ['type' => 'string', 'enum' => ['native', 'limited'], 'description' => '"native" only for stageboxes of the same manufacturer; default "limited".'],
             ], ['article_id'])],
         ], ['type']) + ['description' => 'Mixing console details (Tonmischpult). Required when category_id is the mixing console category. In update_article it replaces the whole mixing console.'];
+    }
+
+    /**
+     * "cable" of create_article/update_article (CableInput in common.yaml).
+     *
+     * @return array<string, mixed>
+     */
+    private static function cable(): array
+    {
+        $multicore = static fn (string $description): array => ['type' => 'integer', 'minimum' => 0, 'maximum' => 999, 'description' => 'Analog multicore types only: ' . $description];
+
+        return self::object([
+            'cable_type_id' => ['type' => 'string', 'description' => 'Cable type id or name (see list_cable_types).'],
+            'length' => ['type' => 'number', 'minimum' => 0.1, 'maximum' => 1000, 'description' => 'Length in metres.'],
+            'connector_a_id' => ['type' => 'string', 'description' => 'Connector id or name of end A; must be allowed for the cable type (see list_cable_types).'],
+            'connector_b_id' => ['type' => 'string', 'description' => 'Connector id or name of end B; must be allowed for the cable type.'],
+            'multicore_sends' => $multicore('number of sends.'),
+            'multicore_returns' => $multicore('number of returns (sends + returns at least 1).'),
+            'multicore_on_drum' => ['type' => 'boolean', 'description' => 'Analog multicore types only: wound on a cable drum.'],
+            'multicore_has_harting' => ['type' => 'boolean', 'description' => 'Analog multicore types only: Harting connectors.'],
+        ], ['cable_type_id', 'length', 'connector_a_id', 'connector_b_id']) + ['description' => 'Cable details (Leitungen). Required when category_id is the cable category. The manufacturer is then always "Generisch" and an empty name is generated from type, length and connectors. In update_article it replaces the cable details.'];
+    }
+
+    /**
+     * "digital_stagebox" of create_article/update_article (DigitalStageboxInput in common.yaml).
+     *
+     * @return array<string, mixed>
+     */
+    private static function digitalStagebox(): array
+    {
+        $count = static fn (string $description): array => ['type' => 'integer', 'minimum' => 0, 'maximum' => 999, 'description' => $description];
+
+        return self::object([
+            'protocol_id' => ['type' => 'string', 'description' => 'Digital protocol id or name, e.g. "Dante" (see list_digital_protocols).'],
+            'inputs_xlr' => $count('XLR inputs.'),
+            'inputs_combo' => $count('Combo inputs.'),
+            'outputs_analog' => $count('Analog outputs.'),
+            'outputs_aes' => $count('AES/EBU outputs. The stagebox needs at least one input or output.'),
+        ], ['protocol_id']) + ['description' => 'Digital stagebox details (Digitale Stagebox). Required when category_id is the digital stagebox category. In update_article it replaces the stagebox details.'];
+    }
+
+    /**
+     * "power_distributor" of create_article/update_article (PowerDistributorInput in common.yaml).
+     *
+     * @return array<string, mixed>
+     */
+    private static function powerDistributor(): array
+    {
+        $connectors = array_map(static fn (\App\Domain\PowerDistributor\ConnectorType $c): string => $c->value, \App\Domain\PowerDistributor\ConnectorType::cases());
+        $phase = ['type' => 'string', 'enum' => \App\Domain\PowerDistributor\ProtectiveDevice::PHASES];
+
+        return self::object([
+            'inlet_type' => ['type' => 'string', 'enum' => $connectors, 'description' => 'Inlet connector (cee_red_* = 400 V three-phase).'],
+            'notes' => ['type' => 'string'],
+            'devices' => ['type' => 'array', 'description' => 'Protective devices. rcd: rcd_type + residual_current_ma. mcb: characteristic + rated_current_a, optionally behind an rcd (upstream_key). rcbo: all four. fuse: fuse_system + rated_current_a, 1-pole or three_single.', 'items' => self::object([
+                'key' => ['type' => 'string', 'description' => 'Reference for upstream_key/device_key (defaults to the label). Keep the key returned by the article to keep the device.'],
+                'label' => ['type' => 'string', 'description' => 'E.g. "F1"; empty = automatic.'],
+                'type' => ['type' => 'string', 'enum' => ['rcd', 'mcb', 'rcbo', 'fuse']],
+                'poles' => ['type' => 'integer', 'enum' => \App\Domain\PowerDistributor\ProtectiveDevice::POLES],
+                'three_single' => ['type' => 'boolean', 'description' => 'Three single-pole MCBs/fuses, one per phase.'],
+                'rcd_type' => ['type' => 'string', 'enum' => \App\Domain\PowerDistributor\ProtectiveDevice::RCD_TYPES],
+                'residual_current_ma' => ['type' => 'integer', 'enum' => \App\Domain\PowerDistributor\ProtectiveDevice::RESIDUAL_CURRENTS_MA],
+                'rated_current_a' => ['type' => 'integer', 'description' => 'Rated current in A (mcb/rcbo: ' . implode(', ', \App\Domain\PowerDistributor\ProtectiveDevice::RATED_CURRENTS_A) . '; fuse: ' . implode(', ', \App\Domain\PowerDistributor\ProtectiveDevice::FUSE_RATED_CURRENTS_A) . ').'],
+                'characteristic' => ['type' => 'string', 'enum' => \App\Domain\PowerDistributor\ProtectiveDevice::CHARACTERISTICS],
+                'fuse_system' => ['type' => 'string', 'enum' => array_keys(\App\Domain\PowerDistributor\ProtectiveDevice::FUSE_SYSTEMS)],
+                'phase' => $phase + ['description' => 'Connected phase of a single-phase device (optional).'],
+                'upstream_key' => ['type' => 'string', 'description' => 'Key or label of the upstream rcd.'],
+            ], ['type'])],
+            'outlets' => ['type' => 'array', 'items' => self::object([
+                'key' => ['type' => 'string', 'description' => 'Key returned by the article for an existing outlet (keeps it).'],
+                'connector_type' => ['type' => 'string', 'enum' => $connectors],
+                'quantity' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 99, 'description' => 'Default 1.'],
+                'label' => ['type' => 'string'],
+                'device_key' => ['type' => 'string', 'description' => 'Key or label of the protective device; empty = directly on the inlet.'],
+                'phase' => $phase + ['description' => 'Required for a single-phase outlet behind a three-phase device.'],
+            ], ['connector_type'])],
+        ], ['inlet_type']) + ['description' => 'Power distributor details (Stromverteiler). Required when category_id is the power distributor category. In update_article it replaces the whole power distributor.'];
     }
 }

@@ -2217,7 +2217,7 @@ CustomerPatch:
       nullable: true
 ArticleInput:
   type: "object"
-  description: "New article. Articles of the mixing console category need \"mixing_console\". Other special details (power distributor, cable, stagebox) only via the web interface."
+  description: "New article. Articles of the special categories need their details: \"power_distributor\" (Stromverteiler), \"cable\" (Leitungen), \"digital_stagebox\" (Digitale Stagebox) or \"mixing_console\" (Tonmischpult); the other objects are ignored."
   required:
     - "name"
     - "manufacturer_id"
@@ -2290,6 +2290,10 @@ ArticleInput:
     document_short_text:
       type: "string"
       nullable: true
+    power_distributor:
+      $ref: "common.yaml#/schemas/PowerDistributorInput"
+    cable:
+      $ref: "common.yaml#/schemas/CableInput"
     rack_width:
       type: "string"
       nullable: true
@@ -2297,6 +2301,8 @@ ArticleInput:
         - "19"
         - "9.5"
         - ""
+    digital_stagebox:
+      $ref: "common.yaml#/schemas/DigitalStageboxInput"
     mixing_console:
       $ref: "common.yaml#/schemas/MixingConsoleInput"
     inspection_intervals:
@@ -2304,7 +2310,7 @@ ArticleInput:
       items: {}
 ArticlePatch:
   type: "object"
-  description: "Update article (only the fields sent; \"mixing_console\" replaces the whole mixing console)"
+  description: "Update article (only the fields sent; \"power_distributor\", \"cable\", \"digital_stagebox\" and \"mixing_console\" each replace the whole section)"
   properties:
     name:
       type: "string"
@@ -2373,6 +2379,10 @@ ArticlePatch:
     document_short_text:
       type: "string"
       nullable: true
+    power_distributor:
+      $ref: "common.yaml#/schemas/PowerDistributorInput"
+    cable:
+      $ref: "common.yaml#/schemas/CableInput"
     rack_width:
       type: "string"
       nullable: true
@@ -2380,6 +2390,8 @@ ArticlePatch:
         - "19"
         - "9.5"
         - ""
+    digital_stagebox:
+      $ref: "common.yaml#/schemas/DigitalStageboxInput"
     mixing_console:
       $ref: "common.yaml#/schemas/MixingConsoleInput"
     inspection_intervals:

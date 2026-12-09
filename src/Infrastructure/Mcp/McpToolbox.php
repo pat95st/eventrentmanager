@@ -226,7 +226,7 @@ final class McpToolbox
             new McpTool(
                 'create_article',
                 'Create article',
-                'Creates an article (Artikel = equipment type, e.g. a speaker model) in the catalogue. Required: name, manufacturer_id (list_manufacturers; create_manufacturer if missing) and prefix (short code for the generated inventory numbers, e.g. "K12"). Set category_id (list_categories) and daily_rental_price (EUR per day) so the article can be rented and priced. Search first (search_articles) to avoid duplicates. The units in stock are added afterwards with add_inventory_number. For the mixing console category (Tonmischpult) also send "mixing_console" with type analog or digital and its channels. Other special details (power distributor, cable, stagebox) and images only in the web interface.',
+                'Creates an article (Artikel = equipment type, e.g. a speaker model) in the catalogue. Required: name, manufacturer_id (list_manufacturers; create_manufacturer if missing) and prefix (short code for the generated inventory numbers, e.g. "K12"). Set category_id (list_categories) and daily_rental_price (EUR per day) so the article can be rented and priced. Search first (search_articles) to avoid duplicates. The units in stock are added afterwards with add_inventory_number. Articles of the special categories need their details: "power_distributor" for power distributors (Stromverteiler), "cable" for cables (Leitungen; cable type and connectors from list_cable_types, the manufacturer is always "Generisch" and an empty name is generated), "digital_stagebox" for digital stageboxes (protocol from list_digital_protocols) and "mixing_console" for mixing consoles (Tonmischpult). Images only in the web interface.',
                 McpSchemas::input('ArticleInput', [
                     'manufacturer_id' => McpSchemas::id('Manufacturer id (see list_manufacturers).'),
                     'category_id' => McpSchemas::id('Category id (see list_categories).'),
@@ -243,7 +243,7 @@ final class McpToolbox
             new McpTool(
                 'update_article',
                 'Update article',
-                'Changes an article. Only the fields sent are changed. Sending "bundle_components" replaces all components of a bundle; sending "mixing_console" replaces the mixing console details.',
+                'Changes an article. Only the fields sent are changed. Sending "bundle_components" replaces all components of a bundle; sending "power_distributor", "cable", "digital_stagebox" or "mixing_console" replaces that section of the article (get_article shows the current one).',
                 McpSchemas::input('ArticlePatch', ['article_id' => McpSchemas::id('Article id.')] + $inspectionFields, ['article_id']),
                 [S::ArticlesWrite],
                 false,
@@ -272,6 +272,24 @@ final class McpToolbox
                 [S::ArticlesRead],
                 true,
                 fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'categories', 'index', [], static fn (array $c): array => self::pick($c, ['id', 'name', 'parent_id'])),
+            ),
+            new McpTool(
+                'list_cable_types',
+                'List cable types',
+                'Lists the cable types (Leitungstypen) with id, name, whether they are analog multicores and the connectors (id, name) allowed for each. Needed for the "cable" details of create_article/update_article.',
+                McpSchemas::object(['query' => ['type' => 'string', 'description' => 'Search text (case-insensitive substring of the name).']] + McpSchemas::paging()),
+                [S::ArticlesRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'articles', 'cableTypes', [], static fn (array $t): array => self::pick($t, ['id', 'name', 'is_analog_multicore', 'connectors'])),
+            ),
+            new McpTool(
+                'list_digital_protocols',
+                'List digital protocols',
+                'Lists the digital audio protocols (e.g. Dante, MADI) with id and name. Needed for the "digital_stagebox" and "mixing_console" details of create_article/update_article (the name works as well).',
+                McpSchemas::object(['query' => ['type' => 'string', 'description' => 'Search text (case-insensitive substring of the name).']] + McpSchemas::paging()),
+                [S::ArticlesRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'articles', 'digitalProtocols', [], static fn (array $p): array => self::pick($p, ['id', 'name'])),
             ),
             new McpTool(
                 'create_category',

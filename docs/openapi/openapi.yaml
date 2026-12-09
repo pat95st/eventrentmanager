@@ -227,6 +227,10 @@ paths:
     $ref: paths/articles.yaml#/~1api~1v1~1articles~1{id}~1inventory-numbers
   /api/v1/inventory-numbers/{id}:
     $ref: paths/articles.yaml#/~1api~1v1~1inventory-numbers~1{id}
+  /api/v1/cable-types:
+    $ref: paths/articles.yaml#/~1api~1v1~1cable-types
+  /api/v1/digital-protocols:
+    $ref: paths/articles.yaml#/~1api~1v1~1digital-protocols
   /api/v1/article-sets:
     $ref: paths/articles.yaml#/~1api~1v1~1article-sets
   /api/v1/article-sets/{id}:

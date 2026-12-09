@@ -657,6 +657,94 @@
         $ref: ../components/common.yaml#/responses/Conflict
       '429':
         $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/cable-types:
+  get:
+    tags:
+    - Articles
+    summary: List cable types
+    description: |
+      Cable types (Einstellungen › Leitungen) with the connectors allowed for each, for the `cable` object of articles.
+
+      **Scopes:** `articles:read`
+    operationId: CableTypesIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/CableType
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/digital-protocols:
+  get:
+    tags:
+    - Articles
+    summary: List digital protocols
+    description: |
+      Digital audio protocols (Einstellungen › Digitale Protokolle), for the `digital_stagebox` and `mixing_console` objects of articles.
+
+      **Scopes:** `articles:read`
+    operationId: DigitalProtocolsIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - articles:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/DigitalProtocol
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
 /api/v1/article-sets:
   get:
     tags:

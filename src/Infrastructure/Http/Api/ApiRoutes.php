@@ -55,6 +55,8 @@ final class ApiRoutes
                 ['GET', '/inventory-numbers/{id}', [S::ArticlesRead], 'articles', 'showInventoryNumber'],
                 ['PATCH', '/inventory-numbers/{id}', [S::ArticlesWrite], 'articles', 'updateInventoryNumber'],
                 ['DELETE', '/inventory-numbers/{id}', [S::ArticlesWrite], 'articles', 'destroyInventoryNumber'],
+                ['GET', '/cable-types', [S::ArticlesRead], 'articles', 'cableTypes'],
+                ['GET', '/digital-protocols', [S::ArticlesRead], 'articles', 'digitalProtocols'],
             ],
             $crud('/article-sets', 'article-sets', S::ArticlesRead, S::ArticlesWrite),
             $crud('/categories', 'categories', S::ArticlesRead, S::ArticlesWrite),

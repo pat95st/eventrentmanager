@@ -412,6 +412,16 @@ $rows = $detail->orderedRows();
                         <td class="px-2 py-2 text-right font-semibold text-slate-900 dark:text-slate-100"><?= number_format($totals->grossTotal, 2, ',', '.') ?> €</td>
                     </tr>
                 <?php endif; ?>
+                <?php if ($detail->depositOffsetCents > 0): ?>
+                    <tr>
+                        <td class="px-2 py-1 text-slate-600 dark:text-slate-400" colspan="3">abzüglich verrechnete Kaution<?php if ($invoice->sourceRentalId !== null): ?> (<a href="/veranstaltungen/<?= e($invoice->sourceRentalId) ?>/kaution" class="underline">Kaution</a>)<?php endif; ?></td>
+                        <td class="px-2 py-1 text-right text-slate-700 dark:text-slate-300">-<?= number_format($detail->depositOffsetCents / 100, 2, ',', '.') ?> €</td>
+                    </tr>
+                    <tr>
+                        <td class="px-2 py-2 font-semibold text-slate-800 dark:text-slate-200" colspan="3">Noch zu zahlen</td>
+                        <td class="px-2 py-2 text-right font-semibold text-slate-900 dark:text-slate-100"><?= number_format(max(0.0, round($totals->grossTotal - $detail->depositOffsetCents / 100, 2)), 2, ',', '.') ?> €</td>
+                    </tr>
+                <?php endif; ?>
             </tfoot>
         </table>
         </div>

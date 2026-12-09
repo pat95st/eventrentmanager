@@ -115,7 +115,7 @@ $isDocumentsGroupActive = in_array($activeNav, $documentsGroupKeys, true);
 // untergeordnet) — enthält nach der Trennung von den kaufmännischen
 // Dokumenten (siehe "Dokumente" oben) und Lagerorte (siehe "Artikel" oben)
 // nur noch die eigentliche Veranstaltungsplanung.
-$rentalsGroupKeys = ['rentals', 'tours', 'series', 'damages', 'venues', 'calendar', 'minute_program_templates', 'partners'];
+$rentalsGroupKeys = ['rentals', 'tours', 'series', 'damages', 'deposits', 'venues', 'calendar', 'minute_program_templates', 'partners'];
 $rentalsChildren = [
     ['key' => 'rentals', 'label' => t('nav.rentals_all'), 'href' => '/veranstaltungen'],
     // Tours (migration 177) and recurring events (migration 176)
@@ -123,6 +123,8 @@ $rentalsChildren = [
     ['key' => 'series', 'label' => 'Wiederkehrende Veranstaltungen', 'href' => '/serien'],
     // Damages (migration 192)
     ['key' => 'damages', 'label' => 'Schäden', 'href' => '/schaeden'],
+    // Deposits (migration 194)
+    ['key' => 'deposits', 'label' => 'Kautionen', 'href' => '/kautionen'],
     ['key' => 'venues', 'label' => t('nav.venues'), 'href' => '/veranstaltungsorte'],
     ['key' => 'calendar', 'label' => t('nav.calendar'), 'href' => '/kalender'],
     ['key' => 'minute_program_templates', 'label' => t('nav.minute_program_templates'), 'href' => '/minutenprogramm-vorlagen'],

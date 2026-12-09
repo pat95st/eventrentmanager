@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Integration\Payment;
 
+use App\Application\Deposit\DepositCheckoutRequest;
+use App\Application\Deposit\DepositGatewayResult;
+use App\Application\Deposit\DepositPaymentGatewayInterface;
 use App\Application\OnlinePayment\CheckoutRequest;
 use App\Application\OnlinePayment\CheckoutSession;
 use App\Application\OnlinePayment\GatewayResult;
 use App\Application\OnlinePayment\PaymentGatewayException;
 use App\Application\OnlinePayment\PaymentGatewayInterface;
+use App\Domain\Deposit\DepositOnlinePaymentStatus;
 use App\Domain\OnlinePayment\OnlinePaymentProvider;
 use App\Domain\OnlinePayment\OnlinePaymentSettings;
 use App\Domain\OnlinePayment\OnlinePaymentStatus;
 use App\Infrastructure\Integration\HttpJsonRequest;
 use Closure;
+use DateTimeImmutable;
 use RuntimeException;
 
 /**
@@ -25,7 +30,7 @@ use RuntimeException;
  *     order (POST /v2/checkout/orders/{id}/capture). Capturing twice is
  *     harmless: ORDER_ALREADY_CAPTURED is answered by reading the order.
  */
-final class PayPalGateway implements PaymentGatewayInterface
+final class PayPalGateway implements PaymentGatewayInterface, DepositPaymentGatewayInterface
 {
     private const LIVE_URL = 'https://api-m.paypal.com';
     private const SANDBOX_URL = 'https://api-m.sandbox.paypal.com';
@@ -117,6 +122,138 @@ final class PayPalGateway implements PaymentGatewayInterface
         }
 
         throw new PaymentGatewayException('PayPal-Zahlung konnte nicht abgeschlossen werden: ' . $this->errorText($response));
+    }
+
+    // --- Deposits (migration 194): intent AUTHORIZE, capture on offset, void to release ---
+
+    public function authorizesDeposits(): bool
+    {
+        return true;
+    }
+
+    public function createDepositCheckout(OnlinePaymentSettings $settings, DepositCheckoutRequest $request): CheckoutSession
+    {
+        $body = [
+            'intent' => 'AUTHORIZE',
+            'purchase_units' => [[
+                'reference_id' => $request->paymentId,
+                'custom_id' => 'deposit-' . $request->depositId,
+                'description' => $request->description,
+                'amount' => ['currency_code' => $request->currency, 'value' => $request->amount],
+            ]],
+            'payment_source' => [
+                'paypal' => [
+                    'experience_context' => [
+                        'return_url' => $request->returnUrl,
+                        'cancel_url' => $request->cancelUrl,
+                        'user_action' => 'CONTINUE',
+                        'shipping_preference' => 'NO_SHIPPING',
+                    ],
+                ],
+            ],
+        ];
+
+        $response = $this->request($settings, 'POST', '/v2/checkout/orders', $body, ['PayPal-Request-Id' => 'deposit-order-' . $request->paymentId]);
+        if ($response['status'] < 200 || $response['status'] >= 300 || !isset($response['json']['id'])) {
+            throw new PaymentGatewayException('PayPal-Vorautorisierung konnte nicht angelegt werden: ' . $this->errorText($response));
+        }
+        foreach ((array) ($response['json']['links'] ?? []) as $link) {
+            if (is_array($link) && in_array($link['rel'] ?? null, ['payer-action', 'approve'], true)) {
+                return new CheckoutSession((string) $response['json']['id'], (string) $link['href']);
+            }
+        }
+
+        throw new PaymentGatewayException('PayPal hat keinen Freigabe-Link geliefert.');
+    }
+
+    public function confirmDeposit(OnlinePaymentSettings $settings, string $providerReference): DepositGatewayResult
+    {
+        $orderPath = '/v2/checkout/orders/' . rawurlencode($providerReference);
+        $response = $this->request($settings, 'POST', $orderPath . '/authorize', null, ['PayPal-Request-Id' => 'deposit-authorize-' . $providerReference]);
+        if ($response['status'] >= 200 && $response['status'] < 300 && is_array($response['json'])) {
+            return $this->depositResultFromOrder($response['json']);
+        }
+
+        $issue = $this->issue($response);
+        if ($response['status'] === 422 && $issue === 'ORDER_ALREADY_AUTHORIZED') {
+            $order = $this->request($settings, 'GET', $orderPath, null);
+            if ($order['status'] === 200 && is_array($order['json'])) {
+                return $this->depositResultFromOrder($order['json']);
+            }
+        }
+        if ($response['status'] === 422 && in_array($issue, ['ORDER_NOT_APPROVED', 'PAYER_ACTION_REQUIRED', 'ORDER_COMPLETION_IN_PROGRESS'], true)) {
+            return new DepositGatewayResult(DepositOnlinePaymentStatus::Pending, message: 'Vorautorisierung wurde bei PayPal noch nicht freigegeben.');
+        }
+        if ($response['status'] === 422 && in_array($issue, ['INSTRUMENT_DECLINED', 'TRANSACTION_REFUSED', 'ORDER_EXPIRED'], true)) {
+            return new DepositGatewayResult(DepositOnlinePaymentStatus::Failed, message: 'PayPal: ' . $issue);
+        }
+        if ($response['status'] === 404) {
+            return new DepositGatewayResult(DepositOnlinePaymentStatus::Failed, message: 'PayPal-Bestellung existiert nicht (mehr).');
+        }
+
+        throw new PaymentGatewayException('PayPal-Vorautorisierung konnte nicht abgeschlossen werden: ' . $this->errorText($response));
+    }
+
+    public function captureDeposit(OnlinePaymentSettings $settings, string $transactionId, string $amount, string $currency): string
+    {
+        $response = $this->request(
+            $settings,
+            'POST',
+            '/v2/payments/authorizations/' . rawurlencode($transactionId) . '/capture',
+            ['amount' => ['currency_code' => $currency, 'value' => $amount], 'final_capture' => true],
+            ['PayPal-Request-Id' => 'deposit-capture-' . $transactionId . '-' . $amount],
+        );
+        $status = (string) ($response['json']['status'] ?? '');
+        if ($response['status'] < 200 || $response['status'] >= 300 || !isset($response['json']['id']) || !in_array($status, ['COMPLETED', 'PENDING'], true)) {
+            throw new PaymentGatewayException('PayPal-Abbuchung fehlgeschlagen: ' . $this->errorText($response));
+        }
+
+        return (string) $response['json']['id'];
+    }
+
+    public function releaseDeposit(OnlinePaymentSettings $settings, string $transactionId): void
+    {
+        $response = $this->request($settings, 'POST', '/v2/payments/authorizations/' . rawurlencode($transactionId) . '/void', null);
+        $issue = $this->issue($response);
+        // Voiding twice or an expired authorization: nothing is reserved any more.
+        if (($response['status'] >= 200 && $response['status'] < 300) || in_array($issue, ['AUTHORIZATION_ALREADY_VOIDED', 'AUTHORIZATION_EXPIRED'], true)) {
+            return;
+        }
+
+        throw new PaymentGatewayException('PayPal-Vorautorisierung konnte nicht freigegeben werden: ' . $this->errorText($response));
+    }
+
+    public function refundDeposit(OnlinePaymentSettings $settings, string $transactionId, string $amount, string $currency): void
+    {
+        throw new PaymentGatewayException('Eine PayPal-Vorautorisierung wird freigegeben, nicht erstattet.');
+    }
+
+    /** @param array<string, mixed> $order */
+    private function depositResultFromOrder(array $order): DepositGatewayResult
+    {
+        $authorization = $order['purchase_units'][0]['payments']['authorizations'][0] ?? null;
+        if (!is_array($authorization)) {
+            return (string) ($order['status'] ?? '') === 'VOIDED'
+                ? new DepositGatewayResult(DepositOnlinePaymentStatus::Cancelled, message: 'PayPal-Bestellung wurde verworfen.')
+                : new DepositGatewayResult(DepositOnlinePaymentStatus::Pending, message: 'PayPal-Status: ' . (string) ($order['status'] ?? ''));
+        }
+        $amount = isset($authorization['amount']['value']) ? (string) $authorization['amount']['value'] : null;
+        $currency = isset($authorization['amount']['currency_code']) ? (string) $authorization['amount']['currency_code'] : null;
+        $id = isset($authorization['id']) ? (string) $authorization['id'] : null;
+        $expires = null;
+        if (is_string($authorization['expiration_time'] ?? null)) {
+            try {
+                $expires = new DateTimeImmutable($authorization['expiration_time']);
+            } catch (\Exception) {
+                $expires = null;
+            }
+        }
+
+        return match ((string) ($authorization['status'] ?? '')) {
+            'CREATED', 'PENDING' => new DepositGatewayResult(DepositOnlinePaymentStatus::Authorized, $amount, $currency, $id, $expires ?? new DateTimeImmutable('+29 days')),
+            'VOIDED', 'EXPIRED' => new DepositGatewayResult(DepositOnlinePaymentStatus::Cancelled, $amount, $currency, $id, message: 'PayPal-Vorautorisierung: ' . (string) $authorization['status']),
+            default => new DepositGatewayResult(DepositOnlinePaymentStatus::Failed, $amount, $currency, $id, message: 'PayPal-Vorautorisierung: ' . (string) ($authorization['status'] ?? 'unbekannt')),
+        };
     }
 
     /** @param array<string, mixed> $order */

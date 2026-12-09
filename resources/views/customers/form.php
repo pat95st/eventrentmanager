@@ -173,6 +173,30 @@ $selectedType = $val('type', $customer?->type->value) ?: CustomerType::Privat->v
         </label>
     </div>
 
+    <?php if (\App\Infrastructure\Http\DepositLookup::isAvailable()): ?>
+        <?php
+        $depositSetting = \App\Infrastructure\Http\DepositLookup::customerDeposit($customer?->id);
+        $depositMode = (string) ($old['deposit_mode'] ?? $depositSetting->mode->value);
+        $depositAmount = (string) ($old['deposit_amount'] ?? ($depositSetting->amount !== null ? number_format((float) $depositSetting->amount, 2, ',', '') : ''));
+        ?>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input type="hidden" name="deposit_section" value="1">
+            <div>
+                <label for="deposit_mode" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Kaution</label>
+                <select id="deposit_mode" name="deposit_mode" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
+                    <?php foreach (\App\Domain\Deposit\CustomerDepositMode::cases() as $modeCase): ?>
+                        <option value="<?= e($modeCase->value) ?>" <?= $depositMode === $modeCase->value ? 'selected' : '' ?>><?= e($modeCase->label()) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div>
+                <label for="deposit_amount" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Fester Kautionsbetrag (€)</label>
+                <input type="text" inputmode="decimal" id="deposit_amount" name="deposit_amount" value="<?= e($depositAmount) ?>" placeholder="nur bei „Fester Betrag“"
+                       class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700">
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php
     // Ordner im Dateiablagesystem (Migration 148)
     $storageFolder = \App\Infrastructure\Http\StorageFolderForm::formData(\App\Domain\DocumentStorage\StorageFolderOwnerType::Customer, $customer?->id);

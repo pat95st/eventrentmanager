@@ -109,6 +109,8 @@ final class ZugferdXmlGenerator
             dueDate: $invoice->dueDate,
             rounding: 0.0,
             referencedInvoice: null,
+            // Deposit offset against the invoice (migration 194) = paid amount (BT-113).
+            prepaid: $detail->depositOffsetCents / 100,
         );
 
         return $this->finish();
@@ -401,6 +403,7 @@ final class ZugferdXmlGenerator
         ?DateTimeImmutable $dueDate,
         float $rounding,
         ?array $referencedInvoice,
+        float $prepaid = 0.0,
     ): void {
         $lineTotal = 0.0;
         foreach ($lines as $line) {
@@ -420,7 +423,8 @@ final class ZugferdXmlGenerator
         $taxAmount = round($basis * (float) $tax['rate'] / 100, 2);
         $grandTotal = round($basis + $taxAmount, 2);
         $rounding = round($rounding, 2);
-        $duePayable = round($grandTotal + $rounding, 2);
+        $prepaid = max(0.0, min(round($prepaid, 2), $grandTotal));
+        $duePayable = round($grandTotal + $rounding - $prepaid, 2);
 
         $settlement = $this->el($transaction, 'ram:ApplicableHeaderTradeSettlement');
         $this->text($settlement, 'ram:PaymentReference', $paymentReference); // BT-83
@@ -498,7 +502,7 @@ final class ZugferdXmlGenerator
             $this->text($summation, 'ram:RoundingAmount', $this->money($rounding)); // BT-114
         }
         $this->text($summation, 'ram:GrandTotalAmount', $this->money($grandTotal)); // BT-112
-        $this->text($summation, 'ram:TotalPrepaidAmount', '0.00'); // BT-113
+        $this->text($summation, 'ram:TotalPrepaidAmount', $this->money($prepaid)); // BT-113
         $this->text($summation, 'ram:DuePayableAmount', $this->money($duePayable)); // BT-115
 
         // --- BG-3 Preceding invoice reference ------------------------------

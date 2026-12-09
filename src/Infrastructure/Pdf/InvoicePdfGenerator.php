@@ -263,6 +263,16 @@ final class InvoicePdfGenerator
             $y -= 30;
         }
 
+        // Deposit offset against this invoice (migration 194).
+        if ($detail->depositOffsetCents > 0) {
+            $y += 8;
+            $offset = $detail->depositOffsetCents / 100;
+            $this->drawSummaryLine($writer, $pageWidth, $y, 'abzüglich verrechnete Kaution:', '-' . $this->formatAmount($offset));
+            $y -= 16;
+            $this->drawSummaryLine($writer, $pageWidth, $y, 'Noch zu zahlen:', $this->formatAmount(max(0.0, round($totals->grossTotal - $offset, 2))), 10, true);
+            $y -= 30;
+        }
+
         // Zahlungsart, Hinweistext der Zahlungsart und Bankverbindung
         // (Migrationen 105/106) unter der Summe.
         $paymentLines = $this->buildPaymentLines($detail, $invoiceSettings, $pageWidth - 2 * self::MARGIN);

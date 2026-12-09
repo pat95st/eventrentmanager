@@ -48,7 +48,7 @@ info:
     | `articles:write` | Write articles |
     | `master_data:read` | Read master data (suppliers, venues, warehouses, vehicles) |
     | `master_data:write` | Write master data |
-    | `rentals:read` | Read events (incl. items, issue/return status, technicians, calendar, damages) |
+    | `rentals:read` | Read events (incl. items, issue/return status, technicians, calendar, damages, deposits) |
     | `rentals:write` | Write events, issue and return material, report damages |
     | `sales:read` | Read offers & order confirmations |
     | `sales:write` | Write offers & order confirmations |
@@ -291,6 +291,10 @@ paths:
     $ref: paths/rentals.yaml#/~1api~1v1~1damages~1{id}
   /api/v1/rentals/{id}/damages:
     $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1damages
+  /api/v1/deposits:
+    $ref: paths/rentals.yaml#/~1api~1v1~1deposits
+  /api/v1/rentals/{id}/deposit:
+    $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1deposit
   /api/v1/rentals/{id}/packing-list.pdf:
     $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1packing-list.pdf
   /api/v1/rentals/{id}/packing-list/email:

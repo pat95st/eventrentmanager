@@ -655,6 +655,33 @@ final class McpToolbox
                     return self::compact($data) + ['url' => $ctx->url('/schaeden/' . rawurlencode((string) $data['id']))];
                 },
             ),
+            new McpTool(
+                'list_deposits',
+                'List deposits',
+                'Lists events with a deposit (Kaution) — events of the last 90 and next 180 days that require one plus every deposit still held — with required, secured and outstanding amount in EUR. Status: open (nothing provided), partial, secured, to_refund (material back, deposit still held), settled.',
+                McpSchemas::object([
+                    'status' => ['type' => 'string', 'enum' => ['open', 'partial', 'secured', 'to_refund', 'settled']],
+                    'query' => ['type' => 'string', 'description' => 'Search text (event name).'],
+                ] + McpSchemas::paging()),
+                [S::RentalsRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'deposits', 'index', array_filter([
+                    'status' => self::optStr($args, 'status'),
+                ], static fn ($v) => $v !== null), fn (array $d): array => self::pick($d, ['rental_id', 'event_name', 'start_date', 'required_amount', 'secured_amount', 'outstanding_amount', 'status']) + ['url' => $ctx->url('/veranstaltungen/' . rawurlencode((string) $d['rental_id']) . '/kaution')]),
+            ),
+            new McpTool(
+                'get_deposit',
+                'Get deposit',
+                'Returns the deposit (Kaution) of one event: required amount and how it was determined, secured and outstanding amount, status, all ledger entries (collected, authorized, refunded, offset against a damage invoice, released, reversal) and online deposits (PayPal pre-authorization, SumUp). Read only; bookings happen in the web interface.',
+                McpSchemas::object(['rental_id' => McpSchemas::id('Event id (see list_rentals or list_deposits).')], ['rental_id']),
+                [S::RentalsRead],
+                true,
+                function (array $args, McpToolContext $ctx): array {
+                    $data = $this->api($ctx, 'deposits', 'forRental', ['id' => self::str($args, 'rental_id')])['data'];
+
+                    return self::compact($data) + ['url' => $ctx->url('/veranstaltungen/' . rawurlencode((string) $data['rental_id']) . '/kaution')];
+                },
+            ),
         ];
     }
 

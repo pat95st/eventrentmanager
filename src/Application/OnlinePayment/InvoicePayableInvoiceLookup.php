@@ -39,6 +39,9 @@ final class InvoicePayableInvoiceLookup implements PayableInvoiceLookupInterface
             }
         }
 
+        // Deposits offset against the invoice (migration 194) reduce what is still to be paid.
+        $amount -= $detail->depositOffsetCents / 100;
+
         $invoice = $detail->invoice;
 
         return new PayableInvoice(

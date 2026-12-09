@@ -590,6 +590,18 @@ $damageLabels = new \App\Application\Damage\DamageLabels($articleRepository, $ma
 $damageIssueGate = new \App\Application\Damage\DamageIssueGate($damageRepository, $rmaRepository);
 \App\Infrastructure\Http\DamageLookup::set($damageRepository, $damageIssueGate, $replacementValueRepository, $damageSettingsRepository);
 \App\Infrastructure\Pdf\TaxNote::useDamageSettings($damageSettingsRepository);
+
+// Deposits (migration 194), see App\Application\Deposit\DepositCalculator.
+$depositSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositSettingsRepository($pdo);
+$depositRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositRepository($pdo);
+$depositTransactionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositTransactionRepository($pdo);
+$depositOnlinePaymentRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositOnlinePaymentRepository($pdo);
+$customerDepositRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCustomerDepositRepository($pdo);
+$articleDepositRepository = new \App\Infrastructure\Persistence\Pdo\MariadbArticleDepositRepository($pdo);
+$depositCalculator = new \App\Application\Deposit\DepositCalculator($depositSettingsRepository, $customerRepository, $customerDepositRepository, $articleDepositRepository, $depositRepository, $rentalItemRepository);
+$depositService = new \App\Application\Deposit\DepositService($depositCalculator, $depositRepository, $depositTransactionRepository, $depositOnlinePaymentRepository, $rentalIssuedItemRepository);
+$depositIssueGate = new \App\Application\Deposit\DepositIssueGate($depositSettingsRepository, $depositService);
+\App\Infrastructure\Http\DepositLookup::set($depositService, $depositCalculator, $depositIssueGate, $depositSettingsRepository, $articleDepositRepository, $customerDepositRepository);
 $bankImportStaging = new BankImportStaging($fileStorage);
 $invoiceSettingsRepository = new MariadbInvoiceSettingsRepository($pdo);
 $pricingSettingsRepository = new MariadbPricingSettingsRepository($pdo);
@@ -992,7 +1004,7 @@ $commandBus->register(\App\Application\Rental\Command\UpdateRentalItem::class, n
 $commandBus->register(\App\Application\Rental\Command\DeleteRentalItem::class, new DeleteRentalItemHandler($rentalItemRepository, $rentalIssuedItemRepository, $rentalBundlePlanner));
 $commandBus->register(\App\Application\Rental\Command\RemoveRentalSetBooking::class, new \App\Application\Rental\Command\RemoveRentalSetBookingHandler($rentalSetBookingRepository, $rentalSetPlanner));
 $commandBus->register(\App\Application\Rental\Command\RemoveRentalBundle::class, new \App\Application\Rental\Command\RemoveRentalBundleHandler($rentalBundleRepository, $rentalBundlePlanner));
-$commandBus->register(\App\Application\Rental\Command\IssueRentalItem::class, new IssueRentalItemHandler($rentalIssuedItemRepository, $rentalItemRepository, $rentalRepository, $inventoryNumberRepository, $articleAccessoryRepository, $articlePreIssueCheckRepository, $saleRepository, $customerRepository, $rentalInspectionGate, $damageIssueGate));
+$commandBus->register(\App\Application\Rental\Command\IssueRentalItem::class, new IssueRentalItemHandler($rentalIssuedItemRepository, $rentalItemRepository, $rentalRepository, $inventoryNumberRepository, $articleAccessoryRepository, $articlePreIssueCheckRepository, $saleRepository, $customerRepository, $rentalInspectionGate, $damageIssueGate, $depositIssueGate));
 $commandBus->register(\App\Application\Rental\Command\SignRentalTerms::class, new \App\Application\Rental\Command\SignRentalTermsHandler($rentalRepository, $fileStorage));
 $commandBus->register(\App\Application\Rental\Command\ConfirmCustomerIdChecked::class, new \App\Application\Rental\Command\ConfirmCustomerIdCheckedHandler($customerRepository));
 
@@ -1302,7 +1314,7 @@ $commandBus->register(\App\Application\Invoice\Command\CreateInvoiceFromRental::
 $zugferdXmlGenerator = new \App\Infrastructure\EInvoice\ZugferdXmlGenerator();
 $invoicePdfGenerator = new InvoicePdfGenerator($fileStorage, $richTextPdfRenderer, $documentFooter, $pdfAmountFormatter, introTexts: $documentIntroTextRenderer, zugferd: $zugferdXmlGenerator);
 $xRechnungGenerator = new XRechnungGenerator();
-$getInvoiceHandler = new GetInvoiceHandler($invoiceRepository, $customerRepository, $articleRepository, $laborTimeArticleRepository, $manufacturerRepository, $userRepository, $customerContactRepository, $paymentMethodRepository, $bankAccountRepository, $bundleComponentResolver, setContents: $setContentsResolver, travelCosts: $travelCostSectionRepository);
+$getInvoiceHandler = new GetInvoiceHandler($invoiceRepository, $customerRepository, $articleRepository, $laborTimeArticleRepository, $manufacturerRepository, $userRepository, $customerContactRepository, $paymentMethodRepository, $bankAccountRepository, $bundleComponentResolver, setContents: $setContentsResolver, travelCosts: $travelCostSectionRepository, depositTransactions: $depositTransactionRepository);
 // --- Online payment via PayPal / SumUp (migration 163) -------------------
 $onlinePaymentSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOnlinePaymentSettingsRepository($pdo);
 $invoicePaymentLinkRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInvoicePaymentLinkRepository($pdo);
@@ -1319,6 +1331,27 @@ $commandBus->register(\App\Application\OnlinePayment\Command\ConfirmInvoiceOnlin
 $commandBus->register(\App\Application\OnlinePayment\Command\CancelInvoiceOnlinePayment::class, new \App\Application\OnlinePayment\Command\CancelInvoiceOnlinePaymentHandler($invoicePaymentLinkRepository, $onlinePaymentRepository));
 $commandBus->register(\App\Application\OnlinePayment\Command\UpdateOnlinePaymentSettings::class, new \App\Application\OnlinePayment\Command\UpdateOnlinePaymentSettingsHandler($onlinePaymentSettingsRepository));
 $commandBus->register(\App\Application\OnlinePayment\Command\RemoveOnlinePaymentSecret::class, new \App\Application\OnlinePayment\Command\RemoveOnlinePaymentSecretHandler($onlinePaymentSettingsRepository));
+// Deposits (migration 194): bookings, offset, online deposits via PayPal (pre-authorization) / SumUp.
+$depositGatewayRegistry = new \App\Application\Deposit\DepositPaymentGatewayRegistry(
+    new \App\Infrastructure\Integration\Payment\PayPalGateway(),
+    new \App\Infrastructure\Integration\Payment\SumUpGateway(),
+);
+$depositUrlBuilder = new \App\Application\Deposit\DepositUrlBuilder($integrationBaseSettingsRepository);
+$commandBus->register(\App\Application\Deposit\Command\SetDepositAmount::class, new \App\Application\Deposit\Command\SetDepositAmountHandler($rentalRepository, $depositRepository, $depositService));
+$commandBus->register(\App\Application\Deposit\Command\RecordDepositTransaction::class, new \App\Application\Deposit\Command\RecordDepositTransactionHandler($rentalRepository, $depositService, $depositTransactionRepository));
+$commandBus->register(\App\Application\Deposit\Command\ReverseDepositTransaction::class, new \App\Application\Deposit\Command\ReverseDepositTransactionHandler($depositTransactionRepository, $invoiceRepository));
+$commandBus->register(\App\Application\Deposit\Command\OffsetDeposit::class, new \App\Application\Deposit\Command\OffsetDepositHandler($rentalRepository, $depositService, $depositTransactionRepository, $depositOnlinePaymentRepository, $invoiceRepository, $payableInvoiceLookup, $onlinePaymentSettingsRepository, $depositGatewayRegistry));
+$commandBus->register(\App\Application\Deposit\Command\CreateDepositPaymentLink::class, new \App\Application\Deposit\Command\CreateDepositPaymentLinkHandler($rentalRepository, $depositService, $depositRepository, $onlinePaymentSettingsRepository));
+$commandBus->register(\App\Application\Deposit\Command\StartDepositOnlinePayment::class, new \App\Application\Deposit\Command\StartDepositOnlinePaymentHandler($depositRepository, $rentalRepository, $depositService, $onlinePaymentSettingsRepository, $depositOnlinePaymentRepository, $depositGatewayRegistry, $depositUrlBuilder, $companySettingsRepository));
+$commandBus->register(\App\Application\Deposit\Command\ConfirmDepositOnlinePayment::class, new \App\Application\Deposit\Command\ConfirmDepositOnlinePaymentHandler($depositOnlinePaymentRepository, $onlinePaymentSettingsRepository, $depositGatewayRegistry, $depositTransactionRepository));
+$commandBus->register(\App\Application\Deposit\Command\CancelDepositOnlinePayment::class, new \App\Application\Deposit\Command\CancelDepositOnlinePaymentHandler($depositRepository, $depositOnlinePaymentRepository));
+$commandBus->register(\App\Application\Deposit\Command\ReleaseDepositAuthorization::class, new \App\Application\Deposit\Command\ReleaseDepositAuthorizationHandler($depositOnlinePaymentRepository, $depositTransactionRepository, $onlinePaymentSettingsRepository, $depositGatewayRegistry));
+$commandBus->register(\App\Application\Deposit\Command\RefundDepositOnlinePayment::class, new \App\Application\Deposit\Command\RefundDepositOnlinePaymentHandler($depositOnlinePaymentRepository, $depositTransactionRepository, $onlinePaymentSettingsRepository, $depositGatewayRegistry));
+$commandBus->register(\App\Application\Deposit\Command\UpdateDepositSettings::class, new \App\Application\Deposit\Command\UpdateDepositSettingsHandler($depositSettingsRepository));
+$commandBus->register(\App\Application\Deposit\Command\SetArticleDeposit::class, new \App\Application\Deposit\Command\SetArticleDepositHandler($articleDepositRepository));
+$commandBus->register(\App\Application\Deposit\Command\SetCustomerDeposit::class, new \App\Application\Deposit\Command\SetCustomerDepositHandler($customerDepositRepository));
+$queryBus->register(\App\Application\Deposit\Query\GetDeposit::class, new \App\Application\Deposit\Query\GetDepositHandler($rentalRepository, $depositService, $depositRepository, $invoiceRepository, $payableInvoiceLookup, $depositSettingsRepository, $onlinePaymentSettingsRepository));
+$queryBus->register(\App\Application\Deposit\Query\ListDeposits::class, new \App\Application\Deposit\Query\ListDepositsHandler($rentalRepository, $depositRepository, $depositService));
 $queryBus->register(\App\Application\OnlinePayment\Query\GetOnlinePaymentSettings::class, new \App\Application\OnlinePayment\Query\GetOnlinePaymentSettingsHandler($onlinePaymentSettingsRepository));
 $queryBus->register(\App\Application\OnlinePayment\Query\GetInvoicePaymentPage::class, new \App\Application\OnlinePayment\Query\GetInvoicePaymentPageHandler($invoicePaymentLinkRepository, $payableInvoiceLookup, $onlinePaymentSettingsRepository, $onlinePaymentRepository, $companySettingsRepository));
 $queryBus->register(\App\Application\OnlinePayment\Query\GetInvoiceOnlinePayments::class, new \App\Application\OnlinePayment\Query\GetInvoiceOnlinePaymentsHandler($onlinePaymentRepository));
@@ -1880,7 +1913,9 @@ $laborTimeArticleController = new LaborTimeArticleController($commandBus, $query
 $articleController = new ArticleController($commandBus, $queryBus, $fileStorage, new PriceListPdfGenerator($fileStorage, $pdfAmountFormatter), new PriceListCsvExporter(), $saleStockLotRepository, $customerRepository, $articleBundleComponentRepository, $inspectionTypeRepository, $inspectionAssignmentRepository);
 $rmaController = new RmaController($commandBus, $queryBus, $fileStorage);
 $damageController = new \App\Infrastructure\Http\Controllers\DamageController($commandBus, $queryBus, $damageRepository, $damageSettingsRepository, $rentalRepository, $rentalIssuedItemRepository, $inventoryNumberRepository, $damageLabels, $fileStorage);
-$damageSettingsController = new \App\Infrastructure\Http\Controllers\DamageSettingsController($commandBus, $damageSettingsRepository);
+$damageSettingsController = new \App\Infrastructure\Http\Controllers\DamageSettingsController($commandBus, $damageSettingsRepository, $depositSettingsRepository);
+$depositController = new \App\Infrastructure\Http\Controllers\DepositController($commandBus, $queryBus, $rentalRepository, $customerRepository, $depositRepository, $depositTransactionRepository, $depositOnlinePaymentRepository, $depositService, $depositUrlBuilder, $companySettingsRepository, new \App\Infrastructure\Pdf\DepositReceiptPdfGenerator());
+$depositPaymentController = new \App\Infrastructure\Http\Controllers\DepositPaymentController($commandBus, $depositRepository, $rentalRepository, $customerRepository, $depositService, $onlinePaymentSettingsRepository, $companySettingsRepository);
 $firmwareController = new \App\Infrastructure\Http\Controllers\FirmwareController($queryBus);
 $inspectionController = new \App\Infrastructure\Http\Controllers\InspectionController($queryBus, $inspectionService, $inspectionStatusService, $inspectionAccess, $inspectionRepository, $inspectionProviderRepository, $inspectionRegulationRepository, $inspectionReleaseRepository, $inventoryNumberRepository, $userRepository, $rentalInspectionGate, $rmaRepository);
 $inspectionSettingsController = new \App\Infrastructure\Http\Controllers\InspectionSettingsController($inspectionConfigService, $inspectionTypeRepository, $inspectionRegulationRepository, $inspectionRightRepository, $inspectionProviderRepository, $inspectionSettingsRepository, $userRepository);
@@ -2093,6 +2128,7 @@ $apiControllers = [
     'warehouses' => $simpleApiResource('Lagerort', static fn () => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::items($queryBus->ask(new \App\Application\Warehouse\Query\ListWarehouses())), static fn (string $id) => $warehouseRepository->findById($id), \App\Application\Warehouse\Command\CreateWarehouse::class, \App\Application\Warehouse\Command\UpdateWarehouse::class, \App\Application\Warehouse\Command\DeleteWarehouse::class),
     'vehicles' => $simpleApiResource('Fahrzeug', static fn () => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::items($queryBus->ask(new \App\Application\Vehicle\Query\ListVehicles())), static fn (string $id) => $vehicleRepository->findById($id), \App\Application\Vehicle\Command\CreateVehicle::class, \App\Application\Vehicle\Command\UpdateVehicle::class, \App\Application\Vehicle\Command\DeleteVehicle::class, ['logbookQrToken']),
     'damages' => new \App\Infrastructure\Http\Controllers\Api\DamageApiController($queryBus, $commandBus, $damageRepository, $inventoryNumberRepository, $rentalRepository),
+    'deposits' => new \App\Infrastructure\Http\Controllers\Api\DepositApiController($queryBus, $commandBus, $rentalRepository, $depositService),
     'rentals' => new \App\Infrastructure\Http\Controllers\Api\RentalApiController($queryBus, $commandBus, $packingListPdfGenerator, $inventoryNumberRepository, $rentalIssuedItemRepository),
     'offers' => new \App\Infrastructure\Http\Controllers\Api\OfferApiController($queryBus, $commandBus, $apiDocumentRenderer),
     'order-confirmations' => new \App\Infrastructure\Http\Controllers\Api\OrderConfirmationApiController($queryBus, $commandBus, $apiDocumentRenderer),
@@ -2402,6 +2438,20 @@ $router->get('/veranstaltungen/{id}/schaeden', $auth->guard($damageReporters, [$
 $router->post('/veranstaltungen/{id}/schadensabrechnung', $auth->guard(Permission::KautionenSchaeden, [$damageController, 'createInvoice']));
 $router->post('/inventurnummern/{id}/ausmustern', $auth->guard([Permission::Artikelverwaltung, Permission::KautionenSchaeden], [$damageController, 'retire']));
 $router->post('/inventurnummern/{id}/ausmusterung-aufheben', $auth->guard([Permission::Artikelverwaltung, Permission::KautionenSchaeden], [$damageController, 'unretire']));
+// Deposits (migration 194): collecting and the payment link are part of
+// issue/return; refunds, offsets, amounts, reversals and online actions need
+// "Kautionen und Schäden" (checked in DepositController::canManage()).
+$router->get('/kautionen', $auth->guard($damageReporters, [$depositController, 'index']));
+$router->get('/kautionen/buchungen/{id}/beleg', $auth->guard($damageReporters, [$depositController, 'receipt']));
+$router->post('/kautionen/buchungen/{id}/stornieren', $auth->guard(Permission::KautionenSchaeden, [$depositController, 'reverse']));
+$router->post('/kautionen/online/{id}/freigeben', $auth->guard(Permission::KautionenSchaeden, [$depositController, 'releaseOnline']));
+$router->post('/kautionen/online/{id}/erstatten', $auth->guard(Permission::KautionenSchaeden, [$depositController, 'refundOnline']));
+$router->get('/veranstaltungen/{id}/kaution', $auth->guard($damageReporters, [$depositController, 'show']));
+$router->post('/veranstaltungen/{id}/kaution/kassieren', $auth->guard($damageReporters, [$depositController, 'collect']));
+$router->post('/veranstaltungen/{id}/kaution/zahlungslink', $auth->guard($damageReporters, [$depositController, 'paymentLink']));
+$router->post('/veranstaltungen/{id}/kaution/erstatten', $auth->guard(Permission::KautionenSchaeden, [$depositController, 'refund']));
+$router->post('/veranstaltungen/{id}/kaution/betrag', $auth->guard(Permission::KautionenSchaeden, [$depositController, 'setAmount']));
+$router->post('/veranstaltungen/{id}/kaution/verrechnen', $auth->guard(Permission::KautionenSchaeden, [$depositController, 'offset']));
 
 // Erfassen auch mit dem Recht "Elektroprüfung"; Bearbeiten/Löschen nur Artikelverwaltung.
 // Inspections (migration 190); the former electrical inspection URLs redirect.
@@ -3009,6 +3059,7 @@ $router->get('/einstellungen/leitungen', $auth->guard(Permission::Administration
 // Settings › Prüfungen (migration 190)
 $router->get('/einstellungen/kautionen-schaeden', $auth->guard(Permission::Administration, [$damageSettingsController, 'edit']));
 $router->post('/einstellungen/kautionen-schaeden', $auth->guard(Permission::Administration, [$damageSettingsController, 'update']));
+$router->post('/einstellungen/kautionen-schaeden/kautionen', $auth->guard(Permission::Administration, [$damageSettingsController, 'updateDeposits']));
 $router->get('/einstellungen/pruefungen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'types']));
 $router->post('/einstellungen/pruefungen/typen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'createType']));
 $router->get('/einstellungen/pruefungen/regelungen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'regulations']));
@@ -3133,6 +3184,12 @@ $router->get('/zahlung/{token}/abbrechen', [$invoicePaymentController, 'cancel']
 $router->post('/zahlung/{token}/{provider}', [$invoicePaymentController, 'start']);
 $router->get('/zahlung/{token}/{provider}/zurueck', [$invoicePaymentController, 'returnFromProvider']);
 $router->post('/api/payments/sumup/webhook', [$invoicePaymentController, 'sumUpWebhook']);
+// Public deposit payment page (migration 194), secret link /kaution/{token}.
+$router->get('/kaution/{token}', [$depositPaymentController, 'show']);
+$router->get('/kaution/{token}/abbrechen', [$depositPaymentController, 'cancel']);
+$router->post('/kaution/{token}/{provider}', [$depositPaymentController, 'start']);
+$router->get('/kaution/{token}/{provider}/zurueck', [$depositPaymentController, 'returnFromProvider']);
+$router->post('/api/payments/sumup/deposit-webhook', [$depositPaymentController, 'sumUpWebhook']);
 
 // Öffentlich (kein Login), siehe CustomerChecklistController-Docblock.
 $router->get('/kundencheckliste/{token}', [$customerChecklistController, 'show']);

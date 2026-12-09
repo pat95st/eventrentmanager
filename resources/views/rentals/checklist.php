@@ -118,6 +118,13 @@ foreach ($detail->issuedItems as $issued) {
     </div>
 <?php endif; ?>
 
+<?php if (($depositWarning = \App\Infrastructure\Http\DepositLookup::issueWarning($rental)) !== null): /* Deposits (migration 194) */ ?>
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700">
+        <span><?= e($depositWarning) ?></span>
+        <a href="/veranstaltungen/<?= e($rental->id) ?>/kaution" class="font-medium underline">Kaution erfassen</a>
+    </div>
+<?php endif; ?>
+
 <?php require __DIR__ . '/_inspections.php'; /* Prüfungen (Migration 190) */ ?>
 
 <?php if ($detail->items === []): ?>

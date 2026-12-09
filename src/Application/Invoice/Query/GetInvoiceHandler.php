@@ -34,6 +34,7 @@ final class GetInvoiceHandler implements QueryHandlerInterface
         private readonly ?BundleComponentResolver $bundleResolver = null,
         private readonly ?\App\Application\ArticleSet\SetContentsResolver $setContents = null,
         private readonly ?\App\Domain\TravelCost\TravelCostSectionRepositoryInterface $travelCosts = null,
+        private readonly ?\App\Domain\Deposit\DepositTransactionRepositoryInterface $depositTransactions = null,
     ) {
     }
 
@@ -106,6 +107,15 @@ final class GetInvoiceHandler implements QueryHandlerInterface
         $sectionTexts = $this->invoices->findSectionTextsByInvoice($invoice->id);
 
         $bundleComponents = $this->bundleResolver?->resolve(array_map(static fn ($entry) => $entry->article, $items)) ?? [];
-        return new InvoiceDetail($invoice, $customer, $items, $laborItems, $freeTextItems, $sectionTexts, $contact, $paymentMethod, $bankAccount, bundleComponents: $bundleComponents, setContents: $this->setContents?->resolve($freeTextItems) ?? [], travelCosts: $this->travelCosts?->findFor(\App\Domain\TravelCost\TravelCostDocumentType::Invoice, $invoice->id));
+        return new InvoiceDetail($invoice, $customer, $items, $laborItems, $freeTextItems, $sectionTexts, $contact, $paymentMethod, $bankAccount, bundleComponents: $bundleComponents, setContents: $this->setContents?->resolve($freeTextItems) ?? [], travelCosts: $this->travelCosts?->findFor(\App\Domain\TravelCost\TravelCostDocumentType::Invoice, $invoice->id), depositOffsetCents: $this->depositOffset($invoice->id));
+    }
+
+    private function depositOffset(string $invoiceId): int
+    {
+        if ($this->depositTransactions === null) {
+            return 0;
+        }
+
+        return (new \App\Domain\Deposit\DepositLedger($this->depositTransactions->findByInvoice($invoiceId)))->offsetForInvoice($invoiceId);
     }
 }

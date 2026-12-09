@@ -104,6 +104,17 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
                 Schäden<?= $rentalDamages !== [] ? ' (' . $openRentalDamages . ' offen / ' . count($rentalDamages) . ')' : '' ?>
             </a>
         <?php endif; ?>
+        <?php
+        // Deposits (migration 194): status of the event's deposit.
+        if (isset($damageUser) && $damageUser !== null && \App\Infrastructure\Http\DepositLookup::isAvailable()
+            && ($damageUser->has(\App\Domain\User\Permission::AusgabeRuecknahme) || $damageUser->has(\App\Domain\User\Permission::KautionenSchaeden))
+            && ($depositOverview = \App\Infrastructure\Http\DepositLookup::overview($rental)) !== null
+            && $depositOverview->status() !== \App\Application\Deposit\DepositStatus::None):
+        ?>
+            <a href="/veranstaltungen/<?= e($rental->id) ?>/kaution" class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                Kaution <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium <?= $depositOverview->status()->badgeClasses() ?>"><?= e($depositOverview->status()->label()) ?></span>
+            </a>
+        <?php endif; ?>
 
         <span class="mx-1 hidden h-6 w-px bg-slate-200 dark:bg-slate-700 sm:block" aria-hidden="true"></span>
 

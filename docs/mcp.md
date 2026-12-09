@@ -152,6 +152,8 @@ only with `articles:read`.
 | `list_damages` | read | `rentals:read` | Damages (Schäden), filterable by status, event or unit |
 | `get_damage` | read | `rentals:read` | One damage with amounts, liability, unit block, RMA and invoice |
 | `report_damage` | write | `rentals:write` | Report a damage of an event or an internal one (assessing and billing only in the web interface) |
+| `list_deposits` | read | `rentals:read` | Deposits (Kautionen) of events with required, secured and outstanding amount, filterable by status |
+| `get_deposit` | read | `rentals:read` | Deposit of one event with ledger and online deposits (bookings only in the web interface) |
 | `list_minute_programs` | read | `minute_programs:read` | Minute programs (Minutenprogramme) of an event |
 | `list_offers` | read | `sales:read` | Offers (Angebote), optionally of one customer |
 | `get_offer` | read | `sales:read` | Offer with items and totals |
@@ -224,7 +226,7 @@ Rückgabe) and use the same commands, so all checks apply:
 
 The same functions are available in the REST API (`/api/v1/rentals/{id}/issue-status`,
 `/rentals/{id}/issued-items`, `/rentals/{id}/returns`, `/issued-items/{id}`, `/rental-items/{id}/confirm-…`,
-`/damages`, `/rentals/{id}/damages`).
+`/damages`, `/rentals/{id}/damages`, `/deposits`, `/rentals/{id}/deposit`).
 
 ## Conventions
 

@@ -71,7 +71,7 @@ final class ZugferdInvoiceTest extends Unit
         );
     }
 
-    private function detail(bool $finalized = true, bool $smallBusiness = false): InvoiceDetail
+    private function detail(bool $finalized = true, bool $smallBusiness = false, int $depositOffsetCents = 0): InvoiceDetail
     {
         $now = new DateTimeImmutable('2026-12-01 10:00:00');
         $invoice = new Invoice(
@@ -133,6 +133,7 @@ final class ZugferdInvoiceTest extends Unit
             freeTextItems: [new InvoiceFreeTextItem('ft-1', 'inv-1', 'Aufbau-Service', '1', '30.00')],
             paymentMethod: new PaymentMethod('pm-1', 'Überweisung', 14, null, true, $now, $now),
             bankAccount: new BankAccount('ba-1', 'Geschäftskonto', null, 'Sparkasse', 'DE02120300000000202051', 'BYLADEM1001', true, $now, $now),
+            depositOffsetCents: $depositOffsetCents,
         );
     }
 
@@ -247,6 +248,16 @@ final class ZugferdInvoiceTest extends Unit
         $this->assertNotSame('', $this->value($x, '//ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:ExemptionReason'));
         $this->assertSame('0.00', $this->value($x, '//ram:TaxTotalAmount'));
         $this->assertEqualsWithDelta($detail->totals($this->settings())->grossTotal, (float) $this->value($x, '//ram:DuePayableAmount'), 0.001);
+    }
+
+    public function testDepositOffsetIsThePrepaidAmount(): void
+    {
+        $detail = $this->detail(depositOffsetCents: 5000);
+        $x = $this->xpath((new ZugferdXmlGenerator())->generate($detail, $this->company(), $this->settings()));
+        $gross = $detail->totals($this->settings())->grossTotal;
+
+        $this->assertSame('50.00', $this->value($x, '//ram:TotalPrepaidAmount'));
+        $this->assertEqualsWithDelta($gross - 50.0, (float) $this->value($x, '//ram:DuePayableAmount'), 0.001);
     }
 
     public function testDraftInvoicesCannotBecomeZugferd(): void

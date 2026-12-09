@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Integration\Payment;
 
+use App\Application\Deposit\DepositCheckoutRequest;
+use App\Application\Deposit\DepositGatewayResult;
+use App\Application\Deposit\DepositPaymentGatewayInterface;
 use App\Application\OnlinePayment\CheckoutRequest;
 use App\Application\OnlinePayment\CheckoutSession;
 use App\Application\OnlinePayment\GatewayResult;
 use App\Application\OnlinePayment\PaymentGatewayException;
 use App\Application\OnlinePayment\PaymentGatewayInterface;
+use App\Domain\Deposit\DepositOnlinePaymentStatus;
 use App\Domain\OnlinePayment\OnlinePaymentProvider;
 use App\Domain\OnlinePayment\OnlinePaymentSettings;
 use App\Domain\OnlinePayment\OnlinePaymentStatus;
@@ -25,7 +29,7 @@ use RuntimeException;
  *     return_url (our webhook) — both only trigger a status lookup
  *     (GET /v0.1/checkouts/{id}); the webhook body itself is never trusted.
  */
-final class SumUpGateway implements PaymentGatewayInterface
+final class SumUpGateway implements PaymentGatewayInterface, DepositPaymentGatewayInterface
 {
     private const BASE_URL = 'https://api.sumup.com';
 
@@ -90,6 +94,79 @@ final class SumUpGateway implements PaymentGatewayInterface
             'EXPIRED' => new GatewayResult(OnlinePaymentStatus::Cancelled, $amount, $currency, 'SumUp-Checkout ist abgelaufen.'),
             default => new GatewayResult(OnlinePaymentStatus::Pending, $amount, $currency),
         };
+    }
+
+    // --- Deposits (migration 193): no pre-authorization online, charge and refund ---
+
+    public function authorizesDeposits(): bool
+    {
+        return false;
+    }
+
+    public function createDepositCheckout(OnlinePaymentSettings $settings, DepositCheckoutRequest $request): CheckoutSession
+    {
+        return $this->createCheckout($settings, new CheckoutRequest(
+            paymentId: $request->paymentId,
+            invoiceId: $request->depositId,
+            invoiceNumber: null,
+            amount: $request->amount,
+            currency: $request->currency,
+            description: $request->description,
+            returnUrl: $request->returnUrl,
+            cancelUrl: $request->cancelUrl,
+            webhookUrl: $request->webhookUrl,
+        ));
+    }
+
+    public function confirmDeposit(OnlinePaymentSettings $settings, string $providerReference): DepositGatewayResult
+    {
+        $response = $this->send($settings, 'GET', '/v0.1/checkouts/' . rawurlencode($providerReference), null);
+        if ($response['status'] === 404) {
+            return new DepositGatewayResult(DepositOnlinePaymentStatus::Failed, message: 'SumUp-Checkout existiert nicht (mehr).');
+        }
+        $json = $response['json'];
+        if ($response['status'] !== 200 || !is_array($json)) {
+            throw new PaymentGatewayException('SumUp-Status konnte nicht abgefragt werden: ' . $this->errorText($response));
+        }
+
+        $amount = isset($json['amount']) && is_numeric($json['amount']) ? number_format((float) $json['amount'], 2, '.', '') : null;
+        $currency = isset($json['currency']) ? (string) $json['currency'] : null;
+        $transactionId = isset($json['transaction_id']) ? (string) $json['transaction_id'] : null;
+        foreach ((array) ($json['transactions'] ?? []) as $transaction) {
+            if (is_array($transaction) && strtoupper((string) ($transaction['status'] ?? '')) === 'SUCCESSFUL' && isset($transaction['id'])) {
+                $transactionId = (string) $transaction['id'];
+            }
+        }
+
+        return match (strtoupper((string) ($json['status'] ?? ''))) {
+            'PAID' => new DepositGatewayResult(DepositOnlinePaymentStatus::Completed, $amount, $currency, $transactionId),
+            'FAILED' => new DepositGatewayResult(DepositOnlinePaymentStatus::Failed, $amount, $currency, message: 'Zahlung bei SumUp fehlgeschlagen.'),
+            'EXPIRED' => new DepositGatewayResult(DepositOnlinePaymentStatus::Cancelled, $amount, $currency, message: 'SumUp-Checkout ist abgelaufen.'),
+            default => new DepositGatewayResult(DepositOnlinePaymentStatus::Pending, $amount, $currency),
+        };
+    }
+
+    public function captureDeposit(OnlinePaymentSettings $settings, string $transactionId, string $amount, string $currency): string
+    {
+        throw new PaymentGatewayException('Eine SumUp-Kaution ist bereits abgebucht.');
+    }
+
+    public function releaseDeposit(OnlinePaymentSettings $settings, string $transactionId): void
+    {
+        throw new PaymentGatewayException('Eine SumUp-Kaution wird erstattet, nicht freigegeben.');
+    }
+
+    public function refundDeposit(OnlinePaymentSettings $settings, string $transactionId, string $amount, string $currency): void
+    {
+        $response = $this->send(
+            $settings,
+            'POST',
+            '/v0.1/me/refund/' . rawurlencode($transactionId),
+            json_encode(['amount' => round((float) $amount, 2)], JSON_THROW_ON_ERROR),
+        );
+        if ($response['status'] < 200 || $response['status'] >= 300) {
+            throw new PaymentGatewayException('SumUp-Erstattung fehlgeschlagen: ' . $this->errorText($response));
+        }
     }
 
     /** @return array{status: int, json: array<string, mixed>|null, raw: string} */

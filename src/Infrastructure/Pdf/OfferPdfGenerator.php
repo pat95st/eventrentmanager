@@ -227,6 +227,23 @@ final class OfferPdfGenerator
             $y -= 30;
         }
 
+        // Deposit hint (migration 193), calculated from customer and articles.
+        $depositQuantities = [];
+        foreach ($detail->items as $depositEntry) {
+            $depositQuantities[$depositEntry->item->articleId] = ($depositQuantities[$depositEntry->item->articleId] ?? 0) + $depositEntry->item->quantity;
+        }
+        $depositNote = \App\Infrastructure\Http\DepositLookup::documentNote($detail->offer->customerId, $depositQuantities);
+        if ($depositNote !== null) {
+            foreach ($this->wrapText($depositNote, $pageWidth - 2 * self::MARGIN, 8.5) as $depositLine) {
+                if ($y < self::CONTENT_BOTTOM) {
+                    $y = $newPage();
+                }
+                $writer->text(self::MARGIN, $y, $depositLine, 8.5, true);
+                $y -= 12;
+            }
+            $y -= 10;
+        }
+
         // Zahlungsbedingungen (Zahlungsart mit Zahlungsziel, Migration 106)
         // unter der Summe — das Zahlungsziel gilt ab Rechnungsstellung.
         if ($detail->paymentMethod !== null) {

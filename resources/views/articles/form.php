@@ -230,6 +230,16 @@ $bundleComponentRows ??= [];
                 <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">Je Exemplar, wird bei Verlust oder Totalschaden als Schadensbetrag vorgeschlagen (sonst der Einkaufspreis).</p>
             </div>
         <?php endif; ?>
+        <?php if (\App\Infrastructure\Http\DepositLookup::isAvailable()): ?>
+            <div>
+                <label for="deposit_amount" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Kaution je Stück <span class="font-normal text-slate-400">(optional)</span></label>
+                <input type="hidden" name="deposit_section" value="1">
+                <input type="text" inputmode="decimal" id="deposit_amount" name="deposit_amount" placeholder="z. B. 100,00"
+                       value="<?= e((string) ($old['deposit_amount'] ?? (($dep = \App\Infrastructure\Http\DepositLookup::articleDeposit($article?->id ?? ($old['duplicate_of'] ?? null))) !== null ? number_format((float) $dep, 2, ',', '') : ''))) ?>"
+                       class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700">
+                <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">Die Kaution einer Veranstaltung ist die Summe über alle Artikel (Regeln je Kundenart unter Einstellungen › Kautionen &amp; Schäden).</p>
+            </div>
+        <?php endif; ?>
         <?php if (\App\Infrastructure\Http\CurrentValueLookup::isAvailable()): ?>
             <div>
                 <label for="fixed_current_value" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Fester Zeitwert <span class="font-normal text-slate-400">(optional)</span></label>

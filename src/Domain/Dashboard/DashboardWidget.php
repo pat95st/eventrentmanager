@@ -29,6 +29,7 @@ enum DashboardWidget: string
     case ReceiptInbox = 'receipt_inbox';
     case OpenRma = 'open_rma';
     case DamagesToAssess = 'damages_to_assess';
+    case DepositsToRefund = 'deposits_to_refund';
     case IncomeExpense = 'income_expense';
 
     public function label(): string
@@ -43,6 +44,7 @@ enum DashboardWidget: string
             self::ReceiptInbox => 'Beleg-Posteingang',
             self::OpenRma => 'Offene RMA-Vorgänge',
             self::DamagesToAssess => 'Schäden zu bewerten',
+            self::DepositsToRefund => 'Kautionen zu erstatten',
             self::IncomeExpense => 'Einnahmen & Ausgaben (dieser Monat)',
         };
     }
@@ -60,6 +62,7 @@ enum DashboardWidget: string
             self::ReceiptInbox => 'Anzahl noch nicht zugeordneter Belege im Posteingang.',
             self::OpenRma => 'RMA-Vorgänge, die noch nicht als "Abgeschlossen" markiert sind.',
             self::DamagesToAssess => 'Gemeldete Schäden, für die Haftung und Kosten noch festzulegen sind.',
+            self::DepositsToRefund => 'Kautionen von Veranstaltungen, deren Material vollständig zurück ist, die aber noch nicht erstattet oder verrechnet sind.',
             self::IncomeExpense => 'Einnahmen, Ausgaben und Saldo des aktuellen Kalendermonats.',
         };
     }
@@ -76,7 +79,8 @@ enum DashboardWidget: string
             self::OpenPurchaseOrders,
             self::ReceiptInbox,
             self::OpenRma => Permission::Artikelverwaltung,
-            self::DamagesToAssess => Permission::KautionenSchaeden,
+            self::DamagesToAssess,
+            self::DepositsToRefund => Permission::KautionenSchaeden,
             self::IncomeExpense => Permission::Administration,
         };
     }
@@ -94,6 +98,7 @@ enum DashboardWidget: string
             self::ReceiptInbox,
             self::OpenRma,
             self::DamagesToAssess,
+            self::DepositsToRefund,
             self::IncomeExpense,
         ];
     }

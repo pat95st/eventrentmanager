@@ -123,6 +123,7 @@ final class DashboardController
             DashboardWidget::ReceiptInbox => $this->receiptInbox(),
             DashboardWidget::OpenRma => $this->openRma(),
             DashboardWidget::DamagesToAssess => $this->damagesToAssess(),
+            DashboardWidget::DepositsToRefund => $this->depositsToRefund(),
             DashboardWidget::IncomeExpense => $this->incomeExpense(),
         };
     }
@@ -318,6 +319,22 @@ final class DashboardController
         }
 
         return ['count' => $result->total, 'items' => $items, 'href' => '/schaeden?status=gemeldet'];
+    }
+
+    /** Deposits (migration 193) whose material is back but that still hold money. */
+    private function depositsToRefund(): array
+    {
+        $overviews = $this->queries->ask(new \App\Application\Deposit\Query\ListDeposits(\App\Application\Deposit\DepositStatus::ToRefund->value));
+        $items = [];
+        foreach (array_slice($overviews, 0, self::MAX_ITEMS_PER_WIDGET) as $overview) {
+            $items[] = [
+                'label' => $overview->rental->eventName,
+                'sub' => $overview->formattedSecured() . ' · ' . $overview->rental->endDate->format('d.m.Y'),
+                'href' => '/veranstaltungen/' . $overview->rental->id . '/kaution',
+            ];
+        }
+
+        return ['count' => count($overviews), 'items' => $items, 'href' => '/kautionen?status=to_refund'];
     }
 
     private function incomeExpense(): array

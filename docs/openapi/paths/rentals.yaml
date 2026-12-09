@@ -1182,3 +1182,95 @@
         $ref: ../components/common.yaml#/responses/NotFound
       '429':
         $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/deposits:
+  get:
+    tags:
+    - Events
+    summary: List deposits
+    description: |
+      Events with a deposit (Kaution): every event of the last 90 and next 180 days that requires one plus every event that still holds a deposit, sorted by start date. Read only; bookings, offsets and refunds happen in the web interface.
+
+      **Scopes:** `rentals:read`
+    operationId: ListDeposits
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - name: status
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+        - open
+        - partial
+        - secured
+        - to_refund
+        - settled
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/DepositSummary
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/deposit:
+  get:
+    tags:
+    - Events
+    summary: Deposit of an event
+    description: |
+      Required amount and how it was determined, secured and outstanding amount, status, ledger entries and online deposits of one event.
+
+      **Scopes:** `rentals:read`
+    operationId: DepositForRental
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Deposit of the event.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/DepositDetail
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests

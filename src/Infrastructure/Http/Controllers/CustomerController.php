@@ -195,6 +195,7 @@ final class CustomerController
         try {
             $id = $this->commands->dispatch($command);
             $this->saveDryHire((string) $id, $request);
+            $this->saveDeposit((string) $id, $request);
             \App\Infrastructure\Http\StorageFolderForm::sync(\App\Domain\DocumentStorage\StorageFolderOwnerType::Customer, (string) $id, $request);
 
             // AJAX-Fall: das "+ Neuer Kunde"-Modal auf den Rechnungs-/
@@ -266,6 +267,7 @@ final class CustomerController
             $folderPathBefore = \App\Infrastructure\Http\StorageFolderForm::expectedPath(\App\Domain\DocumentStorage\StorageFolderOwnerType::Customer, $id);
             $this->commands->dispatch($command);
             $this->saveDryHire($id, $request);
+            $this->saveDeposit($id, $request);
             \App\Infrastructure\Http\StorageFolderForm::sync(\App\Domain\DocumentStorage\StorageFolderOwnerType::Customer, $id, $request);
             \App\Infrastructure\Http\StorageFolderForm::askAboutRename(\App\Domain\DocumentStorage\StorageFolderOwnerType::Customer, $id, $folderPathBefore);
             Flash::success(t('customers.flash.updated'));
@@ -484,4 +486,16 @@ final class CustomerController
         }
     }
 
+    /** Deposit setting (migration 193) – only if the field was part of the form. */
+    private function saveDeposit(string $customerId, Request $request): void
+    {
+        if ($request->input('deposit_section') !== '1') {
+            return;
+        }
+        try {
+            $this->commands->dispatch(new \App\Application\Deposit\Command\SetCustomerDeposit($customerId, (string) $request->input('deposit_mode', 'default'), $request->input('deposit_amount')));
+        } catch (\App\Domain\Exception\ValidationException $e) {
+            \App\Infrastructure\Http\Flash::error(implode(' ', $e->errors()));
+        }
+    }
 }

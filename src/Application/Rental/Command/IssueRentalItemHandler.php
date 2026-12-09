@@ -41,6 +41,8 @@ final class IssueRentalItemHandler implements CommandHandlerInterface
         private readonly ?\App\Application\Inspection\RentalInspectionGate $inspectionGate = null,
         // Damages (migration 192): retired units and units blocked by a damage.
         private readonly ?\App\Application\Damage\DamageIssueGate $damageGate = null,
+        // Deposits (migration 193): policy "block" requires a secured deposit.
+        private readonly ?\App\Application\Deposit\DepositIssueGate $depositGate = null,
     ) {
     }
 
@@ -141,6 +143,7 @@ final class IssueRentalItemHandler implements CommandHandlerInterface
         // be confirmed on the checklist first — for dropdown and scanner alike.
         $this->inspectionGate?->assertIssuable($rental, $inventoryNumber);
         $this->damageGate?->assertIssuable($inventoryNumber);
+        $this->depositGate?->assertIssuable($rental);
 
         $issuedItem = new RentalIssuedItem(
             id: Uuid::v4(),

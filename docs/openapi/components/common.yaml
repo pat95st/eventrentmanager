@@ -1245,6 +1245,159 @@ schemas:
           type: string
           nullable: true
           description: Actual amount, otherwise the estimated amount.
+  DepositSummary:
+    type: object
+    properties:
+      rental_id:
+        type: string
+        format: uuid
+      event_name:
+        type: string
+      customer_id:
+        type: string
+        format: uuid
+      start_date:
+        type: string
+        format: date
+      end_date:
+        type: string
+        format: date
+      required_amount:
+        type: string
+        description: Required deposit in EUR, e.g. "250.00".
+      required_source:
+        type: string
+        enum:
+        - disabled
+        - manual
+        - customer
+        - customer_type
+        - articles
+        - not_required
+        description: 'How the amount was determined: manual amount > setting of the customer > rule of the customer type > sum of the article deposits.'
+      secured_amount:
+        type: string
+        description: Amount currently held (collected and pre-authorized minus refunds, offsets and releases).
+      outstanding_amount:
+        type: string
+        description: Still to be provided; offsets against damages count as provided.
+      status:
+        type: string
+        enum:
+        - none
+        - open
+        - partial
+        - secured
+        - to_refund
+        - settled
+      status_label:
+        type: string
+      material_returned:
+        type: boolean
+        description: All issued material has been returned.
+  DepositDetail:
+    allOf:
+    - $ref: '#/schemas/DepositSummary'
+    - type: object
+      properties:
+        manual_amount:
+          type: string
+          nullable: true
+        manual_amount_reason:
+          type: string
+          nullable: true
+        transactions:
+          type: array
+          description: Ledger, oldest first. A mistake is corrected by a reversal entry (reverses_id), the reversed entry has reversed true.
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              type:
+                type: string
+                enum:
+                - collected
+                - authorized
+                - refunded
+                - offset
+                - released
+                - reversal
+              type_label:
+                type: string
+              amount:
+                type: string
+              method:
+                type: string
+                nullable: true
+                enum:
+                - bar
+                - ueberweisung
+                - sumup_terminal
+                - paypal
+                - sumup_online
+                - null
+              booked_on:
+                type: string
+                format: date
+              invoice_id:
+                type: string
+                nullable: true
+                description: Damage invoice the deposit was offset against.
+              online_payment_id:
+                type: string
+                nullable: true
+              reverses_id:
+                type: string
+                nullable: true
+              reversed:
+                type: boolean
+              reference:
+                type: string
+                nullable: true
+              note:
+                type: string
+                nullable: true
+              created_by:
+                type: string
+                nullable: true
+        online_payments:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              provider:
+                type: string
+                enum:
+                - paypal
+                - sumup
+              status:
+                type: string
+                enum:
+                - pending
+                - authorized
+                - completed
+                - closed
+                - failed
+                - cancelled
+              amount:
+                type: string
+              currency:
+                type: string
+              remaining_amount:
+                type: string
+              expires_at:
+                type: string
+                format: date-time
+                nullable: true
+                description: End of a PayPal pre-authorization.
+              created_at:
+                type: string
+                format: date-time
   InspectionResource:
     allOf:
     - $ref: generated.yaml#/Inspection

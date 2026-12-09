@@ -69,6 +69,22 @@ final class PackingListPdfGenerator
             $y -= $rowHeight;
         }
 
+        // Deposit hint (migration 193) below the rows.
+        $depositNote = \App\Infrastructure\Http\DepositLookup::rentalNote($detail->rental);
+        if ($depositNote !== null) {
+            $depositLines = explode("\n", wordwrap($depositNote, 110, "\n", true));
+            if ($y - 20 - count($depositLines) * 12 < self::MARGIN) {
+                $pageNumber++;
+                $writer->addPage();
+                $y = $this->drawHeader($writer, $detail, null, null, $pageWidth, $pageHeight, $pageNumber, continuation: true);
+            }
+            $y -= 20;
+            foreach ($depositLines as $depositLine) {
+                $writer->text(self::MARGIN, $y, $depositLine, 8.5, true);
+                $y -= 12;
+            }
+        }
+
         return $writer->output();
     }
 

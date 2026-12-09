@@ -45,6 +45,8 @@ final class InvoiceDetail
         public readonly array $setContents = [],
         // Travel costs of a tour (migration 182), null = none.
         public readonly ?\App\Domain\TravelCost\TravelCostSection $travelCosts = null,
+        // Deposits (migration 193): deposit offset against this (damage) invoice, in cents.
+        public readonly int $depositOffsetCents = 0,
     ) {
     }
 

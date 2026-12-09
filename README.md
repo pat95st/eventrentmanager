@@ -86,6 +86,18 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   abgerechnet, standardmäßig ohne Umsatzsteuer (Einstellungen →
   „Kautionen & Schäden“). Recht „Kautionen und Schäden“; melden dürfen auch
   Benutzer mit „Ausgabe/Rücknahme“.
+- **Kautionen** (Migration 193, Menü „Veranstaltungen“ → „Kautionen“ und
+  Button „Kaution“ auf der Veranstaltung): Der Betrag ergibt sich aus
+  manuellem Betrag > Einstellung am Kunden > Regel der Kundenart (z. B. nur
+  Privatkunden, Pauschale, Rundung, Mindest-/Höchstbetrag) > Summe der
+  „Kaution je Stück“ der Artikel. Kassieren (bar, Überweisung,
+  SumUp-Terminal) mit Quittung, ganz oder teilweise erstatten, mit einer
+  Schadensabrechnung verrechnen („abzüglich verrechnete Kaution“ auf der
+  Rechnung); alle Buchungen in einem Kautionsbuch mit Storno. Online per
+  Zahlungslink: PayPal reserviert den Betrag nur (Einzug bei Verrechnung,
+  sonst Freigabe), SumUp belastet und erstattet über die Schnittstelle.
+  Hinweis bzw. Sperre auf der Ausgabe-Checkliste, Hinweis auf Angebot,
+  Auftragsbestätigung und Ladeliste. Eine Kaution ist kein Umsatz.
 - **Kundenverwaltung** (eigener Menüpunkt „Kunden“): Art (Privat/Geschäftlich),
   Firmenname (nur bei Geschäftlich, dann Pflichtfeld), Vorname, Nachname,
   Straße/Hausnummer, Adresszusatz, PLZ, Ort, Telefon, E-Mail-Adresse.

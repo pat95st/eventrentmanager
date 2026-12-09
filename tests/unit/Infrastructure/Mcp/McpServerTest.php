@@ -128,16 +128,16 @@ final class McpServerTest extends Unit
     {
         $this->addToken([ApiScope::CustomersRead, ApiScope::CustomersWrite]);
         $names = $this->toolNames();
-        $this->assertSame(['search_customers', 'get_customer', 'create_customer', 'update_customer'], $names);
+        $this->assertSame(['search_customers', 'get_customer', 'get_customer_overview', 'create_customer', 'update_customer'], $names);
 
         // Token flagged read only: write tools disappear.
         $this->addToken([ApiScope::CustomersRead, ApiScope::CustomersWrite], readOnly: true);
-        $this->assertSame(['search_customers', 'get_customer'], $this->toolNames());
+        $this->assertSame(['search_customers', 'get_customer', 'get_customer_overview'], $this->toolNames());
 
         // Global MCP read-only switch: same effect for every token.
         $this->addToken([ApiScope::CustomersRead, ApiScope::CustomersWrite]);
         $this->settings->save(new ApiSettings(enabled: true, rateLimitPerMinute: 0, mcpEnabled: true, mcpReadOnly: true));
-        $this->assertSame(['search_customers', 'get_customer'], $this->toolNames());
+        $this->assertSame(['search_customers', 'get_customer', 'get_customer_overview'], $this->toolNames());
     }
 
     public function testToolDefinitionsCarryAnnotationsAndSchemas(): void

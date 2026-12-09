@@ -2217,7 +2217,7 @@ CustomerPatch:
       nullable: true
 ArticleInput:
   type: "object"
-  description: "New article. Special details (power distributor, cable, stagebox, mixing console) only via the web interface."
+  description: "New article. Articles of the mixing console category need \"mixing_console\". Other special details (power distributor, cable, stagebox) only via the web interface."
   required:
     - "name"
     - "manufacturer_id"
@@ -2297,12 +2297,14 @@ ArticleInput:
         - "19"
         - "9.5"
         - ""
+    mixing_console:
+      $ref: "common.yaml#/schemas/MixingConsoleInput"
     inspection_intervals:
       type: "array"
       items: {}
 ArticlePatch:
   type: "object"
-  description: "Update article (only the fields sent)"
+  description: "Update article (only the fields sent; \"mixing_console\" replaces the whole mixing console)"
   properties:
     name:
       type: "string"
@@ -2378,6 +2380,8 @@ ArticlePatch:
         - "19"
         - "9.5"
         - ""
+    mixing_console:
+      $ref: "common.yaml#/schemas/MixingConsoleInput"
     inspection_intervals:
       type: "array"
       items: {}

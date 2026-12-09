@@ -81,13 +81,13 @@ final class OpenApiSchemaGenerator
     public static function inputs(): array
     {
         $ns = 'App\\Application\\';
-        $special = ['powerDistributor', 'cable', 'digitalStagebox', 'mixingConsole'];
+        $special = ['powerDistributor', 'cable', 'digitalStagebox'];
 
         return [
             'CustomerInput' => [$ns . 'Customer\\Command\\CreateCustomer', [], [], 'New customer', false],
             'CustomerPatch' => [$ns . 'Customer\\Command\\UpdateCustomer', ['id'], [], 'Update customer (only the fields sent)', true],
-            'ArticleInput' => [$ns . 'Article\\Command\\CreateArticle', $special, [], 'New article. Special details (power distributor, cable, stagebox, mixing console) only via the web interface.', false],
-            'ArticlePatch' => [$ns . 'Article\\Command\\UpdateArticle', array_merge(['id'], $special), [], 'Update article (only the fields sent)', true],
+            'ArticleInput' => [$ns . 'Article\\Command\\CreateArticle', $special, [], 'New article. Articles of the mixing console category need "mixing_console". Other special details (power distributor, cable, stagebox) only via the web interface.', false],
+            'ArticlePatch' => [$ns . 'Article\\Command\\UpdateArticle', array_merge(['id'], $special), [], 'Update article (only the fields sent; "mixing_console" replaces the whole mixing console)', true],
             'InventoryNumberInput' => [$ns . 'Article\\Command\\AddInventoryNumber', ['articleId', 'networkInterfaces'], [], 'New inventory number (the number is assigned automatically)', false],
             'InventoryNumberPatch' => [$ns . 'Article\\Command\\UpdateInventoryNumber', ['id', 'networkInterfaces', 'updateCurrentValue'], [], 'Update inventory number (only the fields sent)', true],
             'ArticleSetInput' => [$ns . 'ArticleSet\\Command\\CreateArticleSet', [], [], 'New set', false],
@@ -152,6 +152,19 @@ final class OpenApiSchemaGenerator
         }
 
         return $map;
+    }
+
+    /**
+     * Object parameters described by a schema in common.yaml ("Class::param" => schema).
+     *
+     * @return array<string, string>
+     */
+    private static function objectRefs(): array
+    {
+        return [
+            'CreateArticle::mixingConsole' => 'MixingConsoleInput',
+            'UpdateArticle::mixingConsole' => 'MixingConsoleInput',
+        ];
     }
 
     /**
@@ -220,6 +233,9 @@ final class OpenApiSchemaGenerator
             }
             if ($param->isDefaultValueAvailable() && is_scalar($param->getDefaultValue())) {
                 $schema['default'] = $param->getDefaultValue();
+            }
+            if (isset(self::objectRefs()[$short . '::' . $name])) {
+                $schema = ['$ref' => 'common.yaml#/schemas/' . self::objectRefs()[$short . '::' . $name]];
             }
             $properties[$field] = $schema;
             if (!$optional && !$param->isDefaultValueAvailable() && !$param->allowsNull()) {

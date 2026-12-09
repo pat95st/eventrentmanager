@@ -41,8 +41,12 @@ final class OrderConfirmationApiController extends ApiController
         $status = $request->query('status');
         $statusEnum = $status !== null && $status !== '' ? (OrderConfirmationStatus::tryFrom($status) ?? throw ApiException::badRequest('Unbekannter Status "' . $status . '".')) : null;
         $result = $this->ask(new ListOrderConfirmations(status: $statusEnum, page: 1, pageSize: 1_000_000));
+        $customerId = trim((string) $request->query('customer_id', ''));
         $items = [];
         foreach ($result->items as $entry) {
+            if ($customerId !== '' && $entry->orderConfirmation->customerId !== $customerId) {
+                continue;
+            }
             $items[] = Normalizer::normalize($entry->orderConfirmation) + ['customer' => SalesDocumentSupport::customerRef($entry->customer)];
         }
 

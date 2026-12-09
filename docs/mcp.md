@@ -146,9 +146,12 @@ only with `articles:read`.
 | `get_issue_status` | read | `rentals:read` | Issue/return checklist of an event: prerequisites, planned/issued/returned units, checks to confirm, free units |
 | `confirm_item_checks` | write | `rentals:write` | Confirm accessories and/or pre-issue checks of a planned article |
 | `issue_units` | write | `rentals:write` | Issue units (Ausgabe) by inventory number; failures reported per unit |
-| `return_units` | write | `rentals:write` | Return units (Rücknahme) with function test result; failed test opens an RMA |
+| `return_units` | write | `rentals:write` | Return units (Rücknahme) with function test result; a failed test reports a damage and opens an RMA |
 | `undo_issue` | write | `rentals:write` | Remove a wrongly recorded issue of a unit (marked destructive) |
 | `undo_return` | write | `rentals:write` | Undo a recorded return |
+| `list_damages` | read | `rentals:read` | Damages (Schäden), filterable by status, event or unit |
+| `get_damage` | read | `rentals:read` | One damage with amounts, liability, unit block, RMA and invoice |
+| `report_damage` | write | `rentals:write` | Report a damage of an event or an internal one (assessing and billing only in the web interface) |
 | `list_minute_programs` | read | `minute_programs:read` | Minute programs (Minutenprogramme) of an event |
 | `list_offers` | read | `sales:read` | Offers (Angebote), optionally of one customer |
 | `get_offer` | read | `sales:read` | Offer with items and totals |
@@ -214,11 +217,14 @@ Rückgabe) and use the same commands, so all checks apply:
    failed are refused; such warnings are confirmed and blocks released on the issue checklist of the web
    interface.
 4. `return_units` records the return with the result of the function test (default passed); a failed test
-   opens an RMA for the unit, as in the web interface.
+   reports a damage (Schaden, optionally with `damage_description`) and opens an RMA for the unit. Further
+   damages are reported with `report_damage`; units blocked by an open damage or retired (ausgemustert)
+   are refused by `issue_units`.
 5. Mistakes are corrected with `undo_issue` (unit not handed out after all) and `undo_return`.
 
 The same functions are available in the REST API (`/api/v1/rentals/{id}/issue-status`,
-`/rentals/{id}/issued-items`, `/rentals/{id}/returns`, `/issued-items/{id}`, `/rental-items/{id}/confirm-…`).
+`/rentals/{id}/issued-items`, `/rentals/{id}/returns`, `/issued-items/{id}`, `/rental-items/{id}/confirm-…`,
+`/damages`, `/rentals/{id}/damages`).
 
 ## Conventions
 

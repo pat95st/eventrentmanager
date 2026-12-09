@@ -94,13 +94,17 @@ final class InMemoryInvoiceRepository implements InvoiceRepositoryInterface
         return [];
     }
 
+    /** @var array<string, list<\App\Domain\Invoice\InvoiceFreeTextItem>> */
+    private array $freeTextItems = [];
+
     public function findFreeTextItemsByInvoice(string $invoiceId): array
     {
-        return [];
+        return $this->freeTextItems[$invoiceId] ?? [];
     }
 
     public function replaceFreeTextItems(string $invoiceId, array $items): void
     {
+        $this->freeTextItems[$invoiceId] = array_values($items);
     }
 
     public function findSectionTextsByInvoice(string $invoiceId): array

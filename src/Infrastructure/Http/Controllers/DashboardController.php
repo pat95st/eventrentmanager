@@ -122,6 +122,7 @@ final class DashboardController
             DashboardWidget::OpenPurchaseOrders => $this->openPurchaseOrders(),
             DashboardWidget::ReceiptInbox => $this->receiptInbox(),
             DashboardWidget::OpenRma => $this->openRma(),
+            DashboardWidget::DamagesToAssess => $this->damagesToAssess(),
             DashboardWidget::IncomeExpense => $this->incomeExpense(),
         };
     }
@@ -297,6 +298,26 @@ final class DashboardController
         }
 
         return ['count' => count($entries), 'items' => $items, 'href' => '/rma'];
+    }
+
+    /** Damages (migration 192) in status "gemeldet". */
+    private function damagesToAssess(): array
+    {
+        $result = $this->queries->ask(new \App\Application\Damage\Query\ListDamages(
+            new \App\Domain\Damage\DamageFilter(status: \App\Domain\Damage\DamageStatus::Gemeldet),
+            1,
+            self::MAX_ITEMS_PER_WIDGET,
+        ));
+        $items = [];
+        foreach ($result->entries as $entry) {
+            $items[] = [
+                'label' => $entry->damage->title,
+                'sub' => implode(' · ', array_filter([$entry->inventoryNumber, $entry->rentalName ?? 'intern', $entry->damage->reportedAt->format('d.m.Y')])),
+                'href' => '/schaeden/' . $entry->damage->id,
+            ];
+        }
+
+        return ['count' => $result->total, 'items' => $items, 'href' => '/schaeden?status=gemeldet'];
     }
 
     private function incomeExpense(): array

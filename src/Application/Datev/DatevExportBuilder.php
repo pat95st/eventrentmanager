@@ -97,7 +97,7 @@ final class DatevExportBuilder
                 $detail->customer,
                 round($totals->grossTotal, 2),
                 $invoice->isSmallBusiness ?? $invoiceSettings->isSmallBusiness,
-                $invoice->vatRatePercent ?? $invoiceSettings->vatRatePercent,
+                $invoice->effectiveVatRatePercent($invoiceSettings->vatRatePercent),
             );
             if (!$addBooking($booking)) {
                 continue;

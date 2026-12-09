@@ -38,6 +38,9 @@ enum Permission: string
     // logbook settings of the vehicles.
     case Fahrer = 'fahrer';
     case FahrtenbuchVerwalten = 'fahrtenbuch_verwalten';
+    // Damages and deposits (migration 192): assess and bill damages, retire
+    // units. Reporting a damage only needs "Ausgabe und Rücknahme".
+    case KautionenSchaeden = 'kautionen_schaeden';
 
     public function label(): string
     {
@@ -51,12 +54,13 @@ enum Permission: string
             self::Techniker => 'Techniker',
             self::Fahrer => 'Fahrer',
             self::FahrtenbuchVerwalten => 'Fahrtenbuch verwalten',
+            self::KautionenSchaeden => 'Kautionen und Schäden',
         };
     }
 
     /** @return Permission[] Alle Rechte in fester Anzeigereihenfolge. */
     public static function all(): array
     {
-        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten];
+        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten, self::KautionenSchaeden];
     }
 }

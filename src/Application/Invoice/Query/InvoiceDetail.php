@@ -156,7 +156,7 @@ final class InvoiceDetail
             discountValue: $this->invoice->discountValue,
             laborTimeTotal: $this->laborTimeTotal(),
             isSmallBusiness: $this->invoice->isSmallBusiness ?? $invoiceSettings->isSmallBusiness,
-            vatRatePercent: $this->invoice->vatRatePercent ?? $invoiceSettings->vatRatePercent,
+            vatRatePercent: $this->invoice->effectiveVatRatePercent($invoiceSettings->vatRatePercent),
             shippingAmount: $this->invoice->shippingAmount !== null ? (float) $this->invoice->shippingAmount : 0.0,
             saleTotal: $this->saleItemsTotal(),
             freeTextTotal: $this->freeTextTotal(),

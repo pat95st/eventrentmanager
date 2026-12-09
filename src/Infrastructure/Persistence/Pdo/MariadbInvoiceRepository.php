@@ -34,6 +34,7 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
                 paid_at, note, closing_text,
                 source_offer_id, source_rental_id, contact_id, bank_account_id, payment_method_id,
                 logistics_method, logistics_date1, logistics_date2,
+                kind, not_taxable,
                 created_at, updated_at
              ) VALUES (
                 :id, :customer_id, :event_location, :venue_id, :start_date, :end_date,
@@ -45,6 +46,7 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
                 :paid_at, :note, :closing_text,
                 :source_offer_id, :source_rental_id, :contact_id, :bank_account_id, :payment_method_id,
                 :logistics_method, :logistics_date1, :logistics_date2,
+                :kind, :not_taxable,
                 :created_at, :updated_at
              )
              ON DUPLICATE KEY UPDATE
@@ -105,6 +107,9 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
             'logistics_method' => $invoice->logisticsMethod,
             'logistics_date1' => $logisticsDate1,
             'logistics_date2' => $logisticsDate2,
+            // kind/not_taxable are fixed at creation (migration 192), therefore not part of the UPDATE.
+            'kind' => $invoice->kind->value,
+            'not_taxable' => $invoice->notTaxable ? 1 : 0,
             'created_at' => $invoice->createdAt->format('Y-m-d H:i:s'),
             'updated_at' => $invoice->updatedAt->format('Y-m-d H:i:s'),
             'customer_id2' => $invoice->customerId,
@@ -511,6 +516,8 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
             contactId: $row['contact_id'] ?? null,
             bankAccountId: $row['bank_account_id'] ?? null,
             paymentMethodId: $row['payment_method_id'] ?? null,
+            kind: \App\Domain\Invoice\InvoiceKind::tryFrom((string) ($row['kind'] ?? '')) ?? \App\Domain\Invoice\InvoiceKind::Standard,
+            notTaxable: (bool) ($row['not_taxable'] ?? false),
         );
     }
 

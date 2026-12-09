@@ -558,8 +558,8 @@
     - Events
     summary: Return a unit
     description: |
-      Records the return of an issued unit (Rückgabe-Checkliste) with the result of the function test. A failed function test opens an
-      RMA for the unit automatically.
+      Records the return of an issued unit (Rückgabe-Checkliste) with the result of the function test. A failed function test reports
+      a damage (status `gemeldet`, see `/damages`) and opens an RMA for the unit (unless `create_rma` is `false`).
 
       **Scopes:** `rentals:write`
     operationId: RentalsReturnUnit
@@ -588,7 +588,14 @@
               function_test_passed:
                 type: boolean
                 default: true
-                description: Result of the function test; `false` opens an RMA for the unit.
+                description: Result of the function test; `false` reports a damage and opens an RMA for the unit.
+              damage_description:
+                type: string
+                description: With a failed function test, what is defective (description of the damage).
+              create_rma:
+                type: boolean
+                default: true
+                description: With a failed function test, also open an RMA (external repair) for the unit.
     responses:
       '200':
         description: Success.
@@ -606,6 +613,10 @@
                     properties:
                       rma_created:
                         type: boolean
+                      damage_id:
+                        type: string
+                        nullable: true
+                        description: Damage reported for a failed function test.
       '401':
         $ref: ../components/common.yaml#/responses/Unauthorized
       '403':
@@ -964,6 +975,205 @@
                   type: object
       '400':
         $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/damages:
+  get:
+    tags:
+    - Events
+    summary: List damages
+    description: |
+      Damages (Schäden), newest first (max. 500). Assessing, billing and closing damages is only possible in the web interface.
+
+      **Scopes:** `rentals:read`
+    operationId: DamagesIndex
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - name: status
+      in: query
+      description: Only damages with this status.
+      schema:
+        type: string
+        enum: [gemeldet, bewertet, abgerechnet, erledigt, verworfen]
+    - name: open
+      in: query
+      description: '`true`: only open damages (gemeldet, bewertet, abgerechnet).'
+      schema:
+        type: boolean
+    - name: liability
+      in: query
+      description: Only damages with this liability.
+      schema:
+        type: string
+        enum: [kunde, kulanz, intern]
+    - name: rental_id
+      in: query
+      description: Only damages of this event.
+      schema:
+        type: string
+    - name: inventory_number_id
+      in: query
+      description: Only damages of this unit.
+      schema:
+        type: string
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/DamageResource
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
+      '400':
+        $ref: ../components/common.yaml#/responses/BadRequest
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+  post:
+    tags:
+    - Events
+    summary: Report a damage
+    description: |
+      Reports a damage (status `gemeldet`). Give `issued_item_id` (takes event and unit from the issue entry), or `rental_id` and/or the
+      unit (`inventory_number_id` or `number` as on the label). A damage without event is internal and needs a unit. Without
+      `block_unit` the unit is blocked according to the damage settings.
+
+      **Scopes:** `rentals:write`
+    operationId: DamagesStore
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:write
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../components/generated.yaml#/DamageInput
+            - type: object
+              properties:
+                number:
+                  type: string
+                  description: Alternative to inventory_number_id, the inventory number as on the label.
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/DamageResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '422':
+        $ref: ../components/common.yaml#/responses/Unprocessable
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/damages/{id}:
+  get:
+    tags:
+    - Events
+    summary: Get damage
+    description: |
+      **Scopes:** `rentals:read`
+    operationId: DamagesShow
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    responses:
+      '200':
+        description: Success.
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              properties:
+                data:
+                  $ref: ../components/common.yaml#/schemas/DamageResource
+      '401':
+        $ref: ../components/common.yaml#/responses/Unauthorized
+      '403':
+        $ref: ../components/common.yaml#/responses/Forbidden
+      '404':
+        $ref: ../components/common.yaml#/responses/NotFound
+      '429':
+        $ref: ../components/common.yaml#/responses/TooManyRequests
+/api/v1/rentals/{id}/damages:
+  get:
+    tags:
+    - Events
+    summary: Damages of an event
+    description: |
+      **Scopes:** `rentals:read`
+    operationId: DamagesForRental
+    security:
+    - apiToken: []
+    x-required-scopes:
+    - rentals:read
+    parameters:
+    - $ref: ../components/common.yaml#/parameters/Id
+    - $ref: ../components/common.yaml#/parameters/Q
+    - $ref: ../components/common.yaml#/parameters/UpdatedSince
+    - $ref: ../components/common.yaml#/parameters/Sort
+    - $ref: ../components/common.yaml#/parameters/Page
+    - $ref: ../components/common.yaml#/parameters/PageSize
+    responses:
+      '200':
+        description: List (paginated).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - data
+              - meta
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: ../components/common.yaml#/schemas/DamageResource
+                meta:
+                  $ref: ../components/common.yaml#/schemas/ListMeta
       '401':
         $ref: ../components/common.yaml#/responses/Unauthorized
       '403':

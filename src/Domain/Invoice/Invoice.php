@@ -119,7 +119,38 @@ final class Invoice
         // durch spätere Änderungen des Standards verändert.
         public ?string $bankAccountId = null,
         public ?string $paymentMethodId = null,
+        // Migration 192: kind of invoice (standard | damage, see
+        // InvoiceKind) and whether it is issued without VAT although the
+        // company is not a small business (e.g. compensation for damages,
+        // which is not taxable). Fixed when the invoice is created.
+        public InvoiceKind $kind = InvoiceKind::Standard,
+        public bool $notTaxable = false,
     ) {
+    }
+
+    /** Small business flag for the totals: the snapshot once sent, otherwise the current setting. */
+    public function effectiveIsSmallBusiness(bool $currentSetting): bool
+    {
+        return $this->isSmallBusiness ?? $currentSetting;
+    }
+
+    /**
+     * VAT rate for the totals: "0.00" for invoices without VAT (see
+     * $notTaxable), else the snapshot once sent, otherwise the current setting.
+     */
+    public function effectiveVatRatePercent(string $currentSetting): string
+    {
+        if ($this->notTaxable) {
+            return '0.00';
+        }
+
+        return $this->vatRatePercent ?? $currentSetting;
+    }
+
+    /** No VAT although the company charges VAT (not a small business). */
+    public function isNotTaxable(bool $currentSmallBusinessSetting): bool
+    {
+        return $this->notTaxable && !$this->effectiveIsSmallBusiness($currentSmallBusinessSetting);
     }
 
     /**

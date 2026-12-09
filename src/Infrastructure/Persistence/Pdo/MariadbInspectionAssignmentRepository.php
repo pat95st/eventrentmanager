@@ -85,7 +85,7 @@ final class MariadbInspectionAssignmentRepository implements InspectionAssignmen
                 JOIN inventory_numbers n ON n.article_id = a.id
                 LEFT JOIN manufacturers m ON m.id = a.manufacturer_id
                 LEFT JOIN sales s ON s.inventory_number_id = n.id
-                WHERE s.id IS NULL';
+                WHERE s.id IS NULL AND n.retired_at IS NULL';
         $params = [];
         if ($inspectionTypeId !== null) {
             $sql .= ' AND ait.inspection_type_id = :type';

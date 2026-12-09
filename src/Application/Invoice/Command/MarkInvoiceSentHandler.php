@@ -67,8 +67,12 @@ final class MarkInvoiceSentHandler implements CommandHandlerInterface
             throw new ValidationException(['customerId' => 'Für das Versenden muss der Rechnung zuerst ein Kunde zugeordnet werden.']);
         }
 
-        $items = $this->invoices->findItemsByInvoice($invoice->id);
-        if ($items === []) {
+        // Free-text and labor items count as well: damage invoices (migration
+        // 192) consist of free-text items only.
+        $hasItems = $this->invoices->findItemsByInvoice($invoice->id) !== []
+            || $this->invoices->findFreeTextItemsByInvoice($invoice->id) !== []
+            || $this->invoices->findLaborItemsByInvoice($invoice->id) !== [];
+        if (!$hasItems) {
             throw new ValidationException(['items' => 'Eine Rechnung ohne Positionen kann nicht versendet werden.']);
         }
 
@@ -94,7 +98,8 @@ final class MarkInvoiceSentHandler implements CommandHandlerInterface
             $invoice->bankAccountId = PaymentSelection::resolveBankAccount($this->bankAccounts, $invoice->bankAccountId)?->id;
             $invoice->dueDate = $now->modify('+' . $paymentTermDays . ' days');
             $invoice->isSmallBusiness = $settings->isSmallBusiness;
-            $invoice->vatRatePercent = $settings->vatRatePercent;
+            // Invoices without VAT (migration 192, e.g. damage invoices) keep 0 %.
+            $invoice->vatRatePercent = $invoice->notTaxable ? '0.00' : $settings->vatRatePercent;
             $invoice->status = InvoiceStatus::Sent;
             $invoice->updatedAt = $now;
 

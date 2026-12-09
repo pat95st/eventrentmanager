@@ -579,6 +579,17 @@ $labelPrinterDrivers = new LabelPrinterDriverRegistry();
 $printerTransport = new TcpPrinterTransport();
 $offerRepository = new MariadbOfferRepository($pdo);
 $invoiceRepository = new MariadbInvoiceRepository($pdo);
+
+// Damages (migration 192), see App\Domain\Damage\Damage.
+$damageRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageRepository($pdo);
+$damageFileRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageFileRepository($pdo);
+$damageSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageSettingsRepository($pdo);
+$replacementValueRepository = new \App\Infrastructure\Persistence\Pdo\MariadbReplacementValueRepository($pdo);
+$totalLossValue = new \App\Application\Damage\TotalLossValue($inventoryNumberRepository, $articleRepository, $replacementValueRepository);
+$damageLabels = new \App\Application\Damage\DamageLabels($articleRepository, $manufacturerRepository, $inventoryNumberRepository, $customerRepository, $rentalRepository);
+$damageIssueGate = new \App\Application\Damage\DamageIssueGate($damageRepository, $rmaRepository);
+\App\Infrastructure\Http\DamageLookup::set($damageRepository, $damageIssueGate, $replacementValueRepository, $damageSettingsRepository);
+\App\Infrastructure\Pdf\TaxNote::useDamageSettings($damageSettingsRepository);
 $bankImportStaging = new BankImportStaging($fileStorage);
 $invoiceSettingsRepository = new MariadbInvoiceSettingsRepository($pdo);
 $pricingSettingsRepository = new MariadbPricingSettingsRepository($pdo);
@@ -981,7 +992,7 @@ $commandBus->register(\App\Application\Rental\Command\UpdateRentalItem::class, n
 $commandBus->register(\App\Application\Rental\Command\DeleteRentalItem::class, new DeleteRentalItemHandler($rentalItemRepository, $rentalIssuedItemRepository, $rentalBundlePlanner));
 $commandBus->register(\App\Application\Rental\Command\RemoveRentalSetBooking::class, new \App\Application\Rental\Command\RemoveRentalSetBookingHandler($rentalSetBookingRepository, $rentalSetPlanner));
 $commandBus->register(\App\Application\Rental\Command\RemoveRentalBundle::class, new \App\Application\Rental\Command\RemoveRentalBundleHandler($rentalBundleRepository, $rentalBundlePlanner));
-$commandBus->register(\App\Application\Rental\Command\IssueRentalItem::class, new IssueRentalItemHandler($rentalIssuedItemRepository, $rentalItemRepository, $rentalRepository, $inventoryNumberRepository, $articleAccessoryRepository, $articlePreIssueCheckRepository, $saleRepository, $customerRepository, $rentalInspectionGate));
+$commandBus->register(\App\Application\Rental\Command\IssueRentalItem::class, new IssueRentalItemHandler($rentalIssuedItemRepository, $rentalItemRepository, $rentalRepository, $inventoryNumberRepository, $articleAccessoryRepository, $articlePreIssueCheckRepository, $saleRepository, $customerRepository, $rentalInspectionGate, $damageIssueGate));
 $commandBus->register(\App\Application\Rental\Command\SignRentalTerms::class, new \App\Application\Rental\Command\SignRentalTermsHandler($rentalRepository, $fileStorage));
 $commandBus->register(\App\Application\Rental\Command\ConfirmCustomerIdChecked::class, new \App\Application\Rental\Command\ConfirmCustomerIdCheckedHandler($customerRepository));
 
@@ -1073,7 +1084,23 @@ $commandBus->register(\App\Application\Purchase\Command\ReceivePurchaseOrderItem
 $commandBus->register(\App\Application\Rental\Command\UnissueRentalItem::class, new UnissueRentalItemHandler($rentalIssuedItemRepository));
 $commandBus->register(\App\Application\Rental\Command\ConfirmRentalItemAccessories::class, new ConfirmRentalItemAccessoriesHandler($rentalItemRepository));
 $commandBus->register(\App\Application\Rental\Command\ConfirmRentalItemPreIssueChecks::class, new \App\Application\Rental\Command\ConfirmRentalItemPreIssueChecksHandler($rentalItemRepository));
-$commandBus->register(\App\Application\Rental\Command\ReturnRentalItem::class, new ReturnRentalItemHandler($rentalIssuedItemRepository, $rentalRepository, $rmaRepository));
+$commandBus->register(\App\Application\Rental\Command\ReturnRentalItem::class, new ReturnRentalItemHandler($rentalIssuedItemRepository, $rentalRepository, $rmaRepository, $damageRepository, $damageSettingsRepository));
+// Damages (migration 192)
+$commandBus->register(\App\Application\Damage\Command\ReportDamage::class, new \App\Application\Damage\Command\ReportDamageHandler($damageRepository, $damageSettingsRepository, $rentalRepository, $rentalIssuedItemRepository, $inventoryNumberRepository, $totalLossValue));
+$commandBus->register(\App\Application\Damage\Command\UpdateDamage::class, new \App\Application\Damage\Command\UpdateDamageHandler($damageRepository));
+$commandBus->register(\App\Application\Damage\Command\ChangeDamageStatus::class, new \App\Application\Damage\Command\ChangeDamageStatusHandler($damageRepository, $invoiceRepository));
+$commandBus->register(\App\Application\Damage\Command\ReleaseDamageBlock::class, new \App\Application\Damage\Command\ReleaseDamageBlockHandler($damageRepository));
+$commandBus->register(\App\Application\Damage\Command\CreateRmaForDamage::class, new \App\Application\Damage\Command\CreateRmaForDamageHandler($damageRepository, $rmaRepository));
+$commandBus->register(\App\Application\Damage\Command\AttachDamageFile::class, new \App\Application\Damage\Command\AttachDamageFileHandler($damageRepository, $damageFileRepository, $fileStorage, $uploadedImageOptimizer));
+$commandBus->register(\App\Application\Damage\Command\DeleteDamageFile::class, new \App\Application\Damage\Command\DeleteDamageFileHandler($damageFileRepository, $fileStorage));
+$commandBus->register(\App\Application\Damage\Command\DeleteDamage::class, new \App\Application\Damage\Command\DeleteDamageHandler($damageRepository, $damageFileRepository, $fileStorage));
+$commandBus->register(\App\Application\Damage\Command\CreateDamageInvoice::class, new \App\Application\Damage\Command\CreateDamageInvoiceHandler($damageRepository, $rentalRepository, $invoiceRepository, $damageSettingsRepository, $damageLabels));
+$commandBus->register(\App\Application\Damage\Command\RetireInventoryNumber::class, new \App\Application\Damage\Command\RetireInventoryNumberHandler($inventoryNumberRepository, $rentalIssuedItemRepository));
+$commandBus->register(\App\Application\Damage\Command\UnretireInventoryNumber::class, new \App\Application\Damage\Command\UnretireInventoryNumberHandler($inventoryNumberRepository));
+$commandBus->register(\App\Application\Damage\Command\SetArticleReplacementValue::class, new \App\Application\Damage\Command\SetArticleReplacementValueHandler($articleRepository, $replacementValueRepository));
+$commandBus->register(\App\Application\Damage\Command\UpdateDamageSettings::class, new \App\Application\Damage\Command\UpdateDamageSettingsHandler($damageSettingsRepository));
+$queryBus->register(\App\Application\Damage\Query\ListDamages::class, new \App\Application\Damage\Query\ListDamagesHandler($damageRepository, $damageLabels));
+$queryBus->register(\App\Application\Damage\Query\GetDamage::class, new \App\Application\Damage\Query\GetDamageHandler($damageRepository, $damageFileRepository, $damageLabels, $inventoryNumberRepository, $rentalRepository, $rmaRepository, $invoiceRepository, $totalLossValue));
 $commandBus->register(\App\Application\Rental\Command\UndoReturnRentalItem::class, new UndoReturnRentalItemHandler($rentalIssuedItemRepository));
 
 // Minutenprogramme (Ablaufpläne), siehe App\Domain\MinuteProgram\MinuteProgram.
@@ -1851,6 +1878,8 @@ $documentIntroTextSettingsController = new \App\Infrastructure\Http\Controllers\
 $laborTimeArticleController = new LaborTimeArticleController($commandBus, $queryBus);
 $articleController = new ArticleController($commandBus, $queryBus, $fileStorage, new PriceListPdfGenerator($fileStorage, $pdfAmountFormatter), new PriceListCsvExporter(), $saleStockLotRepository, $customerRepository, $articleBundleComponentRepository, $inspectionTypeRepository, $inspectionAssignmentRepository);
 $rmaController = new RmaController($commandBus, $queryBus, $fileStorage);
+$damageController = new \App\Infrastructure\Http\Controllers\DamageController($commandBus, $queryBus, $damageRepository, $damageSettingsRepository, $rentalRepository, $rentalIssuedItemRepository, $inventoryNumberRepository, $damageLabels, $fileStorage);
+$damageSettingsController = new \App\Infrastructure\Http\Controllers\DamageSettingsController($commandBus, $damageSettingsRepository);
 $firmwareController = new \App\Infrastructure\Http\Controllers\FirmwareController($queryBus);
 $inspectionController = new \App\Infrastructure\Http\Controllers\InspectionController($queryBus, $inspectionService, $inspectionStatusService, $inspectionAccess, $inspectionRepository, $inspectionProviderRepository, $inspectionRegulationRepository, $inspectionReleaseRepository, $inventoryNumberRepository, $userRepository, $rentalInspectionGate, $rmaRepository);
 $inspectionSettingsController = new \App\Infrastructure\Http\Controllers\InspectionSettingsController($inspectionConfigService, $inspectionTypeRepository, $inspectionRegulationRepository, $inspectionRightRepository, $inspectionProviderRepository, $inspectionSettingsRepository, $userRepository);
@@ -2062,6 +2091,7 @@ $apiControllers = [
     'venues' => $simpleApiResource('Veranstaltungsort', static fn () => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::items($queryBus->ask(new \App\Application\Venue\Query\ListVenues(null, 1, 1_000_000))), static fn (string $id) => $venueRepository->findById($id), \App\Application\Venue\Command\CreateVenue::class, \App\Application\Venue\Command\UpdateVenue::class, \App\Application\Venue\Command\DeleteVenue::class),
     'warehouses' => $simpleApiResource('Lagerort', static fn () => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::items($queryBus->ask(new \App\Application\Warehouse\Query\ListWarehouses())), static fn (string $id) => $warehouseRepository->findById($id), \App\Application\Warehouse\Command\CreateWarehouse::class, \App\Application\Warehouse\Command\UpdateWarehouse::class, \App\Application\Warehouse\Command\DeleteWarehouse::class),
     'vehicles' => $simpleApiResource('Fahrzeug', static fn () => \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController::items($queryBus->ask(new \App\Application\Vehicle\Query\ListVehicles())), static fn (string $id) => $vehicleRepository->findById($id), \App\Application\Vehicle\Command\CreateVehicle::class, \App\Application\Vehicle\Command\UpdateVehicle::class, \App\Application\Vehicle\Command\DeleteVehicle::class, ['logbookQrToken']),
+    'damages' => new \App\Infrastructure\Http\Controllers\Api\DamageApiController($queryBus, $commandBus, $damageRepository, $inventoryNumberRepository, $rentalRepository),
     'rentals' => new \App\Infrastructure\Http\Controllers\Api\RentalApiController($queryBus, $commandBus, $packingListPdfGenerator, $inventoryNumberRepository, $rentalIssuedItemRepository),
     'offers' => new \App\Infrastructure\Http\Controllers\Api\OfferApiController($queryBus, $commandBus, $apiDocumentRenderer),
     'order-confirmations' => new \App\Infrastructure\Http\Controllers\Api\OrderConfirmationApiController($queryBus, $commandBus, $apiDocumentRenderer),
@@ -2351,6 +2381,26 @@ $router->post('/inventurnummern/{inventoryNumberId}/rma-dokumente/{documentId}/l
 $router->post('/inventurnummern/{inventoryNumberId}/rma/{id}/versandfotos', $auth->guard(Permission::Artikelverwaltung, [$rmaController, 'uploadPackagePhoto']));
 $router->get('/inventurnummern/{inventoryNumberId}/rma/{id}/versandfotos/{photoId}', $auth->guard(Permission::Artikelverwaltung, [$rmaController, 'viewPackagePhoto']));
 $router->post('/inventurnummern/{inventoryNumberId}/rma-versandfotos/{photoId}/loeschen', $auth->guard(Permission::Artikelverwaltung, [$rmaController, 'deletePackagePhoto']));
+
+// Damages (migration 192): reporting is part of issue/return, managing needs
+// "Kautionen und Schäden" (checked in DamageController::canManage()).
+$damageReporters = [Permission::AusgabeRuecknahme, Permission::KautionenSchaeden];
+$router->get('/schaeden', $auth->guard($damageReporters, [$damageController, 'index']));
+$router->get('/schaeden/neu', $auth->guard($damageReporters, [$damageController, 'create']));
+$router->post('/schaeden', $auth->guard($damageReporters, [$damageController, 'store']));
+$router->get('/schaeden/{id}', $auth->guard($damageReporters, [$damageController, 'show']));
+$router->post('/schaeden/{id}', $auth->guard($damageReporters, [$damageController, 'update']));
+$router->post('/schaeden/{id}/status', $auth->guard($damageReporters, [$damageController, 'changeStatus']));
+$router->post('/schaeden/{id}/sperre-aufheben', $auth->guard($damageReporters, [$damageController, 'releaseBlock']));
+$router->post('/schaeden/{id}/rma', $auth->guard($damageReporters, [$damageController, 'createRma']));
+$router->post('/schaeden/{id}/dateien', $auth->guard($damageReporters, [$damageController, 'uploadFiles']));
+$router->get('/schaeden/{id}/dateien/{fileId}', $auth->guard($damageReporters, [$damageController, 'viewFile']));
+$router->post('/schaeden/{id}/dateien/{fileId}/loeschen', $auth->guard($damageReporters, [$damageController, 'deleteFile']));
+$router->post('/schaeden/{id}/loeschen', $auth->guard($damageReporters, [$damageController, 'destroy']));
+$router->get('/veranstaltungen/{id}/schaeden', $auth->guard($damageReporters, [$damageController, 'rentalDamages']));
+$router->post('/veranstaltungen/{id}/schadensabrechnung', $auth->guard(Permission::KautionenSchaeden, [$damageController, 'createInvoice']));
+$router->post('/inventurnummern/{id}/ausmustern', $auth->guard([Permission::Artikelverwaltung, Permission::KautionenSchaeden], [$damageController, 'retire']));
+$router->post('/inventurnummern/{id}/ausmusterung-aufheben', $auth->guard([Permission::Artikelverwaltung, Permission::KautionenSchaeden], [$damageController, 'unretire']));
 
 // Erfassen auch mit dem Recht "Elektroprüfung"; Bearbeiten/Löschen nur Artikelverwaltung.
 // Inspections (migration 190); the former electrical inspection URLs redirect.
@@ -2956,6 +3006,8 @@ $router->post('/einstellungen/email-vorlagen/{key}/zuruecksetzen', $auth->guard(
 $router->get('/einstellungen', $auth->guard(Permission::Administration, [new \App\Infrastructure\Http\Controllers\SettingsOverviewController(), 'index']));
 $router->get('/einstellungen/leitungen', $auth->guard(Permission::Administration, [$cableSettingsController, 'edit']));
 // Settings › Prüfungen (migration 190)
+$router->get('/einstellungen/kautionen-schaeden', $auth->guard(Permission::Administration, [$damageSettingsController, 'edit']));
+$router->post('/einstellungen/kautionen-schaeden', $auth->guard(Permission::Administration, [$damageSettingsController, 'update']));
 $router->get('/einstellungen/pruefungen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'types']));
 $router->post('/einstellungen/pruefungen/typen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'createType']));
 $router->get('/einstellungen/pruefungen/regelungen', $auth->guard(Permission::Administration, [$inspectionSettingsController, 'regulations']));

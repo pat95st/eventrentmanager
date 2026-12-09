@@ -29,7 +29,16 @@ final class InventoryNumber
         public ?string $currentValueSource = null,
         public ?string $currentValueNote = null,
         public ?DateTimeImmutable $currentValueUpdatedAt = null,
+        // Migration 192: retired ("ausgemustert", e.g. after a total loss) —
+        // no longer available for rentals, not counted as stock.
+        public ?DateTimeImmutable $retiredAt = null,
+        public ?string $retiredReason = null,
     ) {
+    }
+
+    public function isRetired(): bool
+    {
+        return $this->retiredAt !== null;
     }
 
     public const CURRENT_VALUE_MANUAL = 'manual';

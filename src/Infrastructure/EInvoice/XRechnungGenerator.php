@@ -60,7 +60,7 @@ final class XRechnungGenerator
         }
 
         $isSmallBusiness = $invoice->isSmallBusiness ?? $invoiceSettings->isSmallBusiness;
-        $vatRatePercent = $invoice->vatRatePercent ?? $invoiceSettings->vatRatePercent;
+        $vatRatePercent = $invoice->effectiveVatRatePercent($invoiceSettings->vatRatePercent);
 
         // Zentrale Summenberechnung (Mietpreise -> Zubehörpauschale ->
         // Kombirabatt -> Netto/USt/Brutto), siehe App\Domain\Pricing\DocumentTotals
@@ -127,8 +127,12 @@ final class XRechnungGenerator
             $this->append($dom, $paymentTerms, $cbc, 'cbc:Note', $paymentTermsText);
         }
 
-        $taxCategoryId = $isSmallBusiness ? 'E' : 'S'; // BT-118
-        $taxPercent = $isSmallBusiness ? '0.00' : $this->money((float) $vatRatePercent);
+        // Invoices without VAT (migration 192, e.g. damage invoices) are
+        // exported like small business invoices: category E, 0 %, with the
+        // note from Settings › Schäden as exemption reason.
+        $notTaxable = !$isSmallBusiness && $invoice->notTaxable;
+        $taxCategoryId = $isSmallBusiness || $notTaxable ? 'E' : 'S'; // BT-118
+        $taxPercent = $isSmallBusiness || $notTaxable ? '0.00' : $this->money((float) $vatRatePercent);
 
         // --- BG-20/BG-21 Document-level allowances/charges ----------------
         // Zubehörpauschale (Zuschlag) und Kombirabatt (Nachlass) werden hier
@@ -185,6 +189,8 @@ final class XRechnungGenerator
         $this->append($dom, $taxCategory, $cbc, 'cbc:Percent', $taxPercent); // BT-119
         if ($isSmallBusiness) {
             $this->append($dom, $taxCategory, $cbc, 'cbc:TaxExemptionReason', \App\Infrastructure\Pdf\TaxNote::smallBusiness()); // BT-121
+        } elseif ($notTaxable) {
+            $this->append($dom, $taxCategory, $cbc, 'cbc:TaxExemptionReason', \App\Infrastructure\Pdf\TaxNote::notTaxable()); // BT-121
         }
         $taxCategoryScheme = $this->appendEl($dom, $taxCategory, $cac, 'cac:TaxScheme');
         $this->append($dom, $taxCategoryScheme, $cbc, 'cbc:ID', 'VAT');
@@ -195,7 +201,7 @@ final class XRechnungGenerator
         // TaxInclusiveAmount, AllowanceTotalAmount, ChargeTotalAmount,
         // PayableAmount.
         $monetaryTotal = $this->appendEl($dom, $root, $cac, 'cac:LegalMonetaryTotal');
-        $this->append($dom, $monetaryTotal, $cbc, 'cbc:LineExtensionAmount', $this->money($totals->rentalNetTotal + $totals->laborTimeTotal + $totals->travelCostTotal), ['currencyID' => 'EUR']); // BT-106 (Summe ALLER Zeilen — Mietpositionen + Arbeitszeit + Fahrtkosten —, VOR Zubehörpauschale/Kombirabatt)
+        $this->append($dom, $monetaryTotal, $cbc, 'cbc:LineExtensionAmount', $this->money($totals->rentalNetTotal + $totals->freeTextTotal + $totals->laborTimeTotal + $totals->travelCostTotal), ['currencyID' => 'EUR']); // BT-106 (incl. free-text items) (Summe ALLER Zeilen — Mietpositionen + Arbeitszeit + Fahrtkosten —, VOR Zubehörpauschale/Kombirabatt)
         $this->append($dom, $monetaryTotal, $cbc, 'cbc:TaxExclusiveAmount', $this->money($netTotal), ['currencyID' => 'EUR']); // BT-109
         $this->append($dom, $monetaryTotal, $cbc, 'cbc:TaxInclusiveAmount', $this->money($grossTotal), ['currencyID' => 'EUR']); // BT-112
         if ($totals->discountAmount > 0.0) {
@@ -224,6 +230,28 @@ final class XRechnungGenerator
 
             $price = $this->appendEl($dom, $line, $cac, 'cac:Price');
             $this->append($dom, $price, $cbc, 'cbc:PriceAmount', $this->money((float) $entry->item->unitPricePerDay), ['currencyID' => 'EUR']); // BT-146
+
+            $lineIndex++;
+        }
+
+        // Free-text items (e.g. sets, damage invoices of migration 192) are
+        // invoice lines as well; they are part of DocumentTotals::$freeTextTotal.
+        foreach ($detail->freeTextItems as $freeTextItem) {
+            $line = $this->appendEl($dom, $root, $cac, 'cac:InvoiceLine');
+            $this->append($dom, $line, $cbc, 'cbc:ID', (string) $lineIndex); // BT-126
+            $this->append($dom, $line, $cbc, 'cbc:InvoicedQuantity', $freeTextItem->quantity, ['unitCode' => 'C62']); // BT-129
+            $this->append($dom, $line, $cbc, 'cbc:LineExtensionAmount', $this->money($freeTextItem->lineTotal()), ['currencyID' => 'EUR']); // BT-131
+
+            $item = $this->appendEl($dom, $line, $cac, 'cac:Item');
+            $this->append($dom, $item, $cbc, 'cbc:Name', $freeTextItem->description); // BT-153
+            $classifiedTaxCategory = $this->appendEl($dom, $item, $cac, 'cac:ClassifiedTaxCategory');
+            $this->append($dom, $classifiedTaxCategory, $cbc, 'cbc:ID', $taxCategoryId);
+            $this->append($dom, $classifiedTaxCategory, $cbc, 'cbc:Percent', $taxPercent);
+            $lineTaxScheme = $this->appendEl($dom, $classifiedTaxCategory, $cac, 'cac:TaxScheme');
+            $this->append($dom, $lineTaxScheme, $cbc, 'cbc:ID', 'VAT');
+
+            $price = $this->appendEl($dom, $line, $cac, 'cac:Price');
+            $this->append($dom, $price, $cbc, 'cbc:PriceAmount', $this->money((float) $freeTextItem->unitPrice), ['currencyID' => 'EUR']); // BT-146
 
             $lineIndex++;
         }

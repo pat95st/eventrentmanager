@@ -80,6 +80,11 @@ final class ApiRoutes
                 ['POST', '/rental-items/{id}/confirm-accessories', [S::RentalsWrite], 'rentals', 'confirmAccessories'],
                 ['POST', '/rental-items/{id}/confirm-pre-issue-checks', [S::RentalsWrite], 'rentals', 'confirmPreIssueChecks'],
                 ['POST', '/rentals/{id}/returns', [S::RentalsWrite], 'rentals', 'returnUnit'],
+                // Damages (migration 192): read and report; assessing/billing only in the web interface.
+                ['GET', '/damages', [S::RentalsRead], 'damages', 'index'],
+                ['POST', '/damages', [S::RentalsWrite], 'damages', 'store'],
+                ['GET', '/damages/{id}', [S::RentalsRead], 'damages', 'show'],
+                ['GET', '/rentals/{id}/damages', [S::RentalsRead], 'damages', 'forRental'],
                 ['POST', '/issued-items/{id}/undo-return', [S::RentalsWrite], 'rentals', 'undoReturn'],
                 ['GET', '/rentals/{id}/packing-list.pdf', [S::RentalsRead], 'rentals', 'packingListPdf'],
                 ['POST', '/rentals/{id}/packing-list/email', [S::RentalsRead, S::EmailSend], 'rentals', 'emailPackingList'],

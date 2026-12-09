@@ -72,6 +72,20 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   RMA-Referenz, Notizen sowie angehängten Dokumenten (PDF, Bilder, .eml).
   Der Status (Offen/Unterwegs/Abgeschlossen) wird aus den beiden Datumsfeldern
   abgeleitet, nie redundant gespeichert.
+- **Schadensmodul** (Migration 192, Menü „Veranstaltungen“ → „Schäden“):
+  Schäden werden aus der Rückgabe-Checkliste, frei an einer Veranstaltung
+  oder intern (ohne Veranstaltung, mit Inventarnummer) gemeldet, mit Fotos
+  und Dateien. Status gemeldet → bewertet → abgerechnet → erledigt (oder
+  verworfen), Haftung Kunde/Kulanz/intern, geschätzter und tatsächlicher
+  Betrag, Vorschlag bei Verlust/Totalschaden aus dem neuen Artikelfeld
+  „Wiederbeschaffungswert“ (sonst Einkaufspreis). Ein offener Schaden kann
+  das Exemplar für die Ausgabe sperren; aus dem Schaden lässt sich ein
+  RMA-Vorgang anlegen, dessen Abschluss die Sperre aufhebt. Exemplare lassen
+  sich ausmustern (und das wieder aufheben). Bewertete Kundenschäden einer
+  Veranstaltung werden als Rechnung der Art „Schadensabrechnung“
+  abgerechnet, standardmäßig ohne Umsatzsteuer (Einstellungen →
+  „Kautionen & Schäden“). Recht „Kautionen und Schäden“; melden dürfen auch
+  Benutzer mit „Ausgabe/Rücknahme“.
 - **Kundenverwaltung** (eigener Menüpunkt „Kunden“): Art (Privat/Geschäftlich),
   Firmenname (nur bei Geschäftlich, dann Pflichtfeld), Vorname, Nachname,
   Straße/Hausnummer, Adresszusatz, PLZ, Ort, Telefon, E-Mail-Adresse.
@@ -279,8 +293,9 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   einem Modal bestätigt werden. Für die **Rückgabe** gibt es eine analoge
   Checkliste (`/vermietungen/{id}/rueckgabe`, ebenfalls per Dropdown oder
   Barcode-Scanner) inkl. Bestätigung eines Funktionstests je Rückgabe; ist
-  der Funktionstest nicht erfolgreich, wird automatisch ein RMA-Vorgang für
-  die betroffene Inventarnummer angelegt. Ein **Kalender** (`/kalender`)
+  der Funktionstest nicht erfolgreich, wird ein Schaden gemeldet (siehe
+  „Schadensmodul“) und auf Wunsch ein RMA-Vorgang für die betroffene
+  Inventarnummer angelegt. Ein **Kalender** (`/kalender`)
   zeigt monatsweise, welches Material an welchem Tag unterwegs ist.
 - **Kunden-Checkliste** (Vollständigkeitsprüfung beim Abbau): auf jeder
   Veranstaltungs-Detailseite lässt sich ein öffentlicher, geheimer Link

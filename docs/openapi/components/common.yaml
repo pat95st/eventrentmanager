@@ -1228,6 +1228,23 @@ schemas:
           type: array
           items:
             type: object
+  DamageResource:
+    allOf:
+    - $ref: generated.yaml#/Damage
+    - type: object
+      properties:
+        inventory_number:
+          type: string
+          nullable: true
+          description: Number of the unit as on the label.
+        status_label:
+          type: string
+        liability_label:
+          type: string
+        billable_amount:
+          type: string
+          nullable: true
+          description: Actual amount, otherwise the estimated amount.
   InspectionResource:
     allOf:
     - $ref: generated.yaml#/Inspection

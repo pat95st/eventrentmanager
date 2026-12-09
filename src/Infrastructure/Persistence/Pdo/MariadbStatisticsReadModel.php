@@ -61,7 +61,7 @@ final class MariadbStatisticsReadModel implements StatisticsReadModelInterface
              JOIN articles a ON a.id = n.article_id
              LEFT JOIN categories c ON c.id = a.category_id
              LEFT JOIN sales s ON s.inventory_number_id = n.id
-             WHERE s.id IS NULL
+             WHERE s.id IS NULL AND n.retired_at IS NULL
              GROUP BY a.category_id, c.name
              ORDER BY cnt DESC, c.name"
         )->fetchAll();
@@ -96,7 +96,7 @@ final class MariadbStatisticsReadModel implements StatisticsReadModelInterface
              JOIN articles a ON a.id = ait.article_id AND a.is_active = 1
              JOIN inventory_numbers n ON n.article_id = a.id
              LEFT JOIN sales s ON s.inventory_number_id = n.id
-             WHERE s.id IS NULL
+             WHERE s.id IS NULL AND n.retired_at IS NULL
              ORDER BY n.number, t.sort_order'
         )->fetchAll();
         if ($units === []) {

@@ -92,6 +92,18 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
         <a href="/veranstaltungen/<?= e($rental->id) ?>/rueckgabe" class="rounded-md border border-brand-300 bg-white px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50 dark:border-brand-700 dark:bg-slate-900 dark:text-brand-400 dark:hover:bg-brand-950/40">
             <?= e(t('rentals.show.return_checklist_link', ['returned' => (string) $totalReturned, 'issued' => (string) $totalIssued])) ?>
         </a>
+        <?php
+        // Damages (migration 192): damages of this event and the damage invoice.
+        $damageUser = \App\Infrastructure\Http\Auth\CurrentUser::get();
+        if (\App\Infrastructure\Http\DamageLookup::isAvailable() && $damageUser !== null
+            && ($damageUser->has(\App\Domain\User\Permission::AusgabeRuecknahme) || $damageUser->has(\App\Domain\User\Permission::KautionenSchaeden))):
+            $rentalDamages = \App\Infrastructure\Http\DamageLookup::forRental($rental->id);
+            $openRentalDamages = count(array_filter($rentalDamages, static fn ($d) => $d->status->isOpen()));
+        ?>
+            <a href="/veranstaltungen/<?= e($rental->id) ?>/schaeden" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                Schäden<?= $rentalDamages !== [] ? ' (' . $openRentalDamages . ' offen / ' . count($rentalDamages) . ')' : '' ?>
+            </a>
+        <?php endif; ?>
 
         <span class="mx-1 hidden h-6 w-px bg-slate-200 dark:bg-slate-700 sm:block" aria-hidden="true"></span>
 

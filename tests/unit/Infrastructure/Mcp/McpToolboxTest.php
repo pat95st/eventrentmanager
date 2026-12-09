@@ -34,6 +34,7 @@ final class McpToolboxTest extends Unit
         'finance' => \App\Infrastructure\Http\Controllers\Api\FinanceApiController::class,
         'inventory' => \App\Infrastructure\Http\Controllers\Api\InventoryApiController::class,
         'inspections' => \App\Infrastructure\Http\Controllers\Api\InspectionApiController::class,
+        'damages' => \App\Infrastructure\Http\Controllers\Api\DamageApiController::class,
         'reports' => \App\Infrastructure\Http\Controllers\Api\ReportApiController::class,
     ];
 

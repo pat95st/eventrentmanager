@@ -450,7 +450,7 @@ final class InvoiceController
             ? ($invoice->isSmallBusiness ?? $invoiceSettings->isSmallBusiness)
             : $invoiceSettings->isSmallBusiness;
         $vatRatePercentPreview = $invoice !== null
-            ? ($invoice->vatRatePercent ?? $invoiceSettings->vatRatePercent)
+            ? $invoice->effectiveVatRatePercent($invoiceSettings->vatRatePercent)
             : $invoiceSettings->vatRatePercent;
 
         $existingItems = [];

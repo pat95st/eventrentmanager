@@ -18,17 +18,19 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
     public function save(InventoryNumber $inventoryNumber): void
     {
         $stmt = $this->pdo->prepare(
-            'INSERT INTO inventory_numbers (id, article_id, number, acquisition_date, supplier_id, receipt_id, purchase_price, storage_location, installed_firmware_version_id, current_value, current_value_source, current_value_note, current_value_updated_at, created_at, updated_at)
-             VALUES (:id, :article_id, :number, :acquisition_date, :supplier_id, :receipt_id, :purchase_price, :storage_location, :installed_firmware_version_id, :current_value, :current_value_source, :current_value_note, :current_value_updated_at, :created_at, :updated_at)
+            'INSERT INTO inventory_numbers (id, article_id, number, acquisition_date, supplier_id, receipt_id, purchase_price, storage_location, installed_firmware_version_id, current_value, current_value_source, current_value_note, current_value_updated_at, retired_at, retired_reason, created_at, updated_at)
+             VALUES (:id, :article_id, :number, :acquisition_date, :supplier_id, :receipt_id, :purchase_price, :storage_location, :installed_firmware_version_id, :current_value, :current_value_source, :current_value_note, :current_value_updated_at, :retired_at, :retired_reason, :created_at, :updated_at)
              ON DUPLICATE KEY UPDATE number = :number2, acquisition_date = :acquisition_date2,
                 supplier_id = :supplier_id2, receipt_id = :receipt_id2, purchase_price = :purchase_price2,
                 storage_location = :storage_location2, installed_firmware_version_id = :installed_firmware_version_id2,
                 current_value = :current_value2, current_value_source = :current_value_source2,
-                current_value_note = :current_value_note2, current_value_updated_at = :current_value_updated_at2, updated_at = :updated_at2'
+                current_value_note = :current_value_note2, current_value_updated_at = :current_value_updated_at2,
+                retired_at = :retired_at2, retired_reason = :retired_reason2, updated_at = :updated_at2'
         );
 
         $acquisitionDate = $inventoryNumber->acquisitionDate?->format('Y-m-d');
         $currentValueUpdatedAt = $inventoryNumber->currentValueUpdatedAt?->format('Y-m-d H:i:s');
+        $retiredAt = $inventoryNumber->retiredAt?->format('Y-m-d');
 
         $stmt->execute([
             'id' => $inventoryNumber->id,
@@ -44,6 +46,8 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
             'current_value_source' => $inventoryNumber->currentValueSource,
             'current_value_note' => $inventoryNumber->currentValueNote,
             'current_value_updated_at' => $currentValueUpdatedAt,
+            'retired_at' => $retiredAt,
+            'retired_reason' => $inventoryNumber->retiredReason,
             'created_at' => $inventoryNumber->createdAt->format('Y-m-d H:i:s'),
             'updated_at' => $inventoryNumber->updatedAt->format('Y-m-d H:i:s'),
             'number2' => $inventoryNumber->number,
@@ -57,6 +61,8 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
             'current_value_source2' => $inventoryNumber->currentValueSource,
             'current_value_note2' => $inventoryNumber->currentValueNote,
             'current_value_updated_at2' => $currentValueUpdatedAt,
+            'retired_at2' => $retiredAt,
+            'retired_reason2' => $inventoryNumber->retiredReason,
             'updated_at2' => $inventoryNumber->updatedAt->format('Y-m-d H:i:s'),
         ]);
     }
@@ -99,7 +105,7 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
         $stmt = $this->pdo->prepare(
             "SELECT n.article_id, COUNT(*) AS cnt FROM inventory_numbers n
              LEFT JOIN sales s ON s.inventory_number_id = n.id
-             WHERE n.article_id IN ($placeholders) AND s.id IS NULL
+             WHERE n.article_id IN ($placeholders) AND s.id IS NULL AND n.retired_at IS NULL
              GROUP BY n.article_id"
         );
         $stmt->execute($articleIds);
@@ -116,7 +122,7 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
         $stmt = $this->pdo->prepare(
             'SELECT n.* FROM inventory_numbers n
              LEFT JOIN sales s ON s.inventory_number_id = n.id
-             WHERE n.article_id = :article_id AND s.id IS NULL
+             WHERE n.article_id = :article_id AND s.id IS NULL AND n.retired_at IS NULL
              ORDER BY n.number ASC'
         );
         $stmt->execute(['article_id' => $articleId]);
@@ -193,6 +199,8 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
             currentValueSource: isset($row['current_value_source']) ? (string) $row['current_value_source'] : null,
             currentValueNote: isset($row['current_value_note']) ? (string) $row['current_value_note'] : null,
             currentValueUpdatedAt: isset($row['current_value_updated_at']) ? new DateTimeImmutable((string) $row['current_value_updated_at']) : null,
+            retiredAt: isset($row['retired_at']) ? new DateTimeImmutable((string) $row['retired_at']) : null,
+            retiredReason: isset($row['retired_reason']) ? (string) $row['retired_reason'] : null,
         );
     }
 }

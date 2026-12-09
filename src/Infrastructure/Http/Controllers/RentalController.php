@@ -1359,10 +1359,31 @@ final class RentalController
         }
 
         try {
-            $this->commands->dispatch(new ReturnRentalItem($issuedItemId, $functionTestPassed));
+            $user = CurrentUser::get();
+            $rmaKind = trim((string) $request->input('rma_kind', ''));
+            $blockUnit = $request->input('block_unit');
+            $damageId = $this->commands->dispatch(new ReturnRentalItem(
+                $issuedItemId,
+                $functionTestPassed,
+                // Damages (migration 192): details of the damage reported for a failed test.
+                damageDescription: $request->input('damage_description'),
+                blockUnit: $blockUnit !== null ? $blockUnit === '1' : null,
+                rmaKind: $rmaKind !== '' ? $rmaKind : null,
+                reportedByUserId: $user?->id,
+                reportedByName: $user?->displayName(),
+            ));
+            if (is_string($damageId)) {
+                foreach ($request->fileList('files') as $file) {
+                    try {
+                        $this->commands->dispatch(new \App\Application\Damage\Command\AttachDamageFile($damageId, $file));
+                    } catch (ValidationException $e) {
+                        Flash::error(implode(' ', $e->errors()));
+                    }
+                }
+            }
             Flash::success($functionTestPassed
                 ? t('rentals.flash.return_recorded')
-                : t('rentals.flash.return_recorded_failed_test'));
+                : (is_string($damageId) ? 'Rückgabe erfasst. Für das defekte Exemplar wurde ein Schaden gemeldet.' : t('rentals.flash.return_recorded_failed_test')));
         } catch (NotFoundException $e) {
             Response::notFound($e->getMessage());
 

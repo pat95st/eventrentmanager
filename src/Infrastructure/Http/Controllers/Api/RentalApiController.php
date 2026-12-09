@@ -334,7 +334,8 @@ final class RentalApiController extends ApiController
     /**
      * POST /rentals/{id}/returns {issued_item_id | number, function_test_passed}:
      * records the return of an issued unit (Rückgabe-Checkliste). A failed
-     * function test opens an RMA for the unit.
+     * function test reports a damage (optional damage_description) and opens
+     * an RMA for the unit unless create_rma is false.
      */
     public function returnUnit(ApiRequest $request): ApiResponse
     {
@@ -356,9 +357,21 @@ final class RentalApiController extends ApiController
         }
         $passed = $request->input('function_test_passed', true);
         $passed = !in_array($passed, [false, 0, '0', 'false', 'no', 'nein'], true);
-        $this->dispatch(new ReturnRentalItem($issued->id, $passed));
+        // A failed test keeps opening an RMA (external repair) as before;
+        // with the damage module (migration 192) it also reports a damage.
+        $createRma = !in_array($request->input('create_rma', true), [false, 0, '0', 'false', 'no', 'nein'], true);
+        $description = $request->input('damage_description');
+        $damageId = $this->dispatch(new ReturnRentalItem(
+            $issued->id,
+            $passed,
+            damageDescription: is_string($description) ? $description : null,
+            rmaKind: $createRma ? 'extern' : null,
+        ));
 
-        return ApiResponse::data($this->issuedItemResource($issued->id) + ['rma_created' => !$passed]);
+        return ApiResponse::data($this->issuedItemResource($issued->id) + [
+            'rma_created' => !$passed && $createRma,
+            'damage_id' => is_string($damageId) ? $damageId : null,
+        ]);
     }
 
     /** POST /issued-items/{id}/undo-return: the unit counts as issued again. */

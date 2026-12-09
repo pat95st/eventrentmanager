@@ -85,7 +85,7 @@ final class ApiRoutes
                 ['POST', '/damages', [S::RentalsWrite], 'damages', 'store'],
                 ['GET', '/damages/{id}', [S::RentalsRead], 'damages', 'show'],
                 ['GET', '/rentals/{id}/damages', [S::RentalsRead], 'damages', 'forRental'],
-                // Deposits (migration 193): read only; bookings and refunds only in the web interface.
+                // Deposits (migration 194): read only; bookings and refunds only in the web interface.
                 ['GET', '/deposits', [S::RentalsRead], 'deposits', 'index'],
                 ['GET', '/rentals/{id}/deposit', [S::RentalsRead], 'deposits', 'forRental'],
                 ['POST', '/issued-items/{id}/undo-return', [S::RentalsWrite], 'rentals', 'undoReturn'],

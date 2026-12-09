@@ -17,7 +17,7 @@ use App\Domain\Rental\Rental;
 /**
  * Access of existing views and PDF generators (event page, issue checklist,
  * article and customer form, offer/order confirmation/packing list) to
- * deposits (migration 193), like DamageLookup; set in bootstrap.php.
+ * deposits (migration 194), like DamageLookup; set in bootstrap.php.
  * Without it everything is empty.
  */
 final class DepositLookup

@@ -872,7 +872,7 @@ final class ArticleController
         }
     }
 
-    /** Deposit per piece (migration 193) – only if the field was part of the form. */
+    /** Deposit per piece (migration 194) – only if the field was part of the form. */
     private function saveDeposit(string $articleId, Request $request): void
     {
         if ($request->input('deposit_section') !== '1') {

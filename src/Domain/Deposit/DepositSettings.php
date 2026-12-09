@@ -6,7 +6,7 @@ namespace App\Domain\Deposit;
 
 use App\Domain\Customer\CustomerType;
 
-/** Settings › Kautionen & Schäden, deposit part (singleton, migration 193). */
+/** Settings › Kautionen & Schäden, deposit part (singleton, migration 194). */
 final class DepositSettings
 {
     public const DEFAULT_DOCUMENT_NOTE = 'Kaution: Bei der Ausgabe ist eine Kaution von {betrag} zu hinterlegen. Sie wird nach der Rückgabe erstattet oder mit Schäden verrechnet.';

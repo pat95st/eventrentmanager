@@ -227,7 +227,7 @@ final class OfferPdfGenerator
             $y -= 30;
         }
 
-        // Deposit hint (migration 193), calculated from customer and articles.
+        // Deposit hint (migration 194), calculated from customer and articles.
         $depositQuantities = [];
         foreach ($detail->items as $depositEntry) {
             $depositQuantities[$depositEntry->item->articleId] = ($depositQuantities[$depositEntry->item->articleId] ?? 0) + $depositEntry->item->quantity;

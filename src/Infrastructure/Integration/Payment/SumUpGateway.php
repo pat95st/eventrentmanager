@@ -96,7 +96,7 @@ final class SumUpGateway implements PaymentGatewayInterface, DepositPaymentGatew
         };
     }
 
-    // --- Deposits (migration 193): no pre-authorization online, charge and refund ---
+    // --- Deposits (migration 194): no pre-authorization online, charge and refund ---
 
     public function authorizesDeposits(): bool
     {

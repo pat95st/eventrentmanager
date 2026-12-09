@@ -86,7 +86,7 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   abgerechnet, standardmäßig ohne Umsatzsteuer (Einstellungen →
   „Kautionen & Schäden“). Recht „Kautionen und Schäden“; melden dürfen auch
   Benutzer mit „Ausgabe/Rücknahme“.
-- **Kautionen** (Migration 193, Menü „Veranstaltungen“ → „Kautionen“ und
+- **Kautionen** (Migration 194, Menü „Veranstaltungen“ → „Kautionen“ und
   Button „Kaution“ auf der Veranstaltung): Der Betrag ergibt sich aus
   manuellem Betrag > Einstellung am Kunden > Regel der Kundenart (z. B. nur
   Privatkunden, Pauschale, Rundung, Mindest-/Höchstbetrag) > Summe der

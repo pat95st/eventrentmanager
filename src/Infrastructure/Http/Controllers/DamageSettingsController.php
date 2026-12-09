@@ -16,7 +16,7 @@ use App\Infrastructure\Http\Request;
 use App\Infrastructure\Http\Response;
 use App\Infrastructure\Http\View;
 
-/** Settings › Kautionen & Schäden (damages: migration 192, deposits: migration 193). */
+/** Settings › Kautionen & Schäden (damages: migration 192, deposits: migration 194). */
 final class DamageSettingsController
 {
     public function __construct(

@@ -7,7 +7,7 @@ namespace App\Domain\Deposit;
 use App\Domain\OnlinePayment\OnlinePaymentProvider;
 use DateTimeImmutable;
 
-/** Deposit paid via the public payment link (migration 193). */
+/** Deposit paid via the public payment link (migration 194). */
 final class DepositOnlinePayment
 {
     public function __construct(

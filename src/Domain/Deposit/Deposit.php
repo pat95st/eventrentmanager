@@ -7,7 +7,7 @@ namespace App\Domain\Deposit;
 use DateTimeImmutable;
 
 /**
- * Deposit of one event (migration 193). Created on the first action (manual
+ * Deposit of one event (migration 194). Created on the first action (manual
  * amount, payment link, booking); the required amount itself is calculated,
  * see App\Application\Deposit\DepositCalculator.
  */

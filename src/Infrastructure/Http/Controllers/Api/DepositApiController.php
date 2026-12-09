@@ -18,7 +18,7 @@ use App\Infrastructure\Http\Api\ApiRequest;
 use App\Infrastructure\Http\Api\ApiResponse;
 
 /**
- * Deposits (migration 193), read only: /api/v1/deposits and the deposit of
+ * Deposits (migration 194), read only: /api/v1/deposits and the deposit of
  * an event — scope rentals:read. Bookings, offsets and refunds stay in the
  * web interface.
  */

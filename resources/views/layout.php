@@ -123,7 +123,7 @@ $rentalsChildren = [
     ['key' => 'series', 'label' => 'Wiederkehrende Veranstaltungen', 'href' => '/serien'],
     // Damages (migration 192)
     ['key' => 'damages', 'label' => 'Schäden', 'href' => '/schaeden'],
-    // Deposits (migration 193)
+    // Deposits (migration 194)
     ['key' => 'deposits', 'label' => 'Kautionen', 'href' => '/kautionen'],
     ['key' => 'venues', 'label' => t('nav.venues'), 'href' => '/veranstaltungsorte'],
     ['key' => 'calendar', 'label' => t('nav.calendar'), 'href' => '/kalender'],

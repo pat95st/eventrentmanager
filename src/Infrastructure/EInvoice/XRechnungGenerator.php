@@ -210,7 +210,7 @@ final class XRechnungGenerator
         if ($totals->accessoryFlatRateAmount > 0.0 || $totals->shippingAmount > 0.0) {
             $this->append($dom, $monetaryTotal, $cbc, 'cbc:ChargeTotalAmount', $this->money($totals->accessoryFlatRateAmount + $totals->shippingAmount), ['currencyID' => 'EUR']); // BT-108
         }
-        // Deposit offset against the invoice (migration 193) = paid amount (BT-113).
+        // Deposit offset against the invoice (migration 194) = paid amount (BT-113).
         $prepaid = min($grossTotal, $detail->depositOffsetCents / 100);
         if ($prepaid > 0.0) {
             $this->append($dom, $monetaryTotal, $cbc, 'cbc:PrepaidAmount', $this->money($prepaid), ['currencyID' => 'EUR']); // BT-113

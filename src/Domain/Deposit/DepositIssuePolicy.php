@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Deposit;
 
-/** What happens at issue while the required deposit is not secured (migration 193). */
+/** What happens at issue while the required deposit is not secured (migration 194). */
 enum DepositIssuePolicy: string
 {
     case Allow = 'allow';

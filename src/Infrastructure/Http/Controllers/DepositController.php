@@ -38,7 +38,7 @@ use App\Infrastructure\Http\View;
 use App\Infrastructure\Pdf\DepositReceiptPdfGenerator;
 
 /**
- * Deposits (migration 193): list, deposit page of an event, bookings,
+ * Deposits (migration 194): list, deposit page of an event, bookings,
  * offset, payment link, online deposits and receipts. Collecting a deposit
  * and the payment link need "Ausgabe und Rücknahme" or "Kautionen und
  * Schäden"; refunds, offsets, manual amounts, reversals and online actions

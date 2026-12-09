@@ -6016,7 +6016,16 @@ ALTER TABLE invoices
     ADD COLUMN kind        VARCHAR(20) NOT NULL DEFAULT 'standard' AFTER status, -- standard | damage
     ADD COLUMN not_taxable TINYINT(1)  NOT NULL DEFAULT 0 AFTER vat_rate_percent; -- no VAT (e.g. compensation for damages)
 
--- --- 193_deposits.sql ---
+-- --- 193_zugferd.sql ---
+-- ZUGFeRD / Factur-X e-invoices: when enabled (Settings › Steuern &
+-- Firmendaten), finalized invoices and invoice corrections are rendered as
+-- PDF/A-3 with the structured invoice data (UN/CEFACT CII, profile
+-- EN 16931) embedded as factur-x.xml.
+
+ALTER TABLE invoice_settings
+    ADD COLUMN zugferd_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER small_business_note;
+
+-- --- 194_deposits.sql ---
 -- Deposits ("Kautionen") per event.
 --
 -- The required amount of an event is calculated (manual amount on the
@@ -6342,4 +6351,5 @@ INSERT INTO schema_migrations (migration, applied_at) VALUES
     ('190_inspections.sql', NOW()),
     ('191_image_optimization.sql', NOW()),
     ('192_damages.sql', NOW()),
-    ('193_deposits.sql', NOW());
+    ('193_zugferd.sql', NOW()),
+    ('194_deposits.sql', NOW());

@@ -42,6 +42,7 @@ final class MariadbInvoiceSettingsRepository implements InvoiceSettingsRepositor
             registerNumber: $row['register_number'] ?? null,
             managingDirectors: $row['managing_directors'] ?? null,
             smallBusinessNote: $row['small_business_note'] ?? null,
+            zugferdEnabled: (bool) ($row['zugferd_enabled'] ?? false),
         );
     }
 
@@ -54,7 +55,7 @@ final class MariadbInvoiceSettingsRepository implements InvoiceSettingsRepositor
                 payment_term_days = :payment_term_days, bank_name = :bank_name, iban = :iban, bic = :bic,
                 tax_office = :tax_office, legal_form = :legal_form, register_court = :register_court,
                 register_number = :register_number, managing_directors = :managing_directors,
-                small_business_note = :small_business_note
+                small_business_note = :small_business_note, zugferd_enabled = :zugferd_enabled
              WHERE id = 1'
         );
 
@@ -73,6 +74,7 @@ final class MariadbInvoiceSettingsRepository implements InvoiceSettingsRepositor
             'register_number' => $settings->registerNumber,
             'managing_directors' => $settings->managingDirectors,
             'small_business_note' => $settings->smallBusinessNote,
+            'zugferd_enabled' => $settings->zugferdEnabled ? 1 : 0,
         ]);
     }
 }

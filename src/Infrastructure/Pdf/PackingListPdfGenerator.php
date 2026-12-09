@@ -69,7 +69,7 @@ final class PackingListPdfGenerator
             $y -= $rowHeight;
         }
 
-        // Deposit hint (migration 193) below the rows.
+        // Deposit hint (migration 194) below the rows.
         $depositNote = \App\Infrastructure\Http\DepositLookup::rentalNote($detail->rental);
         if ($depositNote !== null) {
             $depositLines = explode("\n", wordwrap($depositNote, 110, "\n", true));

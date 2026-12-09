@@ -105,7 +105,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
             </a>
         <?php endif; ?>
         <?php
-        // Deposits (migration 193): status of the event's deposit.
+        // Deposits (migration 194): status of the event's deposit.
         if (isset($damageUser) && $damageUser !== null && \App\Infrastructure\Http\DepositLookup::isAvailable()
             && ($damageUser->has(\App\Domain\User\Permission::AusgabeRuecknahme) || $damageUser->has(\App\Domain\User\Permission::KautionenSchaeden))
             && ($depositOverview = \App\Infrastructure\Http\DepositLookup::overview($rental)) !== null

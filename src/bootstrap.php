@@ -591,7 +591,7 @@ $damageIssueGate = new \App\Application\Damage\DamageIssueGate($damageRepository
 \App\Infrastructure\Http\DamageLookup::set($damageRepository, $damageIssueGate, $replacementValueRepository, $damageSettingsRepository);
 \App\Infrastructure\Pdf\TaxNote::useDamageSettings($damageSettingsRepository);
 
-// Deposits (migration 193), see App\Application\Deposit\DepositCalculator.
+// Deposits (migration 194), see App\Application\Deposit\DepositCalculator.
 $depositSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositSettingsRepository($pdo);
 $depositRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositRepository($pdo);
 $depositTransactionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositTransactionRepository($pdo);
@@ -1311,7 +1311,8 @@ $commandBus->register(\App\Application\BankImport\Command\CancelBankImport::clas
 $commandBus->register(\App\Application\Invoice\Command\MarkInvoiceCancelled::class, new MarkInvoiceCancelledHandler($invoiceRepository));
 $commandBus->register(\App\Application\Invoice\Command\CreateInvoiceFromOffer::class, new CreateInvoiceFromOfferHandler($offerRepository, $invoiceRepository, $saleRepository, $saleStockLotRepository, $saleStockConsumptionRepository, $inventoryNumberRepository, $articleRepository, $documentTravelCostService));
 $commandBus->register(\App\Application\Invoice\Command\CreateInvoiceFromRental::class, new CreateInvoiceFromRentalHandler($rentalRepository, $rentalItemRepository, $articleRepository, $priceTierRepository, $invoiceRepository, $pricingSettingsRepository, $rentalBundleRepository, $articleBundleComponentRepository, setBookings: $rentalSetBookingRepository, articleSets: $articleSetRepository, dryHire: $dryHireRepository, partnerDiscounts: $partnerRequestRepository, travelCosts: $documentTravelCostService));
-$invoicePdfGenerator = new InvoicePdfGenerator($fileStorage, $richTextPdfRenderer, $documentFooter, $pdfAmountFormatter, introTexts: $documentIntroTextRenderer);
+$zugferdXmlGenerator = new \App\Infrastructure\EInvoice\ZugferdXmlGenerator();
+$invoicePdfGenerator = new InvoicePdfGenerator($fileStorage, $richTextPdfRenderer, $documentFooter, $pdfAmountFormatter, introTexts: $documentIntroTextRenderer, zugferd: $zugferdXmlGenerator);
 $xRechnungGenerator = new XRechnungGenerator();
 $getInvoiceHandler = new GetInvoiceHandler($invoiceRepository, $customerRepository, $articleRepository, $laborTimeArticleRepository, $manufacturerRepository, $userRepository, $customerContactRepository, $paymentMethodRepository, $bankAccountRepository, $bundleComponentResolver, setContents: $setContentsResolver, travelCosts: $travelCostSectionRepository, depositTransactions: $depositTransactionRepository);
 // --- Online payment via PayPal / SumUp (migration 163) -------------------
@@ -1330,7 +1331,7 @@ $commandBus->register(\App\Application\OnlinePayment\Command\ConfirmInvoiceOnlin
 $commandBus->register(\App\Application\OnlinePayment\Command\CancelInvoiceOnlinePayment::class, new \App\Application\OnlinePayment\Command\CancelInvoiceOnlinePaymentHandler($invoicePaymentLinkRepository, $onlinePaymentRepository));
 $commandBus->register(\App\Application\OnlinePayment\Command\UpdateOnlinePaymentSettings::class, new \App\Application\OnlinePayment\Command\UpdateOnlinePaymentSettingsHandler($onlinePaymentSettingsRepository));
 $commandBus->register(\App\Application\OnlinePayment\Command\RemoveOnlinePaymentSecret::class, new \App\Application\OnlinePayment\Command\RemoveOnlinePaymentSecretHandler($onlinePaymentSettingsRepository));
-// Deposits (migration 193): bookings, offset, online deposits via PayPal (pre-authorization) / SumUp.
+// Deposits (migration 194): bookings, offset, online deposits via PayPal (pre-authorization) / SumUp.
 $depositGatewayRegistry = new \App\Application\Deposit\DepositPaymentGatewayRegistry(
     new \App\Infrastructure\Integration\Payment\PayPalGateway(),
     new \App\Infrastructure\Integration\Payment\SumUpGateway(),
@@ -1432,7 +1433,7 @@ $commandBus->register(\App\Application\InvoiceCorrection\Command\UpdateInvoiceCo
 $commandBus->register(\App\Application\InvoiceCorrection\Command\DeleteInvoiceCorrection::class, new \App\Application\InvoiceCorrection\Command\DeleteInvoiceCorrectionHandler($invoiceCorrectionRepository));
 $commandBus->register(\App\Application\InvoiceCorrection\Command\MarkInvoiceCorrectionSettled::class, new \App\Application\InvoiceCorrection\Command\MarkInvoiceCorrectionSettledHandler($invoiceCorrectionRepository));
 $getInvoiceCorrectionHandler = new \App\Application\InvoiceCorrection\Query\GetInvoiceCorrectionHandler($invoiceCorrectionRepository, $invoiceCorrectionLineSource, $invoiceSettingsRepository);
-$invoiceCorrectionPdfGenerator = new \App\Infrastructure\Pdf\InvoiceCorrectionPdfGenerator($fileStorage, $documentFooter, $pdfAmountFormatter);
+$invoiceCorrectionPdfGenerator = new \App\Infrastructure\Pdf\InvoiceCorrectionPdfGenerator($fileStorage, $documentFooter, $pdfAmountFormatter, $zugferdXmlGenerator);
 $invoiceCorrectionDocuments = new \App\Infrastructure\InvoiceCorrection\InvoiceCorrectionDocuments($invoiceCorrectionPdfGenerator, new \App\Infrastructure\EInvoice\XRechnungGenerator(), $companySettingsRepository, $invoiceSettingsRepository);
 $commandBus->register(\App\Application\InvoiceCorrection\Command\IssueInvoiceCorrection::class, new \App\Application\InvoiceCorrection\Command\IssueInvoiceCorrectionHandler($invoiceCorrectionRepository, $invoiceRepository, $invoiceCorrectionLineSource, $pdo, $documentNumberSequence, $documentStoragePusher, $getInvoiceCorrectionHandler, $invoiceCorrectionDocuments));
 $commandBus->register(\App\Application\InvoiceCorrection\Command\EmailInvoiceCorrection::class, new \App\Application\InvoiceCorrection\Command\EmailInvoiceCorrectionHandler($getInvoiceCorrectionHandler, $invoiceCorrectionDocuments, $mailer, $emailTemplateRenderer, $invoiceCorrectionRepository));
@@ -2437,7 +2438,7 @@ $router->get('/veranstaltungen/{id}/schaeden', $auth->guard($damageReporters, [$
 $router->post('/veranstaltungen/{id}/schadensabrechnung', $auth->guard(Permission::KautionenSchaeden, [$damageController, 'createInvoice']));
 $router->post('/inventurnummern/{id}/ausmustern', $auth->guard([Permission::Artikelverwaltung, Permission::KautionenSchaeden], [$damageController, 'retire']));
 $router->post('/inventurnummern/{id}/ausmusterung-aufheben', $auth->guard([Permission::Artikelverwaltung, Permission::KautionenSchaeden], [$damageController, 'unretire']));
-// Deposits (migration 193): collecting and the payment link are part of
+// Deposits (migration 194): collecting and the payment link are part of
 // issue/return; refunds, offsets, amounts, reversals and online actions need
 // "Kautionen und Schäden" (checked in DepositController::canManage()).
 $router->get('/kautionen', $auth->guard($damageReporters, [$depositController, 'index']));
@@ -3183,7 +3184,7 @@ $router->get('/zahlung/{token}/abbrechen', [$invoicePaymentController, 'cancel']
 $router->post('/zahlung/{token}/{provider}', [$invoicePaymentController, 'start']);
 $router->get('/zahlung/{token}/{provider}/zurueck', [$invoicePaymentController, 'returnFromProvider']);
 $router->post('/api/payments/sumup/webhook', [$invoicePaymentController, 'sumUpWebhook']);
-// Public deposit payment page (migration 193), secret link /kaution/{token}.
+// Public deposit payment page (migration 194), secret link /kaution/{token}.
 $router->get('/kaution/{token}', [$depositPaymentController, 'show']);
 $router->get('/kaution/{token}/abbrechen', [$depositPaymentController, 'cancel']);
 $router->post('/kaution/{token}/{provider}', [$depositPaymentController, 'start']);

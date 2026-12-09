@@ -196,7 +196,7 @@ final class OrderConfirmationPdfGenerator
             return $this->drawHeader($writer, $detail, null, null, null, $pageWidth, $pageHeight, $pageNumber, continuation: true, pdfDesignSettings: $pdfDesignSettings) - 20;
         };
 
-        // Deposit hint (migration 193), calculated from customer and articles.
+        // Deposit hint (migration 194), calculated from customer and articles.
         $depositQuantities = [];
         foreach ($detail->items as $depositEntry) {
             $depositQuantities[$depositEntry->item->articleId] = ($depositQuantities[$depositEntry->item->articleId] ?? 0) + $depositEntry->item->quantity;

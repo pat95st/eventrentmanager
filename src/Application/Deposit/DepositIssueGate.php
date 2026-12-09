@@ -11,7 +11,7 @@ use App\Domain\Exception\ValidationException;
 use App\Domain\Rental\Rental;
 
 /**
- * Deposits at issue (migration 193): with the policy "block" no material can
+ * Deposits at issue (migration 194): with the policy "block" no material can
  * be issued while the required deposit is not fully secured. "warn" only
  * shows a banner on the issue checklist (see warning()).
  */

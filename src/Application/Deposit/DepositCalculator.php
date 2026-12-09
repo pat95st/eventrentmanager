@@ -16,7 +16,7 @@ use App\Domain\Rental\Rental;
 use App\Domain\Rental\RentalItemRepositoryInterface;
 
 /**
- * Required deposit (migration 193), by precedence:
+ * Required deposit (migration 194), by precedence:
  *  1. manual amount on the deposit of the event,
  *  2. setting of the customer (no deposit / fixed amount),
  *  3. rule of the customer type: not required, or a flat amount,

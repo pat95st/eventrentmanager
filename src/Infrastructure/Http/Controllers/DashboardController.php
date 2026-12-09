@@ -321,7 +321,7 @@ final class DashboardController
         return ['count' => $result->total, 'items' => $items, 'href' => '/schaeden?status=gemeldet'];
     }
 
-    /** Deposits (migration 193) whose material is back but that still hold money. */
+    /** Deposits (migration 194) whose material is back but that still hold money. */
     private function depositsToRefund(): array
     {
         $overviews = $this->queries->ask(new \App\Application\Deposit\Query\ListDeposits(\App\Application\Deposit\DepositStatus::ToRefund->value));

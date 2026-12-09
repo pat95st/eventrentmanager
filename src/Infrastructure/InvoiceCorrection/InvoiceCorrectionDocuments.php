@@ -37,7 +37,7 @@ final class InvoiceCorrectionDocuments
     /** @return array{0: string, 1: string} [Dateiname, Inhalt] */
     public function pdf(InvoiceCorrectionDetail $detail): array
     {
-        return [$this->baseName($detail) . '.pdf', $this->pdfGenerator->generate($detail, $this->companySettings->get())];
+        return [$this->baseName($detail) . '.pdf', $this->pdfGenerator->generate($detail, $this->companySettings->get(), $this->invoiceSettings->get())];
     }
 
     /** @return array{0: string, 1: string} [Dateiname, Inhalt]; nur für ausgestellte Korrekturen */

@@ -28,7 +28,7 @@ use App\Infrastructure\Http\View;
 
 /**
  * Public (not logged in!) deposit payment page /kaution/{token} (migration
- * 193), the return/cancel targets of PayPal and SumUp and the SumUp webhook
+ * 194), the return/cancel targets of PayPal and SumUp and the SumUp webhook
  * for deposits. Same structure as InvoicePaymentController.
  */
 final class DepositPaymentController

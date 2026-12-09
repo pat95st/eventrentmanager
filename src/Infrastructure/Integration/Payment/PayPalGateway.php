@@ -124,7 +124,7 @@ final class PayPalGateway implements PaymentGatewayInterface, DepositPaymentGate
         throw new PaymentGatewayException('PayPal-Zahlung konnte nicht abgeschlossen werden: ' . $this->errorText($response));
     }
 
-    // --- Deposits (migration 193): intent AUTHORIZE, capture on offset, void to release ---
+    // --- Deposits (migration 194): intent AUTHORIZE, capture on offset, void to release ---
 
     public function authorizesDeposits(): bool
     {

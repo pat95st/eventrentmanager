@@ -486,7 +486,7 @@ final class CustomerController
         }
     }
 
-    /** Deposit setting (migration 193) – only if the field was part of the form. */
+    /** Deposit setting (migration 194) – only if the field was part of the form. */
     private function saveDeposit(string $customerId, Request $request): void
     {
         if ($request->input('deposit_section') !== '1') {

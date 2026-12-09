@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Deposit;
 
-/** articles.deposit_amount: deposit per piece (migration 193). */
+/** articles.deposit_amount: deposit per piece (migration 194). */
 interface ArticleDepositRepositoryInterface
 {
     public function forArticle(string $articleId): ?string;

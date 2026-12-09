@@ -11,7 +11,7 @@ use App\Domain\Deposit\DepositTransactionType;
 use App\Domain\Settings\CompanySettings;
 
 /**
- * Receipt for a deposit entry (migration 193): collected ("Quittung über
+ * Receipt for a deposit entry (migration 194): collected ("Quittung über
  * eine Kaution") or refunded ("Auszahlungsbeleg"), with signature lines.
  * A deposit is no revenue, so the receipt carries no VAT.
  */

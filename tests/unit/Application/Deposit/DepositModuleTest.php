@@ -66,7 +66,7 @@ use Tests\Support\Fakes\InMemoryRentalIssuedItemRepository;
 use Tests\Support\Fakes\InMemoryRentalItemRepository;
 use Tests\Support\Fakes\InMemoryRentalRepository;
 
-/** Deposits (migration 193): amount rules, ledger, offset, online deposits, issue gate. */
+/** Deposits (migration 194): amount rules, ledger, offset, online deposits, issue gate. */
 final class DepositModuleTest extends Unit
 {
     private InMemoryDepositSettingsRepository $settings;

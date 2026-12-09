@@ -41,7 +41,7 @@ final class IssueRentalItemHandler implements CommandHandlerInterface
         private readonly ?\App\Application\Inspection\RentalInspectionGate $inspectionGate = null,
         // Damages (migration 192): retired units and units blocked by a damage.
         private readonly ?\App\Application\Damage\DamageIssueGate $damageGate = null,
-        // Deposits (migration 193): policy "block" requires a secured deposit.
+        // Deposits (migration 194): policy "block" requires a secured deposit.
         private readonly ?\App\Application\Deposit\DepositIssueGate $depositGate = null,
     ) {
     }

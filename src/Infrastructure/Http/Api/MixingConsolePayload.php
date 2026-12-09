@@ -24,6 +24,8 @@ use App\Domain\MixingConsole\MixingConsoleStagebox;
  */
 final class MixingConsolePayload
 {
+    use PayloadValues;
+
     public const FIELD = 'mixing_console';
 
     /** Count fields of the payload => MixingConsoleInput parameter. */
@@ -46,18 +48,9 @@ final class MixingConsolePayload
      */
     public static function toInput(mixed $raw, array $protocols): MixingConsoleInput
     {
-        if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
-            throw new ValidationException([self::FIELD => 'Objekt erwartet.']);
-        }
-        $protocolId = static function (string $value) use ($protocols): string {
-            foreach ($protocols as $protocol) {
-                if ($protocol->id === $value || mb_strtolower($protocol->name) === mb_strtolower($value)) {
-                    return $protocol->id;
-                }
-            }
-
-            return $value; // unknown: MixingConsoleBuilder reports it
-        };
+        $raw = self::object($raw);
+        // Unknown protocols are passed on for MixingConsoleBuilder to report.
+        $protocolId = static fn (string $value): string => self::resolve($value, $protocols) ?? '';
 
         $counts = [];
         foreach (self::COUNTS as $field => $param) {
@@ -180,40 +173,5 @@ final class MixingConsolePayload
                 $console->stageboxes,
             ),
         ];
-    }
-
-    /**
-     * @param array<array-key, mixed> $raw
-     * @return list<array<string, mixed>>
-     */
-    private static function rows(array $raw, string $field): array
-    {
-        $rows = $raw[$field] ?? [];
-        if (!is_array($rows) || !array_is_list($rows)) {
-            throw new ValidationException([self::FIELD . '.' . $field => 'Liste erwartet.']);
-        }
-        foreach ($rows as $row) {
-            if (!is_array($row)) {
-                throw new ValidationException([self::FIELD . '.' . $field => 'Liste von Objekten erwartet.']);
-            }
-        }
-
-        /** @var list<array<string, mixed>> $rows */
-        return $rows;
-    }
-
-    private static function str(mixed $value): ?string
-    {
-        return match (true) {
-            $value === null => null,
-            is_bool($value) => $value ? '1' : '0',
-            is_scalar($value) => trim((string) $value),
-            default => throw new ValidationException([self::FIELD => 'Text oder Zahl erwartet.']),
-        };
-    }
-
-    private static function flag(mixed $value): bool
-    {
-        return in_array($value, [true, 1, '1', 'true', 'on', 'yes'], true);
     }
 }

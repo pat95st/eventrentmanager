@@ -420,6 +420,200 @@ schemas:
               type: string
               enum: [native, limited]
               description: '`native` only for stageboxes of the same manufacturer; default `limited`.'
+  CableInput:
+    type: object
+    description: >-
+      Cable details (Leitungen), required for articles of the cable category.
+      Cable type and connectors are given by id or name (case-insensitive),
+      see `GET /api/v1/cable-types`; both connectors must be allowed for the
+      cable type. For cables the manufacturer is always "Generisch", the
+      article is accessory and not billable, and an empty `name` is replaced
+      by a name built from type, length and connectors. In PATCH the object
+      replaces the whole cable section.
+    required:
+    - cable_type_id
+    - length
+    - connector_a_id
+    - connector_b_id
+    properties:
+      cable_type_id:
+        type: string
+        description: Cable type id or name, e.g. "H07RN-F 3G2,5".
+      length:
+        type: number
+        description: Length in metres, 0.1 to 1000.
+      connector_a_id:
+        type: string
+        description: Connector id or name of end A.
+      connector_b_id:
+        type: string
+        description: Connector id or name of end B.
+      multicore_sends:
+        type: integer
+        description: 'Analog multicore types only: number of sends (0–999).'
+      multicore_returns:
+        type: integer
+        description: 'Analog multicore types only: number of returns (0–999); sends + returns must be at least 1.'
+      multicore_on_drum:
+        type: boolean
+        description: 'Analog multicore types only: wound on a cable drum.'
+      multicore_has_harting:
+        type: boolean
+        description: 'Analog multicore types only: Harting connectors.'
+  CableType:
+    type: object
+    description: Cable type (Einstellungen › Leitungen) with the connectors allowed for it.
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+        nullable: true
+      is_analog_multicore:
+        type: boolean
+        description: Cables of this type need `multicore_sends`/`multicore_returns`.
+      requires_inspection:
+        type: boolean
+      connectors:
+        type: array
+        items:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+  DigitalStageboxInput:
+    type: object
+    description: >-
+      Digital stagebox details (Digitale Stagebox), required for articles of
+      the digital stagebox category. Counts are whole numbers from 0 to 999,
+      omitted counts are 0; the stagebox needs at least one input or output.
+      In PATCH the object replaces the whole stagebox section.
+    required:
+    - protocol_id
+    properties:
+      protocol_id:
+        type: string
+        description: Digital protocol id or name, e.g. "Dante" (see `GET /api/v1/digital-protocols`).
+      inputs_xlr:
+        type: integer
+        description: XLR inputs.
+      inputs_combo:
+        type: integer
+        description: Combo inputs.
+      outputs_analog:
+        type: integer
+        description: Analog outputs.
+      outputs_aes:
+        type: integer
+        description: AES/EBU outputs.
+  DigitalProtocol:
+    type: object
+    description: Digital audio protocol (Einstellungen › Digitale Protokolle).
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      is_ip_based:
+        type: boolean
+  PowerDistributorInput:
+    type: object
+    description: >-
+      Power distributor details (Stromverteiler), required for articles of the
+      power distributor category; they always get the electrical inspection
+      (default protection class I). Devices are referenced by their `key`
+      (any text, or the stored id from the article detail) or, without key,
+      by their label. Sending the devices and outlets of the article detail
+      back keeps their ids. In PATCH the object replaces the whole power
+      distributor.
+    required:
+    - inlet_type
+    properties:
+      inlet_type:
+        $ref: '#/schemas/PowerConnectorType'
+      notes:
+        type: string
+      devices:
+        type: array
+        description: >-
+          Protective devices. RCD: `rcd_type` and `residual_current_ma`
+          required. MCB: `characteristic` and `rated_current_a` required,
+          optionally behind an RCD (`upstream_key`). RCBO: all four. Fuse:
+          `fuse_system` and `rated_current_a`, 1-pole or `three_single`.
+          Empty labels become F1, F2, …
+        items:
+          type: object
+          required:
+          - type
+          properties:
+            key:
+              type: string
+              description: Reference for `upstream_key`/`device_key`; the stored id keeps the device.
+            label:
+              type: string
+              description: Max. 50 characters, unique.
+            type:
+              type: string
+              enum: [rcd, mcb, rcbo, fuse]
+            poles:
+              type: integer
+              enum: [1, 2, 3, 4]
+            three_single:
+              type: boolean
+              description: Three single-pole MCBs/fuses (one per phase).
+            rcd_type:
+              type: string
+              enum: [AC, A, F, B, B+]
+            residual_current_ma:
+              type: integer
+              enum: [10, 30, 100, 300, 500]
+            rated_current_a:
+              type: integer
+              description: 'MCB/RCBO: 2, 4, 6, 10, 13, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125; fuse: 2–63.'
+            characteristic:
+              type: string
+              enum: [B, C, D, K, Z]
+            fuse_system:
+              type: string
+              enum: [neozed, diazed]
+            phase:
+              type: string
+              enum: [L1, L2, L3]
+              description: Connected phase of a single-phase device (optional).
+            upstream_key:
+              type: string
+              description: Key or label of the upstream RCD (MCB and fuse only).
+      outlets:
+        type: array
+        items:
+          type: object
+          required:
+          - connector_type
+          properties:
+            key:
+              type: string
+              description: Stored id of an existing outlet (keeps it, power plans refer to it).
+            connector_type:
+              $ref: '#/schemas/PowerConnectorType'
+            quantity:
+              type: integer
+              description: 1 to 99, default 1.
+            label:
+              type: string
+            device_key:
+              type: string
+              description: Key or label of the protective device; empty = directly on the inlet.
+            phase:
+              type: string
+              enum: [L1, L2, L3]
+              description: Required for a single-phase outlet behind a three-phase device.
+  PowerConnectorType:
+    type: string
+    enum: [cee_red_16, cee_red_32, cee_red_63, cee_red_125, cee_blue_16, cee_blue_32, cee_blue_63, schuko, powercon, powercon_true1]
   SetItemRow:
     type: object
     required:
@@ -706,6 +900,22 @@ schemas:
           type: array
           items:
             $ref: '#/schemas/BundleComponentRow'
+        power_distributor:
+          allOf:
+          - $ref: '#/schemas/PowerDistributorInput'
+          description: Only for power distributors. Devices and outlets carry their stored id as `key`, plus `specification`/`connector` for display.
+        cable:
+          allOf:
+          - $ref: '#/schemas/CableInput'
+          description: Only for cables. Ids plus the names `cable_type`, `connector_a`, `connector_b`.
+        digital_stagebox:
+          allOf:
+          - $ref: '#/schemas/DigitalStageboxInput'
+          description: Only for digital stageboxes. Plus the protocol name `protocol`.
+        mixing_console:
+          allOf:
+          - $ref: '#/schemas/MixingConsoleInput'
+          description: Only for mixing consoles. Plus protocol and stagebox names.
   Availability:
     type: object
     description: Availability = number of active inventory numbers minus the quantity

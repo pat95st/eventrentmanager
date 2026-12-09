@@ -21,8 +21,8 @@ The web interface is German; UI labels are quoted in German with an English tran
 - **Only tools, no resources or prompts.** About 50 task-oriented tools (list below). Results are compact
   JSON (empty fields dropped) and contain a `url` to the record in the web interface instead of PDFs.
 - **Never possible via MCP:** finalizing or cancelling invoices, sending e-mails to customers, deleting
-  records, changing master data other than articles, categories and manufacturers (no images and no
-  special details such as power distributor or cable data), writing receipts or purchase orders, and the
+  records, changing master data other than articles, categories and manufacturers (no article images),
+  writing receipts or purchase orders, and the
   steps of the issue checklist that need the person on site: signing the rental terms, checking the
   customer's ID, confirming or releasing inspection warnings. These stay in the web interface.
 
@@ -127,10 +127,12 @@ only with `articles:read`.
 | `search_articles` | read | `articles:read` | Search the equipment catalogue (Artikel) |
 | `get_article` | read | `articles:read` | Article with its inventory numbers |
 | `check_availability` | read | `articles:read` | Available units of up to 100 articles in a period |
-| `create_article` | write | `articles:write` | Create an article (name, manufacturer, prefix, category, daily price, …) |
-| `update_article` | write | `articles:write` | Change an article (only the fields sent) |
+| `create_article` | write | `articles:write` | Create an article (name, manufacturer, prefix, category, daily price, …; power distributor, cable, stagebox or mixing console details for those categories) |
+| `update_article` | write | `articles:write` | Change an article (only the fields sent; a detail section sent replaces the stored one) |
 | `add_inventory_number` | write | `articles:write` | Add a unit (Inventurnummer) to an article; number assigned automatically |
 | `list_categories` | read | `articles:read` | Article categories (Kategorien) |
+| `list_cable_types` | read | `articles:read` | Cable types with their allowed connectors (for cable articles) |
+| `list_digital_protocols` | read | `articles:read` | Digital audio protocols (for stageboxes and mixing consoles) |
 | `create_category` | write | `articles:write` | Create a category |
 | `list_manufacturers` | read | `articles:read` | Manufacturers (Hersteller) with prefix |
 | `create_manufacturer` | write | `articles:write` | Create a manufacturer |

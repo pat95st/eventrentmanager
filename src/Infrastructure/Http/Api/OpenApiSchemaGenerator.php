@@ -81,13 +81,12 @@ final class OpenApiSchemaGenerator
     public static function inputs(): array
     {
         $ns = 'App\\Application\\';
-        $special = ['powerDistributor', 'cable', 'digitalStagebox'];
 
         return [
             'CustomerInput' => [$ns . 'Customer\\Command\\CreateCustomer', [], [], 'New customer', false],
             'CustomerPatch' => [$ns . 'Customer\\Command\\UpdateCustomer', ['id'], [], 'Update customer (only the fields sent)', true],
-            'ArticleInput' => [$ns . 'Article\\Command\\CreateArticle', $special, [], 'New article. Articles of the mixing console category need "mixing_console". Other special details (power distributor, cable, stagebox) only via the web interface.', false],
-            'ArticlePatch' => [$ns . 'Article\\Command\\UpdateArticle', array_merge(['id'], $special), [], 'Update article (only the fields sent; "mixing_console" replaces the whole mixing console)', true],
+            'ArticleInput' => [$ns . 'Article\\Command\\CreateArticle', [], [], 'New article. Articles of the special categories need their details: "power_distributor" (Stromverteiler), "cable" (Leitungen), "digital_stagebox" (Digitale Stagebox) or "mixing_console" (Tonmischpult); the other objects are ignored.', false],
+            'ArticlePatch' => [$ns . 'Article\\Command\\UpdateArticle', ['id'], [], 'Update article (only the fields sent; "power_distributor", "cable", "digital_stagebox" and "mixing_console" each replace the whole section)', true],
             'InventoryNumberInput' => [$ns . 'Article\\Command\\AddInventoryNumber', ['articleId', 'networkInterfaces'], [], 'New inventory number (the number is assigned automatically)', false],
             'InventoryNumberPatch' => [$ns . 'Article\\Command\\UpdateInventoryNumber', ['id', 'networkInterfaces', 'updateCurrentValue'], [], 'Update inventory number (only the fields sent)', true],
             'ArticleSetInput' => [$ns . 'ArticleSet\\Command\\CreateArticleSet', [], [], 'New set', false],
@@ -162,6 +161,12 @@ final class OpenApiSchemaGenerator
     private static function objectRefs(): array
     {
         return [
+            'CreateArticle::powerDistributor' => 'PowerDistributorInput',
+            'UpdateArticle::powerDistributor' => 'PowerDistributorInput',
+            'CreateArticle::cable' => 'CableInput',
+            'UpdateArticle::cable' => 'CableInput',
+            'CreateArticle::digitalStagebox' => 'DigitalStageboxInput',
+            'UpdateArticle::digitalStagebox' => 'DigitalStageboxInput',
             'CreateArticle::mixingConsole' => 'MixingConsoleInput',
             'UpdateArticle::mixingConsole' => 'MixingConsoleInput',
         ];

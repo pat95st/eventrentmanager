@@ -20,22 +20,33 @@ use App\Application\Article\Query\GetInventoryNumberContext;
 use App\Application\Article\Query\InventoryNumberWithRmaInfo;
 use App\Application\Article\Query\ListArticlesForDisplay;
 use App\Application\Command\CommandBus;
+use App\Application\Cable\Query\ArticleCableDetail;
+use App\Application\Cable\Query\GetArticleCable;
+use App\Application\Cable\Query\GetCableSettings;
+use App\Application\DigitalStagebox\Query\ArticleDigitalStageboxDetail;
+use App\Application\DigitalStagebox\Query\GetArticleDigitalStagebox;
 use App\Application\DigitalStagebox\Query\GetDigitalStageboxSettings;
 use App\Application\MixingConsole\Query\ArticleMixingConsoleDetail;
 use App\Application\MixingConsole\Query\GetArticleMixingConsole;
+use App\Application\PowerDistributor\Query\GetPowerDistributor;
 use App\Application\Query\QueryBus;
 use App\Application\Rental\Query\GetArticleAvailability;
 use App\Domain\Article\Article;
 use App\Domain\Article\ArticleBundleComponentRepositoryInterface;
+use App\Domain\Cable\CableType;
 use App\Domain\Exception\ValidationException;
+use App\Domain\PowerDistributor\PowerDistributor;
 use App\Infrastructure\FileStorage\LocalFileStorage;
 use App\Infrastructure\Http\Api\ApiController;
 use App\Infrastructure\Http\Api\ApiException;
 use App\Infrastructure\Http\Api\ApiRequest;
 use App\Infrastructure\Http\Api\ApiResponse;
+use App\Infrastructure\Http\Api\CablePayload;
 use App\Infrastructure\Http\Api\CommandFactory;
+use App\Infrastructure\Http\Api\DigitalStageboxPayload;
 use App\Infrastructure\Http\Api\MixingConsolePayload;
 use App\Infrastructure\Http\Api\Normalizer;
+use App\Infrastructure\Http\Api\PowerDistributorPayload;
 use DateTimeImmutable;
 
 /**
@@ -82,7 +93,7 @@ final class ArticleApiController extends ApiController
 
     public function store(ApiRequest $request): ApiResponse
     {
-        $id = $this->runWithMixingConsole(CreateArticle::class, $request, ['powerDistributor' => null, 'cable' => null, 'digitalStagebox' => null]);
+        $id = $this->runWithDetails(CreateArticle::class, $request);
 
         return $this->created($this->detail((string) $id));
     }
@@ -92,15 +103,9 @@ final class ArticleApiController extends ApiController
         $id = $request->param('id');
         $detail = $this->load($id);
         $current = CommandFactory::props($detail->article) + ['bundleComponents' => $this->bundleRows($id)];
-        // Power distributor, cable and stagebox details are edited in the web UI
-        // only; null tells the handler to leave them unchanged. The mixing console
-        // is replaced when "mixing_console" is sent and kept otherwise.
-        $this->runWithMixingConsole(UpdateArticle::class, $request, [
-            'id' => $id,
-            'powerDistributor' => null,
-            'cable' => null,
-            'digitalStagebox' => null,
-        ], $current);
+        // Category details (power distributor, cable, stagebox, mixing console) are
+        // replaced when sent; null tells the handler to leave them unchanged.
+        $this->runWithDetails(UpdateArticle::class, $request, ['id' => $id], $current);
 
         return ApiResponse::data($this->detail($id));
     }
@@ -234,25 +239,72 @@ final class ArticleApiController extends ApiController
         return ApiResponse::noContent();
     }
 
+    /** Cable types with their allowed connectors, for the "cable" object of articles. */
+    public function cableTypes(ApiRequest $request): ApiResponse
+    {
+        $settings = $this->ask(new GetCableSettings());
+        $connectors = [];
+        foreach ($settings->connectors as $connector) {
+            $connectors[$connector->id] = $connector;
+        }
+
+        return $this->listResponse($request, array_map(
+            static fn (CableType $type) => CablePayload::typeToArray($type, $connectors),
+            $settings->types,
+        ));
+    }
+
+    /** Digital audio protocols, for the "digital_stagebox" and "mixing_console" objects of articles. */
+    public function digitalProtocols(ApiRequest $request): ApiResponse
+    {
+        return $this->listResponse($request, array_map(
+            DigitalStageboxPayload::protocolToArray(...),
+            $this->ask(new GetDigitalStageboxSettings())->protocols,
+        ));
+    }
+
     // --- helpers -----------------------------------------------------------
 
     /**
-     * Runs CreateArticle/UpdateArticle with the "mixing_console" object of the
-     * body (null if not sent) and reports its validation errors under
-     * "mixing_console.<field>".
+     * Runs CreateArticle/UpdateArticle with the category detail objects of the
+     * body ("power_distributor", "cable", "digital_stagebox", "mixing_console";
+     * null if not sent) and reports their validation errors under
+     * "<object>.<field>".
      *
      * @param class-string $class
      * @param array<string, mixed> $overrides
      * @param array<string, mixed>|null $current
      */
-    private function runWithMixingConsole(string $class, ApiRequest $request, array $overrides, ?array $current = null): mixed
+    private function runWithDetails(string $class, ApiRequest $request, array $overrides = [], ?array $current = null): mixed
     {
-        $raw = $request->body[MixingConsolePayload::FIELD] ?? null;
-        $overrides['mixingConsole'] = $raw !== null ? MixingConsolePayload::toInput($raw, $this->ask(new GetDigitalStageboxSettings())->protocols) : null;
+        $body = $request->body;
+        $protocols = null;
+        $protocolList = function () use (&$protocols): array {
+            return $protocols ??= $this->ask(new GetDigitalStageboxSettings())->protocols;
+        };
+
+        $raw = $body[PowerDistributorPayload::FIELD] ?? null;
+        $overrides['powerDistributor'] = $raw !== null ? PowerDistributorPayload::toInput($raw) : null;
+        $raw = $body[CablePayload::FIELD] ?? null;
+        if ($raw !== null) {
+            $settings = $this->ask(new GetCableSettings());
+            $overrides['cable'] = CablePayload::toInput($raw, $settings->types, $settings->connectors);
+        } else {
+            $overrides['cable'] = null;
+        }
+        $raw = $body[DigitalStageboxPayload::FIELD] ?? null;
+        $overrides['digitalStagebox'] = $raw !== null ? DigitalStageboxPayload::toInput($raw, $protocolList()) : null;
+        $raw = $body[MixingConsolePayload::FIELD] ?? null;
+        $overrides['mixingConsole'] = $raw !== null ? MixingConsolePayload::toInput($raw, $protocolList()) : null;
+
         try {
             return $this->run($class, $request, $overrides, $current);
         } catch (ValidationException $e) {
-            throw new ValidationException(MixingConsolePayload::apiErrors($e->errors()));
+            $errors = PowerDistributorPayload::apiErrors($e->errors());
+            $errors = CablePayload::apiErrors($errors);
+            $errors = DigitalStageboxPayload::apiErrors($errors);
+
+            throw new ValidationException(MixingConsolePayload::apiErrors($errors));
         }
     }
 
@@ -268,21 +320,40 @@ final class ArticleApiController extends ApiController
         $data = $this->articleToArray($detail->article, $detail->manufacturer?->name, $detail->category?->name);
         $data['inventory_numbers'] = array_map($this->inventoryNumberToArray(...), $detail->inventoryNumbers);
         $data['bundle_components'] = $detail->article->isBundle ? $this->bundleRows($id) : [];
-        $console = $detail->article->isBundle ? null : $this->mixingConsole($id);
-        if ($console !== null) {
-            $data[MixingConsolePayload::FIELD] = MixingConsolePayload::toArray($console);
+        if (!$detail->article->isBundle) {
+            $data += $this->categoryDetails($id);
         }
 
         return $data;
     }
 
-    private function mixingConsole(string $articleId): ?ArticleMixingConsoleDetail
+    /**
+     * Stored category details of an article, keyed like the request body.
+     * Sections whose migration is not applied yet are left out.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function categoryDetails(string $articleId): array
     {
-        try {
-            return $this->ask(new GetArticleMixingConsole($articleId));
-        } catch (\PDOException) {
-            return null; // migration 154 not applied yet
+        $sections = [
+            PowerDistributorPayload::FIELD => fn () => ($d = $this->ask(new GetPowerDistributor($articleId))) instanceof PowerDistributor ? PowerDistributorPayload::toArray($d) : null,
+            CablePayload::FIELD => fn () => ($d = $this->ask(new GetArticleCable($articleId))) instanceof ArticleCableDetail ? CablePayload::toArray($d) : null,
+            DigitalStageboxPayload::FIELD => fn () => ($d = $this->ask(new GetArticleDigitalStagebox($articleId))) instanceof ArticleDigitalStageboxDetail ? DigitalStageboxPayload::toArray($d) : null,
+            MixingConsolePayload::FIELD => fn () => ($d = $this->ask(new GetArticleMixingConsole($articleId))) instanceof ArticleMixingConsoleDetail ? MixingConsolePayload::toArray($d) : null,
+        ];
+        $data = [];
+        foreach ($sections as $field => $load) {
+            try {
+                $section = $load();
+            } catch (\PDOException) {
+                $section = null; // table of the migration not there yet
+            }
+            if ($section !== null) {
+                $data[$field] = $section;
+            }
         }
+
+        return $data;
     }
 
     /** @return array<string, mixed> */

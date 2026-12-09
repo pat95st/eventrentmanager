@@ -302,6 +302,124 @@ schemas:
       alternative_ids:
         type: string
         description: Comma-separated article IDs of equivalent alternatives.
+  MixingConsoleInput:
+    type: object
+    description: >-
+      Mixing console details (Tonmischpult), required for articles of the
+      mixing console category. Only the fields of the chosen `type` are kept.
+      Analog: at least one input channel (`mic_inputs`, `stereo_inputs` or
+      `combo_inputs`). Digital: interfaces/cards reference a digital protocol
+      by id or name (Einstellungen › Digitale Protokolle). Counts are whole
+      numbers from 0 to 999, omitted counts are 0. In PATCH the object
+      replaces the whole mixing console.
+    required:
+    - type
+    properties:
+      type:
+        type: string
+        enum: [analog, digital]
+      mic_inputs:
+        type: integer
+        description: 'Analog: input channels with mic preamp.'
+      stereo_inputs:
+        type: integer
+        description: 'Analog: stereo inputs.'
+      combo_inputs:
+        type: integer
+        description: 'Analog: combo inputs.'
+      aux_pre:
+        type: integer
+        description: 'Analog: pre-fader aux sends.'
+      aux_post:
+        type: integer
+        description: 'Analog: post-fader aux sends.'
+      aux_switchable:
+        type: integer
+        description: 'Analog: switchable (pre/post) aux sends.'
+      subgroups:
+        type: integer
+        description: 'Analog: subgroups.'
+      has_mono_master:
+        type: boolean
+        description: 'Analog: mono master output.'
+      local_inputs:
+        type: integer
+        description: 'Digital: local analog inputs.'
+      local_outputs:
+        type: integer
+        description: 'Digital: local analog outputs.'
+      expansion_slots:
+        type: integer
+        description: 'Digital: number of expansion slots (needed for `cards`).'
+      expansion_slot_type:
+        type: string
+        description: 'Digital: slot designation, e.g. "Option slot" (max. 100 characters).'
+      interfaces:
+        type: array
+        description: 'Digital: built-in digital interfaces, one row per protocol.'
+        items:
+          type: object
+          required:
+          - protocol_id
+          properties:
+            protocol_id:
+              type: string
+              description: Protocol id or name, e.g. "Dante".
+            quantity:
+              type: integer
+              description: 1 to 99, default 1.
+      channels:
+        type: array
+        description: 'Digital: DSP channels.'
+        items:
+          type: object
+          required:
+          - kind
+          - quantity
+          properties:
+            kind:
+              type: string
+              enum: [input, aux, group, matrix, fx_return, main, other]
+            quantity:
+              type: integer
+            stereo:
+              type: boolean
+            label:
+              type: string
+              description: Manufacturer designation, e.g. "Mix Bus" (max. 100 characters).
+      cards:
+        type: array
+        description: 'Digital: expansion cards that fit the slots.'
+        items:
+          type: object
+          required:
+          - name
+          properties:
+            name:
+              type: string
+            protocol_id:
+              type: string
+              description: Protocol id or name (optional).
+            inputs:
+              type: integer
+            outputs:
+              type: integer
+            notes:
+              type: string
+      stageboxes:
+        type: array
+        description: 'Digital: compatible digital stageboxes (articles of the stagebox category). Their protocol must be offered by an interface or card.'
+        items:
+          type: object
+          required:
+          - article_id
+          properties:
+            article_id:
+              type: string
+            compatibility:
+              type: string
+              enum: [native, limited]
+              description: '`native` only for stageboxes of the same manufacturer; default `limited`.'
   SetItemRow:
     type: object
     required:

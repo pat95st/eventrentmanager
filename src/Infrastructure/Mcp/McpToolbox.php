@@ -226,7 +226,7 @@ final class McpToolbox
             new McpTool(
                 'create_article',
                 'Create article',
-                'Creates an article (Artikel = equipment type, e.g. a speaker model) in the catalogue. Required: name, manufacturer_id (list_manufacturers; create_manufacturer if missing) and prefix (short code for the generated inventory numbers, e.g. "K12"). Set category_id (list_categories) and daily_rental_price (EUR per day) so the article can be rented and priced. Search first (search_articles) to avoid duplicates. The units in stock are added afterwards with add_inventory_number. Special details (power distributor, cable, stagebox, mixing console) and images only in the web interface.',
+                'Creates an article (Artikel = equipment type, e.g. a speaker model) in the catalogue. Required: name, manufacturer_id (list_manufacturers; create_manufacturer if missing) and prefix (short code for the generated inventory numbers, e.g. "K12"). Set category_id (list_categories) and daily_rental_price (EUR per day) so the article can be rented and priced. Search first (search_articles) to avoid duplicates. The units in stock are added afterwards with add_inventory_number. For the mixing console category (Tonmischpult) also send "mixing_console" with type analog or digital and its channels. Other special details (power distributor, cable, stagebox) and images only in the web interface.',
                 McpSchemas::input('ArticleInput', [
                     'manufacturer_id' => McpSchemas::id('Manufacturer id (see list_manufacturers).'),
                     'category_id' => McpSchemas::id('Category id (see list_categories).'),
@@ -243,7 +243,7 @@ final class McpToolbox
             new McpTool(
                 'update_article',
                 'Update article',
-                'Changes an article. Only the fields sent are changed. Sending "bundle_components" replaces all components of a bundle.',
+                'Changes an article. Only the fields sent are changed. Sending "bundle_components" replaces all components of a bundle; sending "mixing_console" replaces the mixing console details.',
                 McpSchemas::input('ArticlePatch', ['article_id' => McpSchemas::id('Article id.')] + $inspectionFields, ['article_id']),
                 [S::ArticlesWrite],
                 false,

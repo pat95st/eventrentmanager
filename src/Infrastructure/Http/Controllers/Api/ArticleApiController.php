@@ -20,16 +20,21 @@ use App\Application\Article\Query\GetInventoryNumberContext;
 use App\Application\Article\Query\InventoryNumberWithRmaInfo;
 use App\Application\Article\Query\ListArticlesForDisplay;
 use App\Application\Command\CommandBus;
+use App\Application\DigitalStagebox\Query\GetDigitalStageboxSettings;
+use App\Application\MixingConsole\Query\ArticleMixingConsoleDetail;
+use App\Application\MixingConsole\Query\GetArticleMixingConsole;
 use App\Application\Query\QueryBus;
 use App\Application\Rental\Query\GetArticleAvailability;
 use App\Domain\Article\Article;
 use App\Domain\Article\ArticleBundleComponentRepositoryInterface;
+use App\Domain\Exception\ValidationException;
 use App\Infrastructure\FileStorage\LocalFileStorage;
 use App\Infrastructure\Http\Api\ApiController;
 use App\Infrastructure\Http\Api\ApiException;
 use App\Infrastructure\Http\Api\ApiRequest;
 use App\Infrastructure\Http\Api\ApiResponse;
 use App\Infrastructure\Http\Api\CommandFactory;
+use App\Infrastructure\Http\Api\MixingConsolePayload;
 use App\Infrastructure\Http\Api\Normalizer;
 use DateTimeImmutable;
 
@@ -77,7 +82,7 @@ final class ArticleApiController extends ApiController
 
     public function store(ApiRequest $request): ApiResponse
     {
-        $id = $this->run(CreateArticle::class, $request, ['powerDistributor' => null, 'cable' => null, 'digitalStagebox' => null, 'mixingConsole' => null]);
+        $id = $this->runWithMixingConsole(CreateArticle::class, $request, ['powerDistributor' => null, 'cable' => null, 'digitalStagebox' => null]);
 
         return $this->created($this->detail((string) $id));
     }
@@ -87,14 +92,14 @@ final class ArticleApiController extends ApiController
         $id = $request->param('id');
         $detail = $this->load($id);
         $current = CommandFactory::props($detail->article) + ['bundleComponents' => $this->bundleRows($id)];
-        // Special sections (power distributor, cable, stagebox, mixing console) are
-        // edited in the web UI only; null tells the handler to leave them unchanged.
-        $this->run(UpdateArticle::class, $request, [
+        // Power distributor, cable and stagebox details are edited in the web UI
+        // only; null tells the handler to leave them unchanged. The mixing console
+        // is replaced when "mixing_console" is sent and kept otherwise.
+        $this->runWithMixingConsole(UpdateArticle::class, $request, [
             'id' => $id,
             'powerDistributor' => null,
             'cable' => null,
             'digitalStagebox' => null,
-            'mixingConsole' => null,
         ], $current);
 
         return ApiResponse::data($this->detail($id));
@@ -231,6 +236,26 @@ final class ArticleApiController extends ApiController
 
     // --- helpers -----------------------------------------------------------
 
+    /**
+     * Runs CreateArticle/UpdateArticle with the "mixing_console" object of the
+     * body (null if not sent) and reports its validation errors under
+     * "mixing_console.<field>".
+     *
+     * @param class-string $class
+     * @param array<string, mixed> $overrides
+     * @param array<string, mixed>|null $current
+     */
+    private function runWithMixingConsole(string $class, ApiRequest $request, array $overrides, ?array $current = null): mixed
+    {
+        $raw = $request->body[MixingConsolePayload::FIELD] ?? null;
+        $overrides['mixingConsole'] = $raw !== null ? MixingConsolePayload::toInput($raw, $this->ask(new GetDigitalStageboxSettings())->protocols) : null;
+        try {
+            return $this->run($class, $request, $overrides, $current);
+        } catch (ValidationException $e) {
+            throw new ValidationException(MixingConsolePayload::apiErrors($e->errors()));
+        }
+    }
+
     private function load(string $id): ArticleDetail
     {
         return $this->ask(new GetArticle($id));
@@ -243,8 +268,21 @@ final class ArticleApiController extends ApiController
         $data = $this->articleToArray($detail->article, $detail->manufacturer?->name, $detail->category?->name);
         $data['inventory_numbers'] = array_map($this->inventoryNumberToArray(...), $detail->inventoryNumbers);
         $data['bundle_components'] = $detail->article->isBundle ? $this->bundleRows($id) : [];
+        $console = $detail->article->isBundle ? null : $this->mixingConsole($id);
+        if ($console !== null) {
+            $data[MixingConsolePayload::FIELD] = MixingConsolePayload::toArray($console);
+        }
 
         return $data;
+    }
+
+    private function mixingConsole(string $articleId): ?ArticleMixingConsoleDetail
+    {
+        try {
+            return $this->ask(new GetArticleMixingConsole($articleId));
+        } catch (\PDOException) {
+            return null; // migration 154 not applied yet
+        }
     }
 
     /** @return array<string, mixed> */

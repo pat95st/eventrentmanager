@@ -54,8 +54,14 @@ final class UpdateReceiptHandler implements CommandHandlerInterface
             throw new ValidationException($errors);
         }
 
-        if ($command->uploadedFile !== null) {
-            $this->assertValidReceiptFile($command->uploadedFile);
+        if ($command->fileContent !== null || $command->uploadedFile !== null) {
+            $mimeType = 'application/pdf';
+            if ($command->fileContent !== null) {
+                $mimeType = $this->assertValidReceiptBytes($command->fileContent);
+            } else {
+                assert($command->uploadedFile !== null);
+                $this->assertValidReceiptFile($command->uploadedFile);
+            }
 
             // WICHTIG: die neue Datei kann (z. B. bei identischem Dateityp
             // PDF->PDF) denselben storedFilename wie die alte erhalten
@@ -74,7 +80,18 @@ final class UpdateReceiptHandler implements CommandHandlerInterface
             // neuen) $receipt->storedFilename.
             $oldStoredFilename = $receipt->storedFilename;
             $this->fileStorage->delete('receipts', $oldStoredFilename);
-            $stored = $this->fileStorage->storeUploadedFile($command->uploadedFile, 'receipts', $receipt->id);
+            if ($command->fileContent !== null) {
+                $stored = $this->fileStorage->storeRawBytes(
+                    $command->fileContent->bytes,
+                    'receipts',
+                    $receipt->id,
+                    $this->receiptFilename($command->fileContent, $mimeType, 'beleg'),
+                    $mimeType,
+                );
+            } else {
+                assert($command->uploadedFile !== null);
+                $stored = $this->fileStorage->storeUploadedFile($command->uploadedFile, 'receipts', $receipt->id);
+            }
 
             $receipt->originalFilename = $stored['originalFilename'];
             $receipt->storedFilename = $stored['storedFilename'];

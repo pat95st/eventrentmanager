@@ -195,7 +195,7 @@ final class McpServer
         }
 
         $ip = ApiKernel::clientIp($server);
-        $logArguments = self::shorten(json_encode($arguments === [] ? new stdClass() : $arguments, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}', 300);
+        $logArguments = self::shorten(json_encode($arguments === [] ? new stdClass() : self::logValues($arguments), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}', 300);
         $log = fn (int $status, string $outcome) => $this->kernel->log($token, self::LOG_METHOD, $name . ' ' . $logArguments . ' → ' . $outcome, $status, $ip !== '' ? $ip : null, $now);
 
         if (!$tool->isAvailableFor($token, $settings->mcpReadOnly)) {
@@ -297,6 +297,26 @@ final class McpServer
         return ($https ? 'https://' : 'http://') . $host;
     }
 
+    /**
+     * Long strings (e.g. base64 encoded receipt documents) are replaced by
+     * their length before the arguments are encoded for the log.
+     *
+     * @param array<mixed> $values
+     * @return array<mixed>
+     */
+    private static function logValues(array $values): array
+    {
+        foreach ($values as $key => $value) {
+            if (is_string($value) && strlen($value) > 200) {
+                $values[$key] = '[' . strlen($value) . ' characters]';
+            } elseif (is_array($value)) {
+                $values[$key] = self::logValues($value);
+            }
+        }
+
+        return $values;
+    }
+
     private static function shorten(string $text, int $max): string
     {
         return mb_strlen($text) > $max ? mb_substr($text, 0, $max - 1) . '…' : $text;
@@ -316,11 +336,12 @@ final class McpServer
             Look up ids with the search/list tools instead of inventing them. Before planning material for an event or offer, check availability.
             Results contain a "url" to the record in the web interface — share it so the user can open, print or send the document there.
 
+            Receipts (Belege) are filed with create_receipt: send the PDF/JPG/PNG document base64 encoded in file_base64 together with supplier, amount and date read from it.
             Issuing and returning material works unit by unit with the inventory numbers (issue_units, return_units; status with get_issue_status).
             Only confirm accessory/pre-issue checks or report a failed function test when the user says so.
 
             Not possible via MCP (only in the web interface): finalizing or cancelling invoices, sending e-mails to customers, deleting records,
-            changing master data other than articles, categories and manufacturers, signing the rental terms, checking the customer's ID and
+            changing master data other than articles, categories, manufacturers and creating suppliers, signing the rental terms, checking the customer's ID and
             confirming or releasing inspection warnings before issuing. Which tools are offered depends on the permissions of the access token.
             Write tools change real business data: confirm with the user before creating or changing records unless they asked for it explicitly.
             TXT;

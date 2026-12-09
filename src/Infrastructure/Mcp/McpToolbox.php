@@ -13,8 +13,10 @@ use App\Infrastructure\Http\Api\ApiException;
 use App\Infrastructure\Http\Api\ApiRequest;
 use App\Infrastructure\Http\Api\ApiResponse;
 use App\Infrastructure\Http\Api\Normalizer;
+use App\Shared\InMemoryFile;
 use Closure;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 
@@ -25,10 +27,11 @@ use RuntimeException;
  * scopes are the ones of the corresponding REST routes (ApiRoutes).
  *
  * Deliberately not offered: finalizing/cancelling invoices, sending e-mails,
- * deleting records, changing master data other than articles, categories
- * and manufacturers, writing receipts and purchase orders, and the steps of
- * the issue checklist that need the person on site (signature of the rental
- * terms, ID check, confirming/releasing inspection warnings). Results are
+ * deleting records, changing master data other than articles, categories,
+ * manufacturers and suppliers (create only), writing purchase orders, and the
+ * steps of the issue checklist that need the person on site (signature of the
+ * rental terms, ID check, confirming/releasing inspection warnings). Receipts
+ * (Belege) can be filed with their document sent base64 encoded. Results are
  * compact (empty fields dropped, lists reduced to the essential fields) and
  * carry a "url" to the page in the web interface instead of PDFs.
  */
@@ -827,6 +830,89 @@ final class McpToolbox
                 fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'finance', 'receipts', array_filter(['sort' => '-receipt_date', 'supplier_id' => self::optStr($args, 'supplier_id')], static fn ($v) => $v !== null), static fn (array $r): array => self::compact(self::pick($r, ['id', 'receipt_number', 'receipt_date', 'amount', 'category', 'status', 'paid_at', 'note', 'supplier'])) + ['url' => $ctx->url('/belege/' . rawurlencode((string) $r['id']))]),
             ),
             new McpTool(
+                'get_receipt',
+                'Get receipt',
+                'Returns one receipt (Beleg) with supplier, amount (EUR), date, category, payment status, attached document (file name, type, size) and linked inventory numbers.',
+                McpSchemas::object(['receipt_id' => McpSchemas::id('Receipt id (see list_receipts).')], ['receipt_id']),
+                [S::FinanceRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->receiptResult($ctx, $this->api($ctx, 'finance', 'receipt', ['id' => self::str($args, 'receipt_id')])['data']),
+            ),
+            new McpTool(
+                'create_receipt',
+                'Create receipt',
+                'Files a receipt (Beleg = incoming invoice, bill or cash receipt) with its document. Required: supplier_id (list_suppliers; create_supplier if missing), amount (gross total in EUR, decimal point), receipt_date (date on the receipt) and file_base64: the PDF, JPG or PNG file (max. 15 MB), base64 encoded. Set receipt_number (the supplier\'s invoice number) and category when known. The receipt starts as unpaid (offen); use set_receipt_status when it has been paid. Check list_receipts first to avoid filing the same receipt twice.',
+                McpSchemas::optional(McpSchemas::input('ReceiptInput', [
+                    'supplier_id' => McpSchemas::id('Supplier id (see list_suppliers).'),
+                    'receipt_number' => ['type' => 'string', 'description' => 'Invoice/receipt number printed on the document (optional).'],
+                    'note' => ['type' => 'string', 'description' => 'Internal note (optional).'],
+                ] + self::receiptFileSchema(), ['file_base64']), ['receipt_number', 'category', 'note']),
+                [S::FinanceWrite],
+                false,
+                function (array $args, McpToolContext $ctx): array {
+                    $files = self::receiptFile($args) ?? throw new McpToolError('Missing required argument(s): file_base64.');
+                    $body = self::withoutFileArgs($args) + ['receipt_number' => '', 'category' => '', 'note' => ''];
+
+                    return $this->receiptResult($ctx, $this->api($ctx, 'finance', 'storeReceipt', [], [], $body, $files)['data']);
+                },
+            ),
+            new McpTool(
+                'update_receipt',
+                'Update receipt',
+                'Changes a receipt (Beleg): only the fields sent are changed. Send file_base64 (PDF, JPG or PNG, base64 encoded, max. 15 MB) to replace the attached document, e.g. when the receipt was filed without the right file. The payment status is changed with set_receipt_status.',
+                McpSchemas::input('ReceiptPatch', [
+                    'receipt_id' => McpSchemas::id('Receipt id (see list_receipts).'),
+                    'supplier_id' => McpSchemas::id('Supplier id (see list_suppliers).'),
+                ] + self::receiptFileSchema(), ['receipt_id']),
+                [S::FinanceWrite],
+                false,
+                function (array $args, McpToolContext $ctx): array {
+                    $id = self::str($args, 'receipt_id');
+                    $body = self::withoutFileArgs(self::without($args, 'receipt_id'));
+
+                    return $this->receiptResult($ctx, $this->api($ctx, 'finance', 'updateReceipt', ['id' => $id], [], $body, self::receiptFile($args) ?? [])['data']);
+                },
+            ),
+            new McpTool(
+                'set_receipt_status',
+                'Set receipt status',
+                'Marks a receipt (Beleg) as paid (bezahlt, records today as payment date) or as open again (offen).',
+                McpSchemas::object([
+                    'receipt_id' => McpSchemas::id('Receipt id (see list_receipts).'),
+                    'status' => ['type' => 'string', 'enum' => ['paid', 'open']],
+                ], ['receipt_id', 'status']),
+                [S::FinanceWrite],
+                false,
+                function (array $args, McpToolContext $ctx): array {
+                    $action = match (self::str($args, 'status')) {
+                        'paid' => 'markReceiptPaid',
+                        'open' => 'markReceiptOpen',
+                        default => throw new McpToolError('status must be "paid" or "open".'),
+                    };
+
+                    return $this->receiptResult($ctx, $this->api($ctx, 'finance', $action, ['id' => self::str($args, 'receipt_id')], [], [])['data']);
+                },
+                idempotent: true,
+            ),
+            new McpTool(
+                'list_suppliers',
+                'List suppliers',
+                'Lists the suppliers (Lieferanten: vendors of purchases and sub-rentals) with id, name, type (kauf = purchase, zumietung = sub-rental), city and the company\'s customer number at the supplier. Needed for create_receipt.',
+                McpSchemas::object(['query' => ['type' => 'string', 'description' => 'Search text (case-insensitive substring of name, city, …).']] + McpSchemas::paging()),
+                [S::MasterDataRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'suppliers', 'index', [], static fn (array $sup): array => self::pick($sup, ['id', 'name', 'type', 'city', 'customer_number', 'email'])),
+            ),
+            new McpTool(
+                'create_supplier',
+                'Create supplier',
+                'Creates a supplier (Lieferant), e.g. the vendor of a receipt that is not in list_suppliers yet. type: kauf (purchases) or zumietung (sub-rentals). Check list_suppliers first to avoid duplicates.',
+                McpSchemas::input('SupplierInput'),
+                [S::MasterDataWrite],
+                false,
+                fn (array $args, McpToolContext $ctx): array => self::compact($this->api($ctx, 'suppliers', 'store', [], [], $args)['data']),
+            ),
+            new McpTool(
                 'list_purchase_orders',
                 'List purchase orders',
                 'Lists purchase orders to suppliers (Bestellungen), newest first.',
@@ -992,9 +1078,10 @@ final class McpToolbox
      * @param array<string, string> $params route parameters
      * @param array<string, string> $query
      * @param array<string, mixed>|null $body null = read request (GET)
+     * @param array<string, InMemoryFile> $files files sent as bytes, by field name
      * @return array<string, mixed>
      */
-    private function api(McpToolContext $ctx, string $controller, string $action, array $params = [], array $query = [], ?array $body = null): array
+    private function api(McpToolContext $ctx, string $controller, string $action, array $params = [], array $query = [], ?array $body = null, array $files = []): array
     {
         $instance = $this->controllers[$controller] ?? throw new RuntimeException('API controller "' . $controller . '" is not configured.');
         $request = new ApiRequest(
@@ -1003,7 +1090,7 @@ final class McpToolbox
             routeParams: $params,
             query: $query,
             body: $body === null ? [] : self::stringifyRows($body),
-            files: [],
+            files: $files,
             token: $ctx->token,
         );
 
@@ -1094,6 +1181,61 @@ final class McpToolbox
         }
 
         return $args;
+    }
+
+    // --- Receipts (Belege) ---------------------------------------------------
+
+    /** Arguments for the document of a receipt. @return array<string, array<string, mixed>> */
+    private static function receiptFileSchema(): array
+    {
+        return [
+            'file_base64' => ['type' => 'string', 'contentEncoding' => 'base64', 'description' => 'The receipt document (PDF, JPG or PNG, max. 15 MB), base64 encoded. A data URI ("data:application/pdf;base64,…") is accepted as well.'],
+            'file_name' => ['type' => 'string', 'description' => 'Original file name, e.g. "Rechnung-4711.pdf" (optional; the extension follows the detected file type).'],
+        ];
+    }
+
+    /**
+     * Decodes file_base64 for the REST controller (ApiRequest::inMemoryFile()).
+     *
+     * @param array<string, mixed> $args
+     * @return array{file: InMemoryFile}|null null if no file was sent
+     */
+    private static function receiptFile(array $args): ?array
+    {
+        $base64 = $args['file_base64'] ?? null;
+        if ($base64 === null || $base64 === '') {
+            return null;
+        }
+        if (!is_string($base64)) {
+            throw new McpToolError('The input is invalid.', ['file_base64' => 'Base64 encoded file content (string) expected.'], 422);
+        }
+        try {
+            return ['file' => InMemoryFile::fromBase64($base64, self::optStr($args, 'file_name') ?? '')];
+        } catch (InvalidArgumentException $e) {
+            throw new McpToolError('The input is invalid.', ['file_base64' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
+    private static function withoutFileArgs(array $args): array
+    {
+        unset($args['file_base64'], $args['file_name']);
+
+        return $args;
+    }
+
+    /**
+     * @param array<string, mixed> $receipt REST representation of a receipt
+     * @return array<string, mixed>
+     */
+    private function receiptResult(McpToolContext $ctx, array $receipt): array
+    {
+        unset($receipt['file_url']); // REST path, not usable by the assistant
+
+        return self::compact($receipt) + ['url' => $ctx->url('/belege/' . rawurlencode((string) ($receipt['id'] ?? '')))];
     }
 
     // --- Helpers ---------------------------------------------------------------

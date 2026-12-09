@@ -27,6 +27,8 @@ final class UpdateInvoiceSettings implements CommandInterface
         public readonly ?string $registerNumber = null,
         public readonly ?string $managingDirectors = null,
         public readonly ?string $smallBusinessNote = null,
+        // Migration 192 — null = keep the current value
+        public readonly ?bool $zugferdEnabled = null,
     ) {
     }
 }

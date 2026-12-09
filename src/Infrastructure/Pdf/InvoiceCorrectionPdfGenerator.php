@@ -33,16 +33,23 @@ final class InvoiceCorrectionPdfGenerator
         private readonly LocalFileStorage $fileStorage,
         private readonly ?DocumentFooter $footer = null,
         private readonly ?PdfAmountFormatter $amountFormatter = null,
+        // Migration 192: ZUGFeRD (PDF/A-3 with embedded factur-x.xml) when enabled in the invoice settings
+        private readonly ?\App\Infrastructure\EInvoice\ZugferdXmlGenerator $zugferd = null,
     ) {
     }
 
-    public function generate(InvoiceCorrectionDetail $detail, CompanySettings $companySettings): string
+    public function generate(InvoiceCorrectionDetail $detail, CompanySettings $companySettings, ?\App\Domain\Settings\InvoiceSettings $invoiceSettings = null): string
     {
         $correction = $detail->correction;
         assert($correction !== null);
         $invoice = $detail->invoice->invoice;
 
         $writer = new SimplePdfWriter();
+        $zugferdXml = null;
+        if ($this->zugferd !== null && $invoiceSettings !== null && $invoiceSettings->zugferdEnabled && !$correction->isDraft() && $correction->correctionNumber !== null && $correction->correctionDate !== null) {
+            $zugferdXml = $this->zugferd->generateCorrection($detail, $companySettings, $invoiceSettings, $this->paymentText($detail));
+            $writer->enablePdfA3($correction->type->label() . ' ' . $correction->correctionNumber);
+        }
         $pageWidth = $writer->pageWidth();
         $pageHeight = $writer->pageHeight();
         $contentWidth = $pageWidth - 2 * self::MARGIN;
@@ -211,6 +218,10 @@ final class InvoiceCorrectionPdfGenerator
         }
 
         $this->footer?->drawOnAllPages($writer, $detail->invoice->bankAccount, $invoice->bankAccountId);
+
+        if ($zugferdXml !== null) {
+            $writer->attachFacturX($zugferdXml, \App\Infrastructure\EInvoice\ZugferdXmlGenerator::CONFORMANCE_LEVEL, \App\Infrastructure\EInvoice\ZugferdXmlGenerator::FILENAME);
+        }
 
         return $writer->output();
     }

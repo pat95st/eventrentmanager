@@ -68,6 +68,26 @@ final class SimplePdfWriter
     /** @var array<string, array{font: TrueTypeFont, name: string, codes: array<int, true>}> eingebettete Schriften je Dateipfad */
     private array $embeddedFonts = [];
 
+    /** PDF/A-3b output (see enablePdfA3()). */
+    private bool $pdfA = false;
+
+    private string $documentTitle = '';
+
+    /** True once a text has been drawn with one of the standard Helvetica fonts. */
+    private bool $usesStandardFonts = false;
+
+    /** @var array{data: string, filename: string, description: string, conformanceLevel: string, documentType: string}|null */
+    private ?array $facturX = null;
+
+    /** Helvetica-compatible fonts bundled for PDF/A, where every font must be embedded. */
+    private const PDFA_FONT_DIRECTORY = __DIR__ . '/../../../resources/fonts/liberation-sans/';
+    private const PDFA_FONTS = [
+        'regular' => 'LiberationSans-Regular.ttf',
+        'bold' => 'LiberationSans-Bold.ttf',
+        'italic' => 'LiberationSans-Italic.ttf',
+        'boldItalic' => 'LiberationSans-BoldItalic.ttf',
+    ];
+
     public const ROLE_BODY = 'body';
     public const ROLE_HEADING = 'heading';
     public const ROLE_TABLE = 'table';
@@ -77,6 +97,43 @@ final class SimplePdfWriter
     {
         $this->pageWidth = $pageWidth;
         $this->pageHeight = $pageHeight;
+    }
+
+    /**
+     * Switches the output to PDF/A-3b (ISO 19005-3), as required for
+     * ZUGFeRD/Factur-X invoices: XMP metadata, sRGB output intent, document
+     * ID and only embedded fonts (where no font is configured, the bundled
+     * Liberation Sans replaces Helvetica). Must be called before any text is
+     * drawn.
+     */
+    public function enablePdfA3(string $title = ''): void
+    {
+        $this->pdfA = true;
+        $this->documentTitle = $title;
+    }
+
+    public function isPdfA(): bool
+    {
+        return $this->pdfA;
+    }
+
+    /**
+     * Embeds the structured invoice XML of a ZUGFeRD 2 / Factur-X invoice
+     * (associated file with relationship "Alternative" plus the Factur-X
+     * XMP extension). Requires enablePdfA3().
+     */
+    public function attachFacturX(string $xml, string $conformanceLevel, string $filename = 'factur-x.xml', string $documentType = 'INVOICE'): void
+    {
+        if (!$this->pdfA) {
+            throw new RuntimeException('Eine ZUGFeRD-Rechnung erfordert PDF/A-3 (enablePdfA3() aufrufen).');
+        }
+        $this->facturX = [
+            'data' => $xml,
+            'filename' => $filename,
+            'description' => 'Factur-X/ZUGFeRD Rechnungsdaten',
+            'conformanceLevel' => $conformanceLevel,
+            'documentType' => $documentType,
+        ];
     }
 
     /** Setzt den Loader für die Schriftart-Konfiguration (siehe $fontConfiguration). */
@@ -158,6 +215,7 @@ final class SimplePdfWriter
         $escaped = $this->escapeString($text);
 
         if ($face === null) {
+            $this->usesStandardFonts = true;
             $this->appendToCurrentPage(sprintf(
                 "q %s rg BT /%s %s Tf %s %s Td (%s) Tj ET Q\n",
                 $color,
@@ -267,7 +325,10 @@ final class SimplePdfWriter
             $set = $configuration[self::ROLE_BODY] ?? null;
         }
         if ($set === null || ($set['regular'] ?? null) === null) {
-            return null;
+            if (!$this->pdfA) {
+                return null;
+            }
+            $set = array_map(static fn (string $file) => self::PDFA_FONT_DIRECTORY . $file, self::PDFA_FONTS);
         }
 
         $candidates = match (true) {
@@ -499,18 +560,30 @@ final class SimplePdfWriter
             $this->pageObjectNumbers[$index] = $pageObjectNumber;
         }
 
-        foreach ($this->pageObjectNumbers as $index => $pageObjectNumber) {
-            $resourceFonts = sprintf(
-                '/Font << /%s %d 0 R /%s %d 0 R /%s %d 0 R /%s %d 0 R' . $embeddedFontResources . ' >>',
-                self::FONT_REGULAR,
-                $fontRegularObjectNumber,
-                self::FONT_BOLD,
-                $fontBoldObjectNumber,
-                self::FONT_ITALIC,
-                $fontItalicObjectNumber,
-                self::FONT_BOLD_ITALIC,
-                $fontBoldItalicObjectNumber
+        // PDF/A: the (not embedded) standard fonts are only referenced when
+        // a text actually fell back to them.
+        $standardFontResources = $this->pdfA && !$this->usesStandardFonts ? '' : sprintf(
+            '/%s %d 0 R /%s %d 0 R /%s %d 0 R /%s %d 0 R',
+            self::FONT_REGULAR,
+            $fontRegularObjectNumber,
+            self::FONT_BOLD,
+            $fontBoldObjectNumber,
+            self::FONT_ITALIC,
+            $fontItalicObjectNumber,
+            self::FONT_BOLD_ITALIC,
+            $fontBoldItalicObjectNumber
+        );
+        if ($standardFontResources === '') {
+            unset(
+                $this->objects[$fontRegularObjectNumber],
+                $this->objects[$fontBoldObjectNumber],
+                $this->objects[$fontItalicObjectNumber],
+                $this->objects[$fontBoldItalicObjectNumber],
             );
+        }
+
+        foreach ($this->pageObjectNumbers as $index => $pageObjectNumber) {
+            $resourceFonts = '/Font << ' . $standardFontResources . $embeddedFontResources . ' >>';
 
             $xObjectEntries = '';
             foreach ($this->pageXObjects[$index] as $name => $objNum) {
@@ -536,9 +609,13 @@ final class SimplePdfWriter
             count($this->pageObjectNumbers)
         );
 
-        $this->objects[$catalogObjectNumber] = sprintf('<< /Type /Catalog /Pages %d 0 R >>', $pagesObjectNumber);
+        if (!$this->pdfA) {
+            $this->objects[$catalogObjectNumber] = sprintf('<< /Type /Catalog /Pages %d 0 R >>', $pagesObjectNumber);
 
-        return $this->serialize($catalogObjectNumber);
+            return $this->serialize($catalogObjectNumber);
+        }
+
+        return $this->serializePdfA($catalogObjectNumber, $pagesObjectNumber);
     }
 
     /**
@@ -593,11 +670,11 @@ final class SimplePdfWriter
     }
 
     /** @return string Vollständiges PDF-Binärdokument inkl. Header, Objekten, xref-Tabelle und Trailer. */
-    private function serialize(int $catalogObjectNumber): string
+    private function serialize(int $catalogObjectNumber, string $version = '1.4', string $trailerExtra = ''): string
     {
         $highestObjectNumber = max(array_keys($this->objects));
 
-        $output = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+        $output = "%PDF-{$version}\n%\xE2\xE3\xCF\xD3\n";
         $offsets = [];
 
         for ($n = 1; $n <= $highestObjectNumber; $n++) {
@@ -625,10 +702,181 @@ final class SimplePdfWriter
         }
 
         $output .= "trailer\n";
-        $output .= sprintf("<< /Size %d /Root %d 0 R >>\n", $highestObjectNumber + 1, $catalogObjectNumber);
+        $output .= sprintf("<< /Size %d /Root %d 0 R%s >>\n", $highestObjectNumber + 1, $catalogObjectNumber, $trailerExtra);
         $output .= "startxref\n{$xrefOffset}\n%%EOF";
 
         return $output;
+    }
+
+    /**
+     * PDF/A-3b catalog: XMP metadata (with the Factur-X extension schema
+     * when an invoice XML is attached), sRGB output intent, associated file
+     * and the document information dictionary that matches the XMP.
+     */
+    private function serializePdfA(int $catalogObjectNumber, int $pagesObjectNumber): string
+    {
+        $now = new \DateTimeImmutable();
+        $pdfDate = $this->pdfDate($now);
+        $producer = 'Materialverleih';
+        $title = $this->documentTitle;
+
+        $iccProfile = SrgbIccProfile::bytes();
+        $iccCompressed = (string) gzcompress($iccProfile, 9);
+        $iccObject = $this->nextObjectNumber++;
+        $this->objects[$iccObject] = sprintf("<< /N 3 /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream", strlen($iccCompressed), $iccCompressed);
+        $outputIntent = sprintf(
+            '<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier %s /Info %s /RegistryName (http://www.color.org) /DestOutputProfile %d 0 R >>',
+            $this->pdfString(SrgbIccProfile::DESCRIPTION),
+            $this->pdfString(SrgbIccProfile::DESCRIPTION),
+            $iccObject
+        );
+
+        $attachments = '';
+        if ($this->facturX !== null) {
+            $data = $this->facturX['data'];
+            $compressed = (string) gzcompress($data, 9);
+            $fileObject = $this->nextObjectNumber++;
+            $this->objects[$fileObject] = sprintf(
+                "<< /Type /EmbeddedFile /Subtype /text#2Fxml /Params << /ModDate %s /Size %d /CheckSum <%s> >> /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream",
+                $this->pdfString($pdfDate),
+                strlen($data),
+                md5($data),
+                strlen($compressed),
+                $compressed
+            );
+            $filespecObject = $this->nextObjectNumber++;
+            $name = $this->pdfString($this->facturX['filename']);
+            $this->objects[$filespecObject] = sprintf(
+                '<< /Type /Filespec /F %s /UF %s /Desc %s /AFRelationship /Alternative /EF << /F %d 0 R /UF %d 0 R >> >>',
+                $name,
+                $name,
+                $this->pdfString($this->facturX['description']),
+                $fileObject,
+                $fileObject
+            );
+            $attachments = sprintf(' /Names << /EmbeddedFiles << /Names [%s %d 0 R] >> >> /AF [%d 0 R] /PageMode /UseAttachments', $name, $filespecObject, $filespecObject);
+        }
+
+        $xmp = $this->xmpMetadata($title, $producer, $now);
+        $metadataObject = $this->nextObjectNumber++;
+        $this->objects[$metadataObject] = sprintf("<< /Type /Metadata /Subtype /XML /Length %d >>\nstream\n%s\nendstream", strlen($xmp), $xmp);
+
+        $infoObject = $this->nextObjectNumber++;
+        $this->objects[$infoObject] = sprintf(
+            '<< /Title %s /Producer %s /Creator %s /CreationDate %s /ModDate %s >>',
+            $this->pdfTextString($title),
+            $this->pdfTextString($producer),
+            $this->pdfTextString($producer),
+            $this->pdfString($pdfDate),
+            $this->pdfString($pdfDate)
+        );
+
+        $this->objects[$catalogObjectNumber] = sprintf(
+            '<< /Type /Catalog /Pages %d 0 R /Metadata %d 0 R /OutputIntents [%s] /Lang (de-DE) /MarkInfo << /Marked false >>%s >>',
+            $pagesObjectNumber,
+            $metadataObject,
+            $outputIntent,
+            $attachments
+        );
+
+        $id = md5(uniqid('', true) . $title . count($this->objects));
+
+        return $this->serialize($catalogObjectNumber, '1.7', sprintf(' /Info %d 0 R /ID [<%s> <%s>]', $infoObject, $id, $id));
+    }
+
+    private function xmpMetadata(string $title, string $producer, \DateTimeImmutable $now): string
+    {
+        $esc = static fn (string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $date = $now->format('Y-m-d\TH:i:sP');
+
+        $facturX = '';
+        $extension = '';
+        if ($this->facturX !== null) {
+            $facturX = '
+  <rdf:Description rdf:about="" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#">
+   <fx:DocumentType>' . $esc($this->facturX['documentType']) . '</fx:DocumentType>
+   <fx:DocumentFileName>' . $esc($this->facturX['filename']) . '</fx:DocumentFileName>
+   <fx:Version>1.0</fx:Version>
+   <fx:ConformanceLevel>' . $esc($this->facturX['conformanceLevel']) . '</fx:ConformanceLevel>
+  </rdf:Description>';
+            $property = static fn (string $name, string $description): string => '
+          <rdf:li rdf:parseType="Resource">
+           <pdfaProperty:name>' . $name . '</pdfaProperty:name>
+           <pdfaProperty:valueType>Text</pdfaProperty:valueType>
+           <pdfaProperty:category>external</pdfaProperty:category>
+           <pdfaProperty:description>' . $description . '</pdfaProperty:description>
+          </rdf:li>';
+            $extension = '
+  <rdf:Description rdf:about=""
+    xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/"
+    xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#"
+    xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#">
+   <pdfaExtension:schemas>
+    <rdf:Bag>
+     <rdf:li rdf:parseType="Resource">
+      <pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>
+      <pdfaSchema:namespaceURI>urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#</pdfaSchema:namespaceURI>
+      <pdfaSchema:prefix>fx</pdfaSchema:prefix>
+      <pdfaSchema:property>
+       <rdf:Seq>'
+                . $property('DocumentFileName', 'name of the embedded XML invoice file')
+                . $property('DocumentType', 'INVOICE')
+                . $property('Version', 'The actual version of the Factur-X XML schema')
+                . $property('ConformanceLevel', 'The conformance level of the embedded Factur-X data') . '
+       </rdf:Seq>
+      </pdfaSchema:property>
+     </rdf:li>
+    </rdf:Bag>
+   </pdfaExtension:schemas>
+  </rdf:Description>';
+        }
+
+        return '<?xpacket begin="' . "\u{FEFF}" . '" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/">
+   <pdfaid:part>3</pdfaid:part>
+   <pdfaid:conformance>B</pdfaid:conformance>
+  </rdf:Description>
+  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">
+   <dc:format>application/pdf</dc:format>
+   <dc:title><rdf:Alt><rdf:li xml:lang="x-default">' . $esc($title) . '</rdf:li></rdf:Alt></dc:title>
+  </rdf:Description>
+  <rdf:Description rdf:about="" xmlns:pdf="http://ns.adobe.com/pdf/1.3/">
+   <pdf:Producer>' . $esc($producer) . '</pdf:Producer>
+  </rdf:Description>
+  <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">
+   <xmp:CreatorTool>' . $esc($producer) . '</xmp:CreatorTool>
+   <xmp:CreateDate>' . $date . '</xmp:CreateDate>
+   <xmp:ModifyDate>' . $date . '</xmp:ModifyDate>
+  </rdf:Description>' . $facturX . $extension . '
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>';
+    }
+
+    /** PDF date string matching the XMP date, e.g. D:20261209143000+01'00'. */
+    private function pdfDate(\DateTimeImmutable $date): string
+    {
+        $offset = $date->format('P');
+
+        return 'D:' . $date->format('YmdHis') . ($offset === '+00:00' ? 'Z' : str_replace(':', "'", $offset) . "'");
+    }
+
+    /** ASCII literal string. */
+    private function pdfString(string $value): string
+    {
+        return '(' . str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $value) . ')';
+    }
+
+    /** Text string (UTF-16BE with BOM, so umlauts in titles survive). */
+    private function pdfTextString(string $value): string
+    {
+        if (preg_match('/^[\x20-\x7E]*$/', $value) === 1) {
+            return $this->pdfString($value);
+        }
+
+        return '<FEFF' . strtoupper(bin2hex((string) mb_convert_encoding($value, 'UTF-16BE', 'UTF-8'))) . '>';
     }
 
     private function fontNameFor(bool $bold, bool $italic): string

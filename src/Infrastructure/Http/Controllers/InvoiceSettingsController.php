@@ -47,6 +47,7 @@ final class InvoiceSettingsController
             registerNumber: $request->input('register_number') ?? '',
             managingDirectors: $request->input('managing_directors') ?? '',
             smallBusinessNote: $request->input('small_business_note') ?? '',
+            zugferdEnabled: $request->input('zugferd_enabled') === '1',
         );
 
         try {

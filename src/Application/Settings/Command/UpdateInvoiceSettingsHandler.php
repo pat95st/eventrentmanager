@@ -68,6 +68,7 @@ final class UpdateInvoiceSettingsHandler implements CommandHandlerInterface
             registerNumber: $keep($command->registerNumber, $current->registerNumber),
             managingDirectors: $keep($command->managingDirectors, $current->managingDirectors),
             smallBusinessNote: $note,
+            zugferdEnabled: $command->zugferdEnabled ?? $current->zugferdEnabled,
         ));
 
         return null;

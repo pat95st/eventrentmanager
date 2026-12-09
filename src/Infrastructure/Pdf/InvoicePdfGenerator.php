@@ -74,7 +74,7 @@ final class InvoicePdfGenerator
         private readonly ?PdfAmountFormatter $amountFormatter = null,
         // Migration 113: Starttext je Dokumenttyp mit Platzhaltern ({anrede} …)
         private readonly ?\App\Application\Settings\DocumentIntroTextRenderer $introTexts = null,
-        // Migration 192: ZUGFeRD (PDF/A-3 with embedded factur-x.xml) when enabled in the invoice settings
+        // Migration 193: ZUGFeRD (PDF/A-3 with embedded factur-x.xml) when enabled in the invoice settings
         private readonly ?\App\Infrastructure\EInvoice\ZugferdXmlGenerator $zugferd = null,
     ) {
     }
@@ -159,7 +159,7 @@ final class InvoicePdfGenerator
         }
 
         $isSmallBusiness = $detail->invoice->isSmallBusiness ?? $invoiceSettings->isSmallBusiness;
-        $vatRatePercent = $detail->invoice->vatRatePercent ?? $invoiceSettings->vatRatePercent;
+        $vatRatePercent = $detail->invoice->effectiveVatRatePercent($invoiceSettings->vatRatePercent);
 
         // Zentrale Summenberechnung (Mietpreise -> Zubehörpauschale ->
         // Kombirabatt -> Netto/USt/Brutto), siehe App\Domain\Pricing\DocumentTotals.
@@ -247,6 +247,12 @@ final class InvoicePdfGenerator
             $this->drawSummaryLine($writer, $pageWidth, $y, 'Gesamtbetrag:', $this->formatAmount($totals->grossTotal), 10, true);
             $y -= 16;
             $writer->text(self::MARGIN, $y, \App\Infrastructure\Pdf\TaxNote::smallBusiness($invoiceSettings), 8.5);
+            $y -= 24;
+        } elseif ($detail->invoice->notTaxable) {
+            // Invoices without VAT (migration 192, e.g. damage invoices): total plus note instead of a 0 % VAT line.
+            $this->drawSummaryLine($writer, $pageWidth, $y, 'Gesamtbetrag:', $this->formatAmount($totals->grossTotal), 10, true);
+            $y -= 16;
+            $writer->text(self::MARGIN, $y, \App\Infrastructure\Pdf\TaxNote::notTaxable(), 8.5);
             $y -= 24;
         } else {
             $this->drawSummaryLine($writer, $pageWidth, $y, 'Nettosumme:', $this->formatAmount($totals->netTotal));
@@ -484,7 +490,8 @@ final class InvoicePdfGenerator
             $titleX = $titlePoint['x'];
             $y = $titlePoint['y'];
         }
-        $title = $continuation ? 'Rechnung (Fortsetzung)' : 'Rechnung';
+        $baseTitle = $detail->invoice->kind->label(); // "Rechnung" or "Schadensabrechnung" (migration 192)
+        $title = $continuation ? $baseTitle . ' (Fortsetzung)' : $baseTitle;
         $titleFontSize = $titleOverride?->fontSize ?? 18.0;
         $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titleX, $y - 4, $title, $titleFontSize, true, color: $pdfDesignSettings?->accentColorPdfString() ?? '0 0 0');
         $y -= 24;

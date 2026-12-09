@@ -231,6 +231,8 @@ InventoryNumber:
     - "current_value_source"
     - "current_value_note"
     - "current_value_updated_at"
+    - "retired_at"
+    - "retired_reason"
   properties:
     id:
       type: "string"
@@ -275,6 +277,13 @@ InventoryNumber:
     current_value_updated_at:
       type: "string"
       format: "date-time"
+      nullable: true
+    retired_at:
+      type: "string"
+      format: "date-time"
+      nullable: true
+    retired_reason:
+      type: "string"
       nullable: true
 ArticleSet:
   type: "object"
@@ -1102,6 +1111,8 @@ Invoice:
     - "contact_id"
     - "bank_account_id"
     - "payment_method_id"
+    - "kind"
+    - "not_taxable"
   properties:
     id:
       type: "string"
@@ -1210,6 +1221,13 @@ Invoice:
     payment_method_id:
       type: "string"
       nullable: true
+    kind:
+      type: "string"
+      enum:
+        - "standard"
+        - "damage"
+    not_taxable:
+      type: "boolean"
 InvoiceCorrection:
   type: "object"
   description: "Invoice correction"
@@ -1742,6 +1760,103 @@ Rma:
       type: "string"
       nullable: true
     worked_hours:
+      type: "string"
+      nullable: true
+    created_at:
+      type: "string"
+      format: "date-time"
+    updated_at:
+      type: "string"
+      format: "date-time"
+Damage:
+  type: "object"
+  description: "Damage (Schaden, migration 192)"
+  required:
+    - "id"
+    - "rental_id"
+    - "customer_id"
+    - "article_id"
+    - "inventory_number_id"
+    - "issued_item_id"
+    - "title"
+    - "description"
+    - "status"
+    - "liability"
+    - "is_total_loss"
+    - "estimated_amount"
+    - "final_amount"
+    - "blocks_unit"
+    - "rma_id"
+    - "invoice_id"
+    - "reported_by_user_id"
+    - "reported_by_name"
+    - "reported_at"
+    - "discard_reason"
+    - "created_at"
+    - "updated_at"
+  properties:
+    id:
+      type: "string"
+    rental_id:
+      type: "string"
+      nullable: true
+    customer_id:
+      type: "string"
+      nullable: true
+    article_id:
+      type: "string"
+      nullable: true
+    inventory_number_id:
+      type: "string"
+      nullable: true
+    issued_item_id:
+      type: "string"
+      nullable: true
+    title:
+      type: "string"
+    description:
+      type: "string"
+      nullable: true
+    status:
+      type: "string"
+      enum:
+        - "gemeldet"
+        - "bewertet"
+        - "abgerechnet"
+        - "erledigt"
+        - "verworfen"
+    liability:
+      type: "string"
+      enum:
+        - "kunde"
+        - "kulanz"
+        - "intern"
+    is_total_loss:
+      type: "boolean"
+    estimated_amount:
+      type: "string"
+      nullable: true
+    final_amount:
+      type: "string"
+      nullable: true
+    blocks_unit:
+      type: "boolean"
+    rma_id:
+      type: "string"
+      nullable: true
+    invoice_id:
+      type: "string"
+      nullable: true
+    reported_by_user_id:
+      type: "string"
+      nullable: true
+    reported_by_name:
+      type: "string"
+      nullable: true
+    reported_at:
+      type: "string"
+      format: "date-time"
+    discard_reason:
       type: "string"
       nullable: true
     created_at:
@@ -3492,6 +3607,43 @@ ElectricalInspectionInput:
       nullable: true
     notes:
       type: "string"
+      nullable: true
+DamageInput:
+  type: "object"
+  description: "Report damage (status \"gemeldet\"); unit by inventory_number_id or number, or via issued_item_id"
+  required:
+    - "title"
+  properties:
+    rental_id:
+      type: "string"
+      nullable: true
+    inventory_number_id:
+      type: "string"
+      nullable: true
+    issued_item_id:
+      type: "string"
+      nullable: true
+    title:
+      type: "string"
+    description:
+      type: "string"
+      nullable: true
+    liability:
+      type: "string"
+      nullable: true
+      enum:
+        - "kunde"
+        - "kulanz"
+        - "intern"
+        - ""
+    is_total_loss:
+      type: "boolean"
+      default: false
+    estimated_amount:
+      type: "string"
+      nullable: true
+    block_unit:
+      type: "boolean"
       nullable: true
 InspectionInput:
   type: "object"

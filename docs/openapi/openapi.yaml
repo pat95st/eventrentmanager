@@ -48,8 +48,8 @@ info:
     | `articles:write` | Write articles |
     | `master_data:read` | Read master data (suppliers, venues, warehouses, vehicles) |
     | `master_data:write` | Write master data |
-    | `rentals:read` | Read events (incl. items, issue/return status, technicians, calendar) |
-    | `rentals:write` | Write events, issue and return material |
+    | `rentals:read` | Read events (incl. items, issue/return status, technicians, calendar, damages) |
+    | `rentals:write` | Write events, issue and return material, report damages |
     | `sales:read` | Read offers & order confirmations |
     | `sales:write` | Write offers & order confirmations |
     | `invoices:read` | Read invoices (incl. corrections, dunning notices) |
@@ -285,6 +285,12 @@ paths:
     $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1returns
   /api/v1/issued-items/{id}/undo-return:
     $ref: paths/rentals.yaml#/~1api~1v1~1issued-items~1{id}~1undo-return
+  /api/v1/damages:
+    $ref: paths/rentals.yaml#/~1api~1v1~1damages
+  /api/v1/damages/{id}:
+    $ref: paths/rentals.yaml#/~1api~1v1~1damages~1{id}
+  /api/v1/rentals/{id}/damages:
+    $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1damages
   /api/v1/rentals/{id}/packing-list.pdf:
     $ref: paths/rentals.yaml#/~1api~1v1~1rentals~1{id}~1packing-list.pdf
   /api/v1/rentals/{id}/packing-list/email:

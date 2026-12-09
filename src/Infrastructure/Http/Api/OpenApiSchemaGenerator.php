@@ -62,6 +62,7 @@ final class OpenApiSchemaGenerator
             'CaseItem' => [\App\Domain\CaseItem\CaseItem::class, [], 'Case'],
             'Rack' => [\App\Domain\Rack\Rack::class, [], 'Rack'],
             'Rma' => [\App\Domain\Rma\Rma::class, [], 'RMA / repair'],
+            'Damage' => [\App\Domain\Damage\Damage::class, [], 'Damage (Schaden, migration 192)'],
             'ElectricalInspection' => [\App\Domain\ElectricalInspection\ElectricalInspection::class, [], 'Electrical inspection in the former format (deprecated)'],
             'Inspection' => [\App\Domain\Inspection\Inspection::class, [], 'Recorded inspection with value snapshots'],
             'InspectionValue' => [\App\Domain\Inspection\InspectionValue::class, [], 'Recorded value of an inspection (label, unit and limits as at the time of the inspection)'],
@@ -125,6 +126,7 @@ final class OpenApiSchemaGenerator
             'PurchaseOrderPatch' => [$ns . 'Purchase\\Command\\UpdatePurchaseOrder', ['id'], [], 'Update purchase order', true],
             'ReceiveInput' => [$ns . 'Purchase\\Command\\ReceivePurchaseOrderItem', ['purchaseOrderItemId'], [], 'Book goods receipt', false],
             'ElectricalInspectionInput' => [$ns . 'ElectricalInspection\\Command\\CreateElectricalInspection', ['inventoryNumberId'], [], 'Record electrical inspection', false],
+            'DamageInput' => [$ns . 'Damage\\Command\\ReportDamage', ['reportedByUserId', 'reportedByName'], ['blocksUnit' => 'block_unit'], 'Report damage (status "gemeldet"); unit by inventory_number_id or number, or via issued_item_id', false],
             'InspectionInput' => [$ns . 'Inspection\\RecordInspectionInput', ['inventoryNumberId'], [], 'Record inspection (values: object of inspection field id => value, yes/no as true/false)', false],
         ];
     }
@@ -185,6 +187,7 @@ final class OpenApiSchemaGenerator
             'UpdateReceipt::category' => \App\Domain\Receipt\ReceiptCategory::class,
             'CreateVenue::fogPolicy' => \App\Domain\Venue\FogPolicy::class,
             'UpdateVenue::fogPolicy' => \App\Domain\Venue\FogPolicy::class,
+            'ReportDamage::liability' => \App\Domain\Damage\DamageLiability::class,
             '*::protectionClass' => \App\Domain\Article\ProtectionClass::class,
             '*::rackWidth' => \App\Domain\Rack\RackWidth::class,
         ];

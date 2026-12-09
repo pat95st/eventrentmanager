@@ -37,7 +37,7 @@ final class InvoiceSettings
         public ?string $registerNumber = null,     // z. B. HRB 12345
         public ?string $managingDirectors = null,  // Geschäftsführung / Inhaber
         public ?string $smallBusinessNote = null,  // leer = DEFAULT_SMALL_BUSINESS_NOTE
-        // Migration 192: render finalized invoices/corrections as ZUGFeRD
+        // Migration 193: render finalized invoices/corrections as ZUGFeRD
         // (PDF/A-3 with embedded factur-x.xml), see App\Infrastructure\EInvoice\ZugferdXmlGenerator.
         public bool $zugferdEnabled = false,
     ) {

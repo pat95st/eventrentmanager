@@ -16,8 +16,11 @@ $invoice = $detail->invoice;
 $status = $invoice->status;
 $isOverdue = $status === \App\Domain\Invoice\InvoiceStatus::Sent && $invoice->dueDate !== null && $invoice->dueDate < new DateTimeImmutable('today');
 
-$isSmallBusiness = $invoice->isSmallBusiness ?? $invoiceSettings->isSmallBusiness;
-$vatRatePercent = $invoice->vatRatePercent ?? $invoiceSettings->vatRatePercent;
+$isSmallBusiness = $invoice->effectiveIsSmallBusiness($invoiceSettings->isSmallBusiness);
+$vatRatePercent = $invoice->effectiveVatRatePercent($invoiceSettings->vatRatePercent);
+// Damage invoices can be issued without VAT (see damage settings).
+$isNotTaxable = $invoice->isNotTaxable($invoiceSettings->isSmallBusiness);
+$isDamageInvoice = $invoice->kind === \App\Domain\Invoice\InvoiceKind::Damage;
 // Vollständige Summenberechnung (Mietpreise -> Zubehörpauschale ->
 // Kombirabatt -> Netto/USt/Brutto), siehe App\Domain\Pricing\DocumentTotals.
 $totals = $detail->totals($invoiceSettings);
@@ -38,6 +41,12 @@ $rows = $detail->orderedRows();
         </h1>
         <p class="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
             <span class="rounded-full px-2 py-0.5 text-xs font-medium <?= e($status->badgeClasses()) ?>"><?= e($status->label()) ?></span>
+            <?php if ($isDamageInvoice): ?>
+                <span class="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800 dark:bg-violet-900/40 dark:text-violet-300"><?= e($invoice->kind->label()) ?></span>
+                <?php if ($invoice->sourceRentalId !== null && \App\Infrastructure\Http\DamageLookup::isAvailable()): ?>
+                    <a href="/veranstaltungen/<?= e($invoice->sourceRentalId) ?>/schaeden" class="text-xs text-sky-700 hover:underline dark:text-sky-400">Schäden anzeigen</a>
+                <?php endif; ?>
+            <?php endif; ?>
             · <?= $detail->customer !== null ? e($detail->customer->displayName()) : e(t('invoices.show.no_customer')) ?>
             · <?= $invoice->eventLocation !== null ? e($invoice->eventLocation) : e(t('invoices.show.no_location')) ?>
             · <?= $invoice->startDate !== null && $invoice->endDate !== null
@@ -381,13 +390,13 @@ $rows = $detail->orderedRows();
                     </tr>
                 <?php endif; ?>
                 <?php $travelCosts = $detail->travelCosts; require __DIR__ . '/../partials/travel_cost_rows.php'; ?>
-                <?php if ($isSmallBusiness): ?>
+                <?php if ($isSmallBusiness || $isNotTaxable): ?>
                     <tr class="border-t border-slate-200 dark:border-slate-700">
                         <td class="px-2 py-2 font-semibold text-slate-800 dark:text-slate-200" colspan="3"><?= e(t('invoices.show.grand_total')) ?></td>
                         <td class="px-2 py-2 text-right font-semibold text-slate-900 dark:text-slate-100"><?= number_format($totals->grossTotal, 2, ',', '.') ?> €</td>
                     </tr>
                     <tr>
-                        <td class="px-2 py-1 text-xs text-slate-400 dark:text-slate-500" colspan="4"><?= e(t('invoices.show.small_business_notice')) ?></td>
+                        <td class="px-2 py-1 text-xs text-slate-400 dark:text-slate-500" colspan="4"><?= $isSmallBusiness ? e(t('invoices.show.small_business_notice')) : e(\App\Infrastructure\Pdf\TaxNote::notTaxable()) ?></td>
                     </tr>
                 <?php else: ?>
                     <tr class="border-t border-slate-200 dark:border-slate-700">

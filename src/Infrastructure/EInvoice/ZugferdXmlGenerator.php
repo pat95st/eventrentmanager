@@ -58,7 +58,11 @@ final class ZugferdXmlGenerator
             throw new ConflictException('Für eine noch nicht versendete Rechnung (ohne Rechnungsnummer) kann keine ZUGFeRD-Rechnung erzeugt werden.');
         }
 
-        $tax = $this->taxCategory($invoice->isSmallBusiness ?? $settings->isSmallBusiness, $invoice->vatRatePercent ?? $settings->vatRatePercent, $settings);
+        $tax = $invoice->isNotTaxable($settings->isSmallBusiness)
+            // Invoices without VAT (e.g. damage invoices): exempt like small
+            // business invoices, with the note from Settings › Schäden.
+            ? ['code' => 'E', 'rate' => '0.00', 'reason' => \App\Infrastructure\Pdf\TaxNote::notTaxable()]
+            : $this->taxCategory($invoice->effectiveIsSmallBusiness($settings->isSmallBusiness), $invoice->effectiveVatRatePercent($settings->vatRatePercent), $settings);
         $totals = $detail->totals($settings);
 
         $lines = $this->invoiceLines($detail);

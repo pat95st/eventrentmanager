@@ -33,7 +33,7 @@ final class InvoiceCorrectionPdfGenerator
         private readonly LocalFileStorage $fileStorage,
         private readonly ?DocumentFooter $footer = null,
         private readonly ?PdfAmountFormatter $amountFormatter = null,
-        // Migration 192: ZUGFeRD (PDF/A-3 with embedded factur-x.xml) when enabled in the invoice settings
+        // Migration 193: ZUGFeRD (PDF/A-3 with embedded factur-x.xml) when enabled in the invoice settings
         private readonly ?\App\Infrastructure\EInvoice\ZugferdXmlGenerator $zugferd = null,
     ) {
     }

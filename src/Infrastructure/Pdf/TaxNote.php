@@ -17,11 +17,28 @@ final class TaxNote
 {
     private static ?InvoiceSettingsRepositoryInterface $repository = null;
     private static ?string $cached = null;
+    private static ?\App\Domain\Damage\DamageSettingsRepositoryInterface $damageSettings = null;
 
     public static function useRepository(InvoiceSettingsRepositoryInterface $repository): void
     {
         self::$repository = $repository;
         self::$cached = null;
+    }
+
+    /** Settings › Schäden (migration 192): note on invoices without VAT. */
+    public static function useDamageSettings(\App\Domain\Damage\DamageSettingsRepositoryInterface $repository): void
+    {
+        self::$damageSettings = $repository;
+    }
+
+    /** Note on invoices without VAT although the company charges VAT (e.g. damage invoices). */
+    public static function notTaxable(): string
+    {
+        try {
+            return self::$damageSettings?->get()->notTaxableNoteText() ?? \App\Domain\Damage\DamageSettings::DEFAULT_NOT_TAXABLE_NOTE;
+        } catch (\Throwable) {
+            return \App\Domain\Damage\DamageSettings::DEFAULT_NOT_TAXABLE_NOTE;
+        }
     }
 
     public static function smallBusiness(?InvoiceSettings $settings = null): string

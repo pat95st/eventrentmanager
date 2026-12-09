@@ -31,6 +31,11 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
                 Verkauft am <?= e($sale->soldAt->format('d.m.Y')) ?> für <?= e(number_format((float) $sale->salePrice, 2, ',', '.')) ?> €
             </span>
         <?php endif; ?>
+        <?php if ($inv->isRetired()): ?>
+            <span class="ml-2 inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-red-300 dark:bg-red-950/40 dark:text-red-300 dark:ring-red-700">
+                Ausgemustert am <?= e($inv->retiredAt?->format('d.m.Y') ?? '') ?>
+            </span>
+        <?php endif; ?>
     </h1>
     <p class="text-sm text-slate-500 dark:text-slate-400">
         <?= e(ArticleDisplayName::of($article, $context->manufacturer)) ?>
@@ -238,6 +243,9 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
     </div>
 
     <div class="space-y-4">
+        <?php if (\App\Infrastructure\Http\DamageLookup::isAvailable()): ?>
+            <?php require __DIR__ . '/../damages/_unit_panel.php'; ?>
+        <?php endif; ?>
         <?php if (\App\Infrastructure\Http\CurrentValueLookup::isAvailable()): ?>
             <?php
             $articleFixedValue = \App\Infrastructure\Http\CurrentValueLookup::articleFixedValue($article->id);

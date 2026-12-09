@@ -7,6 +7,9 @@ use function App\Infrastructure\Http\e;
 use function App\Infrastructure\Http\t;
 
 $rental = $detail->rental;
+// Damages (migration 192)
+$damagesEnabled = \App\Infrastructure\Http\DamageLookup::isAvailable();
+$blockUnitDefault = \App\Infrastructure\Http\DamageLookup::blockUnitDefault();
 
 $pendingByArticle = [];
 $returnedByArticle = [];
@@ -148,6 +151,9 @@ foreach ($detail->issuedItems as $issued) {
                                         </span>
                                     <?php endif; ?>
                                 </span>
+                                <?php if ($damagesEnabled): ?>
+                                    <a href="/schaeden/neu?ausgabe=<?= e($entryReturned->issuedItem->id) ?>" class="text-xs font-medium text-slate-600 hover:underline dark:text-slate-400">Schaden melden</a>
+                                <?php endif; ?>
                                 <form method="post" action="/ausgaben/<?= e($entryReturned->issuedItem->id) ?>/rueckgabe-rueckgaengig" data-confirm-key="rentals.return.undo" data-confirm="<?= e(t('rentals.return_checklist.confirm_undo_return')) ?>" data-confirm-style="danger">
                                   <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                                     <input type="hidden" name="rental_id" value="<?= e($rental->id) ?>">
@@ -161,7 +167,7 @@ foreach ($detail->issuedItems as $issued) {
                 <?php if ($pending !== []): ?>
                     <div class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
                         <?php foreach ($pending as $entryPending): ?>
-                            <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/rueckgabe" class="flex flex-wrap items-center justify-between gap-3 py-2">
+                            <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/rueckgabe" enctype="multipart/form-data" class="return-item-form flex flex-wrap items-center justify-between gap-3 py-2">
                               <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                                 <input type="hidden" name="issued_item_id" value="<?= e($entryPending->issuedItem->id) ?>">
                                 <span class="font-mono text-sm text-slate-700 dark:text-slate-300"><?= e($entryPending->inventoryNumber->number) ?>
@@ -181,6 +187,27 @@ foreach ($detail->issuedItems as $issued) {
                                         <?= e(t('rentals.return_checklist.record_return')) ?>
                                     </button>
                                 </div>
+                                <?php if ($damagesEnabled): ?>
+                                    <?php // Damages (migration 192): details of the damage reported for a failed function test. ?>
+                                    <div class="damage-fields hidden w-full space-y-2 rounded-md border border-red-200 bg-red-50/50 p-3 text-xs dark:border-red-900 dark:bg-red-950/20">
+                                        <p class="font-medium text-red-800 dark:text-red-300">Es wird ein Schaden gemeldet.</p>
+                                        <textarea name="damage_description" rows="2" placeholder="Was ist defekt? (optional)" class="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700"></textarea>
+                                        <input type="file" name="files[]" multiple accept="image/*,application/pdf" class="block w-full text-xs text-slate-600 dark:text-slate-400">
+                                        <div class="flex flex-wrap items-center gap-4 text-slate-700 dark:text-slate-300">
+                                            <label class="flex items-center gap-1">
+                                                <input type="hidden" name="block_unit" value="0">
+                                                <input type="checkbox" name="block_unit" value="1" <?= $blockUnitDefault ? 'checked' : '' ?>> Exemplar sperren
+                                            </label>
+                                            <label class="flex items-center gap-1">RMA:
+                                                <select name="rma_kind" class="rounded-md border border-slate-300 px-1.5 py-1 text-xs dark:border-slate-700">
+                                                    <option value="">keins</option>
+                                                    <option value="extern">Externe Reparatur</option>
+                                                    <option value="eigenreparatur">Eigenreparatur</option>
+                                                </select>
+                                            </label>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
                             </form>
                         <?php endforeach; ?>
                     </div>
@@ -189,3 +216,18 @@ foreach ($detail->issuedItems as $issued) {
         <?php endforeach; ?>
     </div>
 <?php endif; ?>
+
+<script>
+    // Damages (migration 192): show the damage fields of a unit while "test failed" is selected.
+    document.querySelectorAll('.return-item-form').forEach(function (form) {
+        var fields = form.querySelector('.damage-fields');
+        if (!fields) {
+            return;
+        }
+        form.querySelectorAll('input[name="function_test_passed"]').forEach(function (radio) {
+            radio.addEventListener('change', function () {
+                fields.classList.toggle('hidden', !(radio.value === '0' && radio.checked));
+            });
+        });
+    });
+</script>

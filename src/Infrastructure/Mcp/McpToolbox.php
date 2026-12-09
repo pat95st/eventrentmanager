@@ -551,12 +551,13 @@ final class McpToolbox
             new McpTool(
                 'return_units',
                 'Return material',
-                'Records issued units as returned from an event (Rücknahme, like scanning on the return checklist), each with the result of the function test (default: passed). A failed function test (function_test_passed false) opens an RMA (repair) for the unit automatically — ask the user if unsure. Units that fail are reported under "failed" with the reason; the others are returned.',
+                'Records issued units as returned from an event (Rücknahme, like scanning on the return checklist), each with the result of the function test (default: passed). A failed function test (function_test_passed false) reports a damage (Schaden, optionally with damage_description) and opens an RMA (repair) for the unit automatically — ask the user if unsure. Units that fail are reported under "failed" with the reason; the others are returned.',
                 McpSchemas::object([
                     'rental_id' => McpSchemas::id('Event id.'),
                     'units' => ['type' => 'array', 'minItems' => 1, 'maxItems' => self::MAX_RENTAL_ITEMS_PER_CALL, 'items' => McpSchemas::object($unitSchema + [
                         'issued_item_id' => McpSchemas::id('Alternative: id of the issue entry (see get_issue_status).'),
-                        'function_test_passed' => ['type' => 'boolean', 'default' => true, 'description' => 'Function test at return passed; false opens an RMA.'],
+                        'function_test_passed' => ['type' => 'boolean', 'default' => true, 'description' => 'Function test at return passed; false reports a damage and opens an RMA.'],
+                        'damage_description' => ['type' => 'string', 'description' => 'With a failed test: what is defective (description of the damage).'],
                     ])],
                 ], ['rental_id', 'units']),
                 [S::RentalsWrite],
@@ -569,9 +570,12 @@ final class McpToolbox
                     foreach ($units as $unit) {
                         $body = self::pick($unit, ['number', 'inventory_number_id', 'issued_item_id']);
                         $body['function_test_passed'] = !array_key_exists('function_test_passed', $unit) || self::bool($unit, 'function_test_passed');
+                        if (isset($unit['damage_description']) && is_string($unit['damage_description'])) {
+                            $body['damage_description'] = $unit['damage_description'];
+                        }
                         try {
                             $data = $this->api($ctx, 'rentals', 'returnUnit', ['id' => $rentalId], [], $body)['data'];
-                            $returned[] = self::compact(['issued_item_id' => $data['id'] ?? null, 'number' => $data['inventory_number']['number'] ?? null, 'article' => $data['article']['name'] ?? null, 'function_test_passed' => $data['function_test_passed'] ?? null, 'rma_created' => ($data['rma_created'] ?? false) ?: null]);
+                            $returned[] = self::compact(['issued_item_id' => $data['id'] ?? null, 'number' => $data['inventory_number']['number'] ?? null, 'article' => $data['article']['name'] ?? null, 'function_test_passed' => $data['function_test_passed'] ?? null, 'rma_created' => ($data['rma_created'] ?? false) ?: null, 'damage_id' => $data['damage_id'] ?? null]);
                         } catch (McpToolError $e) {
                             $failed[] = ['unit' => $unitRef($unit), 'error' => self::errorText($e)];
                         }
@@ -602,6 +606,54 @@ final class McpToolbox
                 [S::RentalsWrite],
                 false,
                 fn (array $args, McpToolContext $ctx): array => self::compact($this->api($ctx, 'rentals', 'undoReturn', ['id' => self::str($args, 'issued_item_id')], [], [])['data']),
+            ),
+            new McpTool(
+                'list_damages',
+                'List damages',
+                'Lists damages (Schäden) of events and internal ones, newest first. Status: gemeldet (reported), bewertet (assessed), abgerechnet (billed), erledigt (done), verworfen (discarded); liability: kunde (customer pays), kulanz (goodwill), intern. Filter by event (rental_id) or unit (inventory_number_id); open true lists only gemeldet/bewertet/abgerechnet.',
+                McpSchemas::object([
+                    'status' => ['type' => 'string', 'enum' => ['gemeldet', 'bewertet', 'abgerechnet', 'erledigt', 'verworfen']],
+                    'open' => ['type' => 'boolean', 'description' => 'Only open damages.'],
+                    'rental_id' => McpSchemas::id('Only damages of this event.'),
+                    'inventory_number_id' => McpSchemas::id('Only damages of this unit.'),
+                    'query' => ['type' => 'string', 'description' => 'Search text (title, description, …).'],
+                ] + McpSchemas::paging()),
+                [S::RentalsRead],
+                true,
+                fn (array $args, McpToolContext $ctx): array => $this->listing($ctx, $args, 'damages', 'index', array_filter([
+                    'status' => self::optStr($args, 'status'),
+                    'open' => ($args['open'] ?? false) === true ? 'true' : null,
+                    'rental_id' => self::optStr($args, 'rental_id'),
+                    'inventory_number_id' => self::optStr($args, 'inventory_number_id'),
+                ], static fn ($v) => $v !== null), fn (array $d): array => self::pick($d, ['id', 'title', 'status', 'liability', 'billable_amount', 'inventory_number', 'rental_id', 'reported_at', 'blocks_unit']) + ['url' => $ctx->url('/schaeden/' . rawurlencode((string) $d['id']))]),
+            ),
+            new McpTool(
+                'get_damage',
+                'Get damage',
+                'Returns one damage (Schaden) with description, liability, estimated and actual amount, total loss flag, whether it blocks the unit, linked RMA and invoice.',
+                McpSchemas::object(['damage_id' => McpSchemas::id('Damage id (see list_damages).')], ['damage_id']),
+                [S::RentalsRead],
+                true,
+                function (array $args, McpToolContext $ctx): array {
+                    $data = $this->api($ctx, 'damages', 'show', ['id' => self::str($args, 'damage_id')])['data'];
+
+                    return self::compact($data) + ['url' => $ctx->url('/schaeden/' . rawurlencode((string) $data['id']))];
+                },
+            ),
+            new McpTool(
+                'report_damage',
+                'Report damage',
+                'Reports a damage (Schaden, status gemeldet) — e.g. found at return or in the warehouse. Give issued_item_id (event and unit from the issue entry, see get_issue_status), or rental_id and/or the unit (inventory_number_id or number as on the label). Without event the damage is internal and needs a unit. liability defaults to kunde with an event, else intern. block_unit (default from the settings) blocks the unit for rentals until the damage is done. Assessing and billing happen in the web interface.',
+                McpSchemas::input('DamageInput', [
+                    'number' => ['type' => 'string', 'description' => 'Alternative to inventory_number_id: inventory number as on the label.'],
+                ]),
+                [S::RentalsWrite],
+                false,
+                function (array $args, McpToolContext $ctx): array {
+                    $data = $this->api($ctx, 'damages', 'store', [], [], $args)['data'];
+
+                    return self::compact($data) + ['url' => $ctx->url('/schaeden/' . rawurlencode((string) $data['id']))];
+                },
             ),
         ];
     }

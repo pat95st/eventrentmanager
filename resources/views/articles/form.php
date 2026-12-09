@@ -220,6 +220,16 @@ $bundleComponentRows ??= [];
                 <p class="mt-1 text-xs text-slate-400 dark:text-slate-500"><?= e(t('articles.form.purchase_price_hint')) ?></p>
             <?php endif; ?>
         </div>
+        <?php if (\App\Infrastructure\Http\DamageLookup::isAvailable()): ?>
+            <div>
+                <label for="replacement_value" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Wiederbeschaffungswert <span class="font-normal text-slate-400">(optional)</span></label>
+                <input type="hidden" name="replacement_value_section" value="1">
+                <input type="text" inputmode="decimal" id="replacement_value" name="replacement_value" placeholder="z. B. 249,00"
+                       value="<?= e((string) ($old['replacement_value'] ?? (($rv = \App\Infrastructure\Http\DamageLookup::replacementValue($article?->id ?? ($old['duplicate_of'] ?? null))) !== null ? number_format((float) $rv, 2, ',', '') : ''))) ?>"
+                       class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700">
+                <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">Je Exemplar, wird bei Verlust oder Totalschaden als Schadensbetrag vorgeschlagen (sonst der Einkaufspreis).</p>
+            </div>
+        <?php endif; ?>
         <?php if (\App\Infrastructure\Http\CurrentValueLookup::isAvailable()): ?>
             <div>
                 <label for="fixed_current_value" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Fester Zeitwert <span class="font-normal text-slate-400">(optional)</span></label>

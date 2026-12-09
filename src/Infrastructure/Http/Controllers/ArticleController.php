@@ -525,6 +525,7 @@ final class ArticleController
             $articleId = $this->commands->dispatch($command);
             $this->saveDryHirePrice((string) $articleId, $request);
             $this->saveFixedCurrentValue((string) $articleId, $request);
+            $this->saveReplacementValue((string) $articleId, $request);
             $this->saveNetworkSettings((string) $articleId, $request);
             $this->saveInputPower((string) $articleId, $request);
             $duplicateOf = $this->nullIfEmpty($request->input('duplicate_of'));
@@ -768,6 +769,7 @@ final class ArticleController
             $this->commands->dispatch($command);
             $this->saveDryHirePrice($id, $request);
             $this->saveFixedCurrentValue($id, $request);
+            $this->saveReplacementValue($id, $request);
             $this->saveNetworkSettings($id, $request);
             $this->saveInputPower($id, $request);
             Flash::success(t('articles.flash.updated'));
@@ -850,6 +852,19 @@ final class ArticleController
         }
         try {
             $this->commands->dispatch(new \App\Application\Insurance\Command\SetArticleFixedCurrentValue($articleId, $request->input('fixed_current_value')));
+        } catch (ValidationException $e) {
+            Flash::error(implode(' ', $e->errors()));
+        }
+    }
+
+    /** Replacement value per unit (migration 192) – only if the field was part of the form. */
+    private function saveReplacementValue(string $articleId, Request $request): void
+    {
+        if ($request->input('replacement_value_section') !== '1') {
+            return;
+        }
+        try {
+            $this->commands->dispatch(new \App\Application\Damage\Command\SetArticleReplacementValue($articleId, $request->input('replacement_value')));
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
         }

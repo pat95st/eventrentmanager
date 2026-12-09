@@ -138,7 +138,7 @@ final class GetIncomeExpenseOverviewHandler implements QueryHandlerInterface
             discountValue: $invoice->discountValue,
             laborTimeTotal: $laborTimeTotal,
             isSmallBusiness: $invoice->isSmallBusiness ?? $invoiceSettings->isSmallBusiness,
-            vatRatePercent: $invoice->vatRatePercent ?? $invoiceSettings->vatRatePercent,
+            vatRatePercent: $invoice->effectiveVatRatePercent($invoiceSettings->vatRatePercent),
             freeTextTotal: $freeTextTotal,
             travelCostTotal: $this->travelCosts?->findFor(\App\Domain\TravelCost\TravelCostDocumentType::Invoice, $invoice->id)?->total() ?? 0.0,
         );

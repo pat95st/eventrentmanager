@@ -236,6 +236,19 @@ final class ZugferdInvoiceTest extends Unit
         $this->assertSame('0.00', $this->value($x, '//ram:TaxTotalAmount'));
     }
 
+    public function testNotTaxableInvoiceUsesExemptCategory(): void
+    {
+        $detail = $this->detail();
+        $detail->invoice->notTaxable = true;
+        $detail->invoice->vatRatePercent = '0.00';
+        $x = $this->xpath((new ZugferdXmlGenerator())->generate($detail, $this->company(), $this->settings()));
+
+        $this->assertSame('E', $this->value($x, '//ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:CategoryCode'));
+        $this->assertNotSame('', $this->value($x, '//ram:ApplicableHeaderTradeSettlement/ram:ApplicableTradeTax/ram:ExemptionReason'));
+        $this->assertSame('0.00', $this->value($x, '//ram:TaxTotalAmount'));
+        $this->assertEqualsWithDelta($detail->totals($this->settings())->grossTotal, (float) $this->value($x, '//ram:DuePayableAmount'), 0.001);
+    }
+
     public function testDraftInvoicesCannotBecomeZugferd(): void
     {
         $this->expectException(ConflictException::class);

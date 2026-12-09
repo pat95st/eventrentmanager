@@ -8,6 +8,7 @@ use function App\Infrastructure\Http\t;
 
 $val = fn (string $key, ?string $fallback) => array_key_exists($key, $old) ? (string) $old[$key] : ($fallback ?? '');
 $checkedSmallBusiness = array_key_exists('is_small_business', $old) ? $old['is_small_business'] === '1' : $settings->isSmallBusiness;
+$checkedZugferd = $old !== [] ? ($old['zugferd_enabled'] ?? '') === '1' : $settings->zugferdEnabled;
 ?>
 
 <div class="mb-6">
@@ -78,6 +79,19 @@ $checkedSmallBusiness = array_key_exists('is_small_business', $old) ? $old['is_s
                   class="mt-1 w-full rounded-md border <?= isset($errors['smallBusinessNote']) ? 'border-red-400 dark:border-red-600' : 'border-slate-300 dark:border-slate-700' ?> px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"><?= e($val('small_business_note', $settings->smallBusinessNote)) ?></textarea>
         <?php if (isset($errors['smallBusinessNote'])): ?><p class="text-xs text-red-600 dark:text-red-400"><?= e($errors['smallBusinessNote']) ?></p><?php endif; ?>
         <p class="text-xs text-slate-400 dark:text-slate-500">Leer lassen für den Standardtext „<?= e(\App\Domain\Settings\InvoiceSettings::DEFAULT_SMALL_BUSINESS_NOTE) ?>“. Wird nur bei aktiver Kleinunternehmerregelung gedruckt.</p>
+    </fieldset>
+
+    <fieldset class="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+        <legend class="text-sm font-semibold text-slate-800 dark:text-slate-200"><?= e(t('settings.invoice_settings.einvoice.title')) ?></legend>
+        <div class="flex items-start gap-2">
+            <input type="checkbox" id="zugferd_enabled" name="zugferd_enabled" value="1" <?= $checkedZugferd ? 'checked' : '' ?>
+                   class="mt-1 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600">
+            <div>
+                <label for="zugferd_enabled" class="block text-sm font-medium text-slate-700 dark:text-slate-300"><?= e(t('settings.invoice_settings.field.zugferd_enabled')) ?></label>
+                <p class="text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.invoice_settings.field.zugferd_enabled_hint')) ?></p>
+                <p class="mt-1 text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.invoice_settings.field.zugferd_requirements')) ?></p>
+            </div>
+        </div>
     </fieldset>
 
     <p class="text-xs text-slate-400 dark:text-slate-500"><?= t('settings.invoice_settings.numbering_hint', ['link' => '<a href="/einstellungen/nummerierung" class="underline">' . e(t('nav.numbering_settings')) . '</a>']) ?></p>

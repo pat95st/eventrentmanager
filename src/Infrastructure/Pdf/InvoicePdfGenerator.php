@@ -74,7 +74,22 @@ final class InvoicePdfGenerator
         private readonly ?PdfAmountFormatter $amountFormatter = null,
         // Migration 113: Starttext je Dokumenttyp mit Platzhaltern ({anrede} …)
         private readonly ?\App\Application\Settings\DocumentIntroTextRenderer $introTexts = null,
+        // Migration 193: ZUGFeRD (PDF/A-3 with embedded factur-x.xml) when enabled in the invoice settings
+        private readonly ?\App\Infrastructure\EInvoice\ZugferdXmlGenerator $zugferd = null,
     ) {
+    }
+
+    /**
+     * Factur-X XML to embed, or null when ZUGFeRD is disabled or the invoice
+     * is still a draft (no number yet).
+     */
+    private function zugferdXml(InvoiceDetail $detail, CompanySettings $companySettings, InvoiceSettings $invoiceSettings): ?string
+    {
+        if ($this->zugferd === null || !$invoiceSettings->zugferdEnabled || !$detail->invoice->isFinalized() || $detail->invoice->invoiceNumber === null || $detail->invoice->invoiceDate === null) {
+            return null;
+        }
+
+        return $this->zugferd->generate($detail, $companySettings, $invoiceSettings);
     }
 
     public function generate(
@@ -87,6 +102,10 @@ final class InvoicePdfGenerator
         ?PdfLayoutSettings $layout = null
     ): string {
         $writer = new SimplePdfWriter();
+        $zugferdXml = $this->zugferdXml($detail, $companySettings, $invoiceSettings);
+        if ($zugferdXml !== null) {
+            $writer->enablePdfA3('Rechnung ' . $detail->invoice->invoiceNumber);
+        }
         $pageWidth = $writer->pageWidth();
         $pageHeight = $writer->pageHeight();
 
@@ -325,6 +344,10 @@ final class InvoicePdfGenerator
 
         // Fußzeile (Firma | Kontakt/Steuernummer | Bank) auf jeder Seite.
         $this->footer?->drawOnAllPages($writer, $detail->bankAccount);
+
+        if ($zugferdXml !== null) {
+            $writer->attachFacturX($zugferdXml, \App\Infrastructure\EInvoice\ZugferdXmlGenerator::CONFORMANCE_LEVEL, \App\Infrastructure\EInvoice\ZugferdXmlGenerator::FILENAME);
+        }
 
         return $writer->output();
     }

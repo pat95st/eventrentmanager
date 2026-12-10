@@ -7,6 +7,8 @@ namespace App\Infrastructure\Pdf;
 use App\Application\Dunning\Query\DunningNoticeDetail;
 use App\Domain\Customer\Customer;
 use App\Domain\Settings\CompanySettings;
+use App\Domain\Settings\PdfLayout\InfoBlockSettings;
+use App\Domain\Settings\PdfLayout\PdfDocumentType;
 use App\Domain\Settings\PdfLayout\PdfLayoutSettings;
 
 /**
@@ -39,7 +41,7 @@ final class DunningPdfGenerator
         $writer->addPage();
         $y = $pageHeight - self::MARGIN;
 
-        $returnLine = $this->buildReturnAddressLine($companySettings);
+        $returnLine = ($layout?->isHidden('return_address') ?? false) ? null : $this->buildReturnAddressLine($companySettings);
         $returnOverride = $layout?->get('return_address');
         $addressOverride = $layout?->get('customer_address');
 
@@ -71,7 +73,7 @@ final class DunningPdfGenerator
 
         $y = $addressY;
 
-        foreach ($this->buildCustomerAddressLines($detail->customer) as $line) {
+        foreach (($layout?->isHidden('customer_address') ?? false) ? [] : $this->buildCustomerAddressLines($detail->customer) as $line) {
             $writer->text($addressX, $y, $line, $addressFontSize);
             $y -= 13.0;
         }
@@ -89,20 +91,33 @@ final class DunningPdfGenerator
         $titleOverride = $layout?->get('title');
         $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $y, $pageHeight);
         $titleFontSize = $titleOverride?->fontSize ?? 16.0;
-        $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'], 'Mahnung: ' . $notice->levelName, $titleFontSize, true);
-        $y = min($y, $titlePoint['y']) - 28;
+        $infoSettings = $layout?->infoBlock ?? new InfoBlockSettings();
+        $title = InfoBlock::title($infoSettings, 'Mahnung: ' . $notice->levelName, $notice->dunningNumber);
+        if (!($layout?->isHidden('title') ?? false)) {
+            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'], $title, $titleFontSize, true);
+            $y = min($y, $titlePoint['y']) - 28;
+        }
 
-        $infoLines = [
+        $automaticLines = [
             'Mahnungsnummer: ' . $notice->dunningNumber,
             'Datum: ' . $notice->createdAt->format('d.m.Y'),
             'Rechnungsnummer: ' . ($invoice->invoiceNumber ?? '—'),
             'Rechnungsdatum: ' . ($invoice->invoiceDate?->format('d.m.Y') ?? '—'),
             'Fällig war am: ' . ($invoice->dueDate?->format('d.m.Y') ?? '—'),
         ];
-        foreach ($infoLines as $line) {
-            $writer->text(self::MARGIN, $y, $line, 10);
-            $y -= 14;
+        if ($infoSettings->numberInTitle) {
+            array_shift($automaticLines);
         }
+        $company = $this->footer?->placeholderValues() ?? [];
+        $infoLines = InfoBlock::lines($infoSettings, PdfDocumentType::Dunning, [
+            'nummer' => $notice->dunningNumber,
+            'datum' => $notice->createdAt->format('d.m.Y'),
+            'mahnstufe' => $notice->levelName,
+            'rechnungsnummer' => $invoice->invoiceNumber,
+            'rechnungsdatum' => $invoice->invoiceDate?->format('d.m.Y'),
+            'faellig_am' => $invoice->dueDate?->format('d.m.Y'),
+        ] + InfoBlock::commonValues($detail->customer, null, null, null, $company['steuernummer'] ?? null, $company['ust_id'] ?? null), $automaticLines);
+        $y = InfoBlock::draw($writer, $infoSettings, $infoLines, self::MARGIN, $y, 10.0, null);
         $y -= 12;
 
         $bodyText = 'Trotz Fälligkeit haben wir für die oben genannte Rechnung noch keinen Zahlungseingang feststellen können. '

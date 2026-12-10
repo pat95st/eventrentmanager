@@ -46,8 +46,12 @@ final class PdfLayoutBlueprint
      * @param bool $logoLeft PdfDesignSettings logo position "left" (only offer, order confirmation and invoice honour it)
      * @return array<string, PdfLayoutElementDefinition> keyed nach element_key, in Zeichen-Reihenfolge
      */
-    public static function elementsFor(PdfDocumentType $type, bool $logoLeft = false): array
+    public static function elementsFor(PdfDocumentType $type, bool $logoLeft = false, bool $continuation = false): array
     {
+        if ($continuation) {
+            return self::continuationElementsFor($type, $logoLeft);
+        }
+
         $logo = new PdfLayoutElementDefinition('logo', 'Logo', self::LOGO_RIGHT_X_MM, self::MARGIN_MM, null, false, null, PdfLayoutElementDefinition::ANCHOR_TOP, resize: PdfLayoutElementDefinition::RESIZE_PROPORTIONAL);
         $pageNumber = new PdfLayoutElementDefinition('page_number', 'Seitenzahl', self::PAGE_NUMBER_X_MM, self::PAGE_NUMBER_Y_MM, null, true, 8.0);
         $title = new PdfLayoutElementDefinition('title', 'Dokumenttitel', self::MARGIN_MM, 93.5, null, true, 18.0, baselineShiftPt: 4.0);
@@ -105,6 +109,40 @@ final class PdfLayoutBlueprint
         return $byKey;
     }
 
+    /** Document types with continuation pages of their own layout (page 2 onwards). */
+    public static function hasContinuationPages(PdfDocumentType $type): bool
+    {
+        return in_array($type, [PdfDocumentType::Invoice, PdfDocumentType::Offer, PdfDocumentType::OrderConfirmation, PdfDocumentType::PackingList], true);
+    }
+
+    /** Continuation pages: "Seite N" level with the title, the logo only when switched on. */
+    public const CONTINUATION_PAGE_NUMBER_Y_MM = 15.5;
+
+    /**
+     * Blocks of the continuation pages, keyed without the "continuation."
+     * prefix they are stored with.
+     *
+     * @return array<string, PdfLayoutElementDefinition>
+     */
+    private static function continuationElementsFor(PdfDocumentType $type, bool $logoLeft): array
+    {
+        if (!self::hasContinuationPages($type)) {
+            return [];
+        }
+        $logoX = $logoLeft && $type !== PdfDocumentType::PackingList ? self::MARGIN_MM : self::LOGO_RIGHT_X_MM;
+        $elements = [
+            new PdfLayoutElementDefinition('logo', 'Logo', $logoX, self::MARGIN_MM, null, false, null, PdfLayoutElementDefinition::ANCHOR_TOP, resize: PdfLayoutElementDefinition::RESIZE_PROPORTIONAL, hiddenByDefault: true),
+            new PdfLayoutElementDefinition('page_number', 'Seitenzahl', self::PAGE_NUMBER_X_MM, self::CONTINUATION_PAGE_NUMBER_Y_MM, null, true, 8.0),
+            new PdfLayoutElementDefinition('title', 'Dokumenttitel (Fortsetzung)', self::MARGIN_MM, self::MARGIN_MM, null, true, 18.0, baselineShiftPt: 4.0),
+        ];
+        $byKey = [];
+        foreach ($elements as $element) {
+            $byKey[$element->key] = $element;
+        }
+
+        return $byKey;
+    }
+
     /** Page margin (left, right and top) of the generator of $type in mm. */
     public static function marginMmFor(PdfDocumentType $type): float
     {
@@ -112,8 +150,18 @@ final class PdfLayoutBlueprint
     }
 
     /** @return list<string> gültige element_key-Werte für $type, für die Validierung in UpdatePdfLayoutSettingsHandler */
-    public static function allowedKeysFor(PdfDocumentType $type): array
+    public static function allowedKeysFor(PdfDocumentType $type, ?bool $continuation = null): array
     {
-        return array_keys(self::elementsFor($type));
+        $first = array_keys(self::elementsFor($type));
+        $next = array_map(
+            static fn (string $key) => PdfLayoutSettings::CONTINUATION_PREFIX . $key,
+            array_keys(self::elementsFor($type, continuation: true)),
+        );
+
+        return match ($continuation) {
+            true => $next,
+            false => $first,
+            null => array_merge($first, $next),
+        };
     }
 }

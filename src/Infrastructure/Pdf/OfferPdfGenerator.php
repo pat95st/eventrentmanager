@@ -14,6 +14,8 @@ use App\Domain\Settings\CompanySettings;
 use App\Domain\Settings\LegalSettings;
 use App\Domain\Settings\OfferPdfSettings;
 use App\Domain\Settings\PdfDesignSettings;
+use App\Domain\Settings\PdfLayout\InfoBlockSettings;
+use App\Domain\Settings\PdfLayout\PdfDocumentType;
 use App\Domain\Settings\PdfLayout\PdfLayoutSettings;
 use App\Infrastructure\FileStorage\LocalFileStorage;
 
@@ -66,6 +68,11 @@ final class OfferPdfGenerator
     private const WINDOW_ZONE_WIDTH_MM = 85.0;
     private const WINDOW_ZONE_BOTTOM_MM = 90.0;
 
+    /** Layout and logo of the document being generated, for the continuation pages. */
+    private ?PdfLayoutSettings $runLayout = null;
+    /** @var array{0: ?string, 1: ?array{width: float, height: float}} */
+    private array $runLogo = [null, null];
+
     public function __construct(
         private readonly LocalFileStorage $fileStorage,
         private readonly RichTextPdfRenderer $richTextRenderer,
@@ -87,6 +94,11 @@ final class OfferPdfGenerator
 
         $rows = $this->buildRows($detail);
         $pageNumber = 1;
+
+        // Continuation pages are drawn from several places; they use the
+        // same logo and layout (see drawHeader()).
+        $this->runLayout = $layout;
+        $this->runLogo = [$logoJpeg, $logoBox];
 
         $writer->addPage();
         $y = $this->drawHeader($writer, $detail, $companySettings, $logoJpeg, $logoBox, $pageWidth, $pageHeight, $pageNumber, continuation: false, offerPdfSettings: $offerPdfSettings, pdfDesignSettings: $pdfDesignSettings, layout: $layout);
@@ -266,7 +278,7 @@ final class OfferPdfGenerator
         }
 
         $closingBlocks = $this->richTextRenderer->parse($offerPdfSettings?->closingHtml);
-        if ($closingBlocks !== []) {
+        if ($closingBlocks !== [] && !($layout?->isHidden('closing_text') ?? false)) {
             $closingOverride = $layout?->get('closing_text');
             $closingX = self::MARGIN;
             $closingY = $y - 10.0;
@@ -419,8 +431,16 @@ final class OfferPdfGenerator
         // below the lowest block.
         $frames = new HeaderFrames($pageHeight);
 
-        if ($logoJpeg !== null && $logoBox !== null) {
-            $logoOverride = $layout?->get('logo');
+        // Continuation pages have their own blocks (PdfLayoutSettings::continuation()).
+        if ($continuation) {
+            $layout ??= $this->runLayout;
+            [$logoJpeg, $logoBox] = $logoJpeg !== null ? [$logoJpeg, $logoBox] : $this->runLogo;
+        }
+        $pageLayout = $continuation ? $layout?->continuation() : $layout;
+        $hidden = static fn (string $key, bool $default = false): bool => $pageLayout?->isHidden($key, $default) ?? $default;
+
+        if ($logoJpeg !== null && $logoBox !== null && !$hidden('logo', $continuation)) {
+            $logoOverride = $pageLayout?->get('logo');
             [$logoWidth, $logoHeight] = HeaderFrames::logoSize($logoBox, $logoOverride);
             $logoX = $pdfDesignSettings?->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT
                 ? self::MARGIN
@@ -430,18 +450,28 @@ final class OfferPdfGenerator
             $frames->occupy($logoPoint['y'] - $logoHeight);
         }
 
-        // Page number: its own frame, on every page.
-        $pageNumberOverride = $layout?->get('page_number');
-        $pageNumberPoint = HeaderFrames::point($pageNumberOverride, $pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - 60, $pageHeight);
-        $writer->text($pageNumberPoint['x'], $pageNumberPoint['y'], 'Seite ' . $pageNumber, $pageNumberOverride?->fontSize ?? 8.0);
+        // Page number: its own frame, on every page (first page: below the
+        // logo, continuation pages: level with the title).
+        if (!$hidden('page_number')) {
+            $pageNumberOverride = $pageLayout?->get('page_number');
+            $pageNumberPoint = HeaderFrames::point($pageNumberOverride, $pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - ($continuation ? 4 : 60), $pageHeight);
+            $writer->text($pageNumberPoint['x'], $pageNumberPoint['y'], 'Seite ' . $pageNumber, $pageNumberOverride?->fontSize ?? 8.0);
+        }
 
         $accent = $pdfDesignSettings?->accentColorPdfString() ?? '0 0 0';
-        $baseTitle = 'Angebot';
+        $infoSettings = $layout?->infoBlock ?? new InfoBlockSettings();
+        $baseTitle = InfoBlock::title($infoSettings, 'Angebot', $detail->offer->offerNumber);
 
         if ($continuation) {
-            $y = $pageHeight - self::MARGIN;
-            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, self::MARGIN, $y - 4, $baseTitle . ' (Fortsetzung)', 18.0, true, color: $accent);
-            $y -= 30;
+            if (!$hidden('title')) {
+                $titleOverride = $pageLayout?->get('title');
+                $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $pageHeight - self::MARGIN, $pageHeight);
+                $titleFontSize = $titleOverride?->fontSize ?? 18.0;
+                $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, $baseTitle . ' (Fortsetzung)', $titleFontSize, true, color: $accent);
+                $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+            }
+            // Body below the lowest block (title at its default: 30 pt below the margin).
+            $y = min($frames->lowestY(), $pageHeight - self::MARGIN) - 21.5;
         } else {
             // Fensterkuvert-Adresszone: NUR auf der ersten Seite.
             if ($companySettings !== null) {
@@ -453,17 +483,17 @@ final class OfferPdfGenerator
             $titleOverride = $layout?->get('title');
             $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $defaultTitleY, $pageHeight);
             $titleFontSize = $titleOverride?->fontSize ?? 18.0;
-            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, $baseTitle, $titleFontSize, true, color: $accent);
-            $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+            if (!$hidden('title')) {
+                $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, $baseTitle, $titleFontSize, true, color: $accent);
+                $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+            }
 
-            $infoLinesOverride = $layout?->get('info_lines');
-            $infoPoint = HeaderFrames::point($infoLinesOverride, self::MARGIN, $defaultTitleY - 30.0, $pageHeight);
-            $infoLinesFontSize = $infoLinesOverride?->fontSize ?? 10.0;
-            $infoY = $infoPoint['y'];
-            foreach (HeaderFrames::wrapLines($writer, $this->buildOfferInfoLines($detail), $infoLinesOverride?->widthPt(), $infoLinesFontSize) as $line) {
-                $writer->text($infoPoint['x'], $infoY, $line, $infoLinesFontSize);
-                $frames->occupyText($infoY, $infoLinesFontSize);
-                $infoY -= 14;
+            if (!$hidden('info_lines')) {
+                $infoLinesOverride = $layout?->get('info_lines');
+                $infoPoint = HeaderFrames::point($infoLinesOverride, self::MARGIN, $defaultTitleY - 30.0, $pageHeight);
+                $infoLinesFontSize = $infoLinesOverride?->fontSize ?? 10.0;
+                $infoLines = InfoBlock::lines($infoSettings, PdfDocumentType::Offer, $this->infoValues($detail), $this->buildOfferInfoLines($detail, skipNumber: $infoSettings->numberInTitle));
+                InfoBlock::draw($writer, $infoSettings, $infoLines, $infoPoint['x'], $infoPoint['y'], $infoLinesFontSize, $infoLinesOverride?->widthPt(), $frames);
             }
 
             // Body: starts below the lowest header frame.
@@ -473,7 +503,7 @@ final class OfferPdfGenerator
             // langen Texten kann er in die Positionstabelle laufen, siehe
             // RichTextPdfRenderer-Klassendoc).
             $introBlocks = $this->richTextRenderer->parse($this->introTexts?->applyToHtml($offerPdfSettings?->introHtml, $detail->customer, $detail->contact, $detail->offer->offerNumber) ?? $offerPdfSettings?->introHtml);
-            if ($introBlocks !== []) {
+            if ($introBlocks !== [] && !$hidden('intro_text')) {
                 $introOverride = $layout?->get('intro_text');
                 if ($introOverride !== null) {
                     $introPoint = $introOverride->toPdfPoint($pageHeight);
@@ -493,13 +523,15 @@ final class OfferPdfGenerator
     }
 
     /** @return string[] */
-    private function buildOfferInfoLines(OfferDetail $detail): array
+    private function buildOfferInfoLines(OfferDetail $detail, bool $skipNumber = false): array
     {
         $offer = $detail->offer;
         $lines = [];
         // Vergebene, fortlaufende Angebotsnummer (Offer::$offerNumber) — zuvor
         // stand hier fälschlich ein Ausschnitt der internen ID.
-        $lines[] = 'Angebotsnummer: ' . $offer->offerNumber;
+        if (!$skipNumber) {
+            $lines[] = 'Angebotsnummer: ' . $offer->offerNumber;
+        }
         $lines[] = 'Datum: ' . $offer->createdAt->format('d.m.Y');
 
         if ($offer->validUntil !== null) {
@@ -528,6 +560,24 @@ final class OfferPdfGenerator
     }
 
     /**
+     * Placeholder values of the info block (see InfoBlockSettings::placeholdersFor()).
+     *
+     * @return array<string, string|null>
+     */
+    private function infoValues(OfferDetail $detail): array
+    {
+        $offer = $detail->offer;
+        $company = $this->footer?->placeholderValues() ?? [];
+
+        return [
+            'nummer' => $offer->offerNumber,
+            'datum' => $offer->createdAt->format('d.m.Y'),
+            'gueltig_bis' => $offer->validUntil?->format('d.m.Y'),
+            'anmerkung' => $offer->note,
+        ] + InfoBlock::commonValues($detail->customer, $offer->eventLocation, $offer->startDate, $offer->endDate, $company['steuernummer'] ?? null, $company['ust_id'] ?? null);
+    }
+
+    /**
      * Zwei kurze waagerechte Faltmarken (DIN 5008), siehe InvoicePdfGenerator
      * für die identische Begründung (bewusst dupliziert, siehe Klassen-Doc).
      */
@@ -545,7 +595,7 @@ final class OfferPdfGenerator
         $zoneX = self::WINDOW_ZONE_LEFT_MM * self::MM_TO_PT;
         $zoneTopY = $pageHeight - (self::WINDOW_ZONE_TOP_MM * self::MM_TO_PT);
 
-        $returnLine = $this->buildReturnAddressLine($companySettings);
+        $returnLine = ($layout?->isHidden('return_address') ?? false) ? null : $this->buildReturnAddressLine($companySettings);
         $returnOverride = $layout?->get('return_address');
         $addressOverride = $layout?->get('customer_address');
 
@@ -585,7 +635,7 @@ final class OfferPdfGenerator
         $y = $addressY;
         $lowestY = $returnLine !== null ? $returnY - 2.0 : $addressY;
 
-        foreach ($this->buildCustomerAddressLines($detail->customer, $detail->contact) as $line) {
+        foreach (($layout?->isHidden('customer_address') ?? false) ? [] : $this->buildCustomerAddressLines($detail->customer, $detail->contact) as $line) {
             $writer->text($addressX, $y, $line, $addressFontSize);
             $lowestY = min($lowestY, $y - $addressFontSize * HeaderFrames::DESCENT);
             $y -= 12.5;

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Http\Api;
 
+use App\Application\Audit\AuditContext;
 use App\Domain\Api\ApiRequestLogEntry;
 use App\Domain\Api\ApiRequestLogRepositoryInterface;
 use App\Domain\Api\ApiScope;
 use App\Domain\Api\ApiToken;
 use App\Domain\Api\ApiTokenRepositoryInterface;
 use App\Domain\Api\IpAllowlist;
+use App\Domain\Audit\AuditChannel;
 use App\Domain\Exception\ConflictException;
 use App\Domain\Exception\NotFoundException;
 use App\Domain\Exception\ValidationException;
@@ -208,6 +210,9 @@ final class ApiKernel
         }
 
         $this->touchLastUsed($token, $now);
+
+        // Changes made by this request are recorded as channel "REST-API" (audit log, migration 195).
+        AuditContext::forApiToken($token, AuditChannel::Api);
 
         try {
             $apiRequest = new ApiRequest(

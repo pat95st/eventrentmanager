@@ -52,6 +52,7 @@ final class EmailInvoicePdfHandler implements CommandHandlerInterface
         private readonly EmailTemplateRenderer $templateRenderer,
         private readonly DocumentStoragePusher $documentStoragePusher,
         private readonly ?\App\Application\OnlinePayment\InvoicePaymentLinkProvider $paymentLinks = null,
+        private readonly ?\App\Application\Audit\AuditLogger $audit = null,
     ) {
     }
 
@@ -110,6 +111,15 @@ final class EmailInvoicePdfHandler implements CommandHandlerInterface
             $attachments,
             $rendered->htmlBody,
             MailCategory::InvoicePdf,
+        );
+
+        $this->audit?->record(
+            \App\Domain\Audit\AuditEntityType::INVOICE,
+            $detail->invoice->id,
+            $detail->invoice->invoiceNumber,
+            \App\Domain\Audit\AuditAction::EMAILED,
+            [],
+            ['recipient' => $recipient, 'attachments' => [$pdfFilename, $xmlFilename]],
         );
 
         return null;

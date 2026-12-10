@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Http\Auth;
 
+use App\Application\Audit\AuditContext;
 use App\Domain\Auth\UserSession;
 use App\Domain\Auth\UserSessionRepositoryInterface;
 use App\Domain\Settings\SecuritySettings;
@@ -146,6 +147,7 @@ final class AuthGuard
 
             if (Session::isImpersonating()) {
                 ImpersonationContext::set($this->users->findById(Session::impersonatorUserId() ?? ''));
+                AuditContext::forWebUser($user, ImpersonationContext::get());
 
                 // Das Beenden einer Impersonation muss unabhängig von den
                 // sonstigen Guards (Recht, erzwungener Passwortwechsel/
@@ -160,6 +162,7 @@ final class AuthGuard
                 }
             } else {
                 ImpersonationContext::set(null);
+                AuditContext::forWebUser($user);
             }
 
             if ($user->mustChangePassword && $request->path !== self::FORCED_PASSWORD_CHANGE_PATH) {
@@ -265,6 +268,7 @@ final class AuthGuard
         if (Session::isImpersonating()) {
             ImpersonationContext::set($this->users->findById(Session::impersonatorUserId() ?? ''));
         }
+        AuditContext::forWebUser($user, ImpersonationContext::get());
     }
 
     /** Ohne eigenes Recht geschützte Pfade, die Nur-Techniker nutzen dürfen. */

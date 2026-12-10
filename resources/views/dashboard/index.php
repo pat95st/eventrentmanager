@@ -3,6 +3,7 @@
 /** @var array<string, array{count: int, items: array<int, array{label: string, sub: string, href: ?string}>, href: string}> $sections Daten der Zähler-Kacheln nach Kachel-Schlüssel */
 /** @var array<string, \App\Application\Statistics\Query\StatisticChart> $charts Daten der Diagramm-Kacheln nach Kachel-Schlüssel */
 /** @var list<array{date: \DateTimeImmutable, isToday: bool, events: list<array{kind: string, time: ?string, name: string, customer: string, location: string, href: string}>}> $schedule */
+/** @var \App\Domain\Audit\AuditCheckResult|null $auditAlert failed hash chain check of the audit log (migration 195) */
 
 use App\Application\Dashboard\DashboardTile;
 use App\Domain\Dashboard\DashboardLayout;
@@ -68,6 +69,14 @@ $renderStack = static function (array $tiles) use ($renderTiles): void {
         <?= e(t('dashboard.configure')) ?>
     </a>
 </div>
+
+<?php if (($auditAlert ?? null) !== null): ?>
+    <div class="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300" role="alert">
+        <p class="font-semibold">Änderungsprotokoll: Prüfung der Hash-Kette fehlgeschlagen</p>
+        <p class="mt-1"><?= e($auditAlert->message) ?> (<?= e($auditAlert->checkedAt->format('d.m.Y H:i')) ?>)</p>
+        <a href="/aenderungsprotokoll" class="mt-1 inline-block font-medium underline">Zum Änderungsprotokoll</a>
+    </div>
+<?php endif; ?>
 
 <?php if ($main === [] && $side === [] && $bottom === []): ?>
     <div class="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Subrental;
 
 /**
- * Status of a subrental (migration 198). From "ordered" on (except
+ * Status of a subrental (migration 199). From "ordered" on (except
  * "cancelled") the article positions count towards the availability of
  * their article for every day of the rental period. "received" and
  * "returned" are set automatically once everything arrived or went back

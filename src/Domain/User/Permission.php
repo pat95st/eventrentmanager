@@ -41,7 +41,7 @@ enum Permission: string
     // Damages and deposits (migration 192): assess and bill damages, retire
     // units. Reporting a damage only needs "Ausgabe und Rücknahme".
     case KautionenSchaeden = 'kautionen_schaeden';
-    // Subrentals (migration 198): manage subrentals and see the subrental
+    // Subrentals (migration 199): manage subrentals and see the subrental
     // report. Receiving material and returning it to the supplier also
     // works with "Ausgabe und Rücknahme".
     case Fremdanmietungen = 'fremdanmietungen';

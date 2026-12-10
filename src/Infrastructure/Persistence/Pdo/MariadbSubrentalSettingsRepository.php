@@ -24,7 +24,7 @@ final class MariadbSubrentalSettingsRepository implements SubrentalSettingsRepos
         try {
             $row = $this->pdo->query('SELECT * FROM subrental_settings WHERE id = 1')->fetch();
         } catch (\PDOException) {
-            return new SubrentalSettings(); // migration 198 not applied yet
+            return new SubrentalSettings(); // migration 199 not applied yet
         }
         if ($row === false) {
             return $this->cached = new SubrentalSettings();

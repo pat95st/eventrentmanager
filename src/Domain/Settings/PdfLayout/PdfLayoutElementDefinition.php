@@ -44,6 +44,8 @@ final class PdfLayoutElementDefinition
         // line above the customer address) at this distance in pt.
         public readonly ?string $followsKey = null,
         public readonly float $followOffsetPt = 0.0,
+        // Not printed unless switched on in the editor (logo on continuation pages).
+        public readonly bool $hiddenByDefault = false,
     ) {
     }
 }

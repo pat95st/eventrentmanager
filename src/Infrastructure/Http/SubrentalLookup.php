@@ -14,7 +14,7 @@ use App\Domain\Subrental\SubrentalRepositoryInterface;
 /**
  * Access of existing views and PDF generators (event page, issue/return
  * checklists, packing list, offer/order confirmation) to subrentals
- * (migration 198), like DepositLookup; set in bootstrap.php. Without it
+ * (migration 199), like DepositLookup; set in bootstrap.php. Without it
  * everything is empty.
  */
 final class SubrentalLookup

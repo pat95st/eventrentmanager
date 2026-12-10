@@ -26,7 +26,7 @@ final class DeleteArticleHandler implements CommandHandlerInterface
         private readonly ArticleChannelPublisherRegistry $channelPublishers,
         private readonly ?\App\Domain\Article\ArticleBundleComponentRepositoryInterface $bundleComponents = null,
         private readonly ?\App\Domain\ArticleSet\ArticleSetRepositoryInterface $articleSets = null,
-        // Subrentals (migration 198)
+        // Subrentals (migration 199)
         private readonly ?\App\Domain\Subrental\SubrentalRepositoryInterface $subrentals = null,
     ) {
     }

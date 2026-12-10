@@ -948,7 +948,7 @@ $sectionClose = '</div></details>';
                 <?php endif; ?>
             </div>
 
-            <?php if ($detail->inventoryNumbers === [] && \App\Infrastructure\Http\SubrentalLookup::isSubrentedArticle($article->id)): /* subrentals (migration 198) */ ?>
+            <?php if ($detail->inventoryNumbers === [] && \App\Infrastructure\Http\SubrentalLookup::isSubrentedArticle($article->id)): /* subrentals (migration 199) */ ?>
                 <p class="text-sm text-slate-500 dark:text-slate-400"><?= e(t('subrentals.article.no_own_stock')) ?></p>
             <?php elseif ($detail->inventoryNumbers === []): ?>
                 <p class="text-sm text-slate-500 dark:text-slate-400"><?= e(t('articles.show.inventory_numbers_none')) ?></p>

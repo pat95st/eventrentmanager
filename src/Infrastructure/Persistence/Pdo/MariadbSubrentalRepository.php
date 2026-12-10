@@ -13,7 +13,7 @@ use App\Domain\Subrental\SubrentalStatus;
 use DateTimeImmutable;
 use PDO;
 
-/** Subrentals and their positions (migration 198). */
+/** Subrentals and their positions (migration 199). */
 final class MariadbSubrentalRepository implements SubrentalRepositoryInterface
 {
     private const COLUMNS = [

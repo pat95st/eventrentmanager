@@ -83,7 +83,7 @@ final class RentalSetPlanner
             $demand[$articleId] = ($demand[$articleId] ?? 0) + $lineQuantity;
         }
 
-        // Subrentals (migration 198): planning more than the own stock is allowed
+        // Subrentals (migration 199): planning more than the own stock is allowed
         // (overbooking); the controller warns and offers to subrent the shortage.
 
         return $demand;

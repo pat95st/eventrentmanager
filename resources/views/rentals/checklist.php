@@ -204,7 +204,7 @@ foreach ($detail->issuedItems as $issued) {
             <?php
             $issued = $issuedByArticle[$entry->article->id] ?? [];
             $available = $availableByArticle[$entry->article->id] ?? [];
-            // Subrentals (migration 198): foreign pieces count towards the issue, by quantity only.
+            // Subrentals (migration 199): foreign pieces count towards the issue, by quantity only.
             $foreignIssues = \App\Infrastructure\Http\SubrentalLookup::issuesFor($rental->id, $entry->article->id);
             $foreignIssuedCount = array_sum(array_map(static fn ($i) => $i->quantityIssued, $foreignIssues));
             $complete = count($issued) + $foreignIssuedCount >= $entry->item->issueQuantity();

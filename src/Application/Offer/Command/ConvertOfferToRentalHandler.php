@@ -96,7 +96,7 @@ final class ConvertOfferToRentalHandler implements CommandHandlerInterface
             $individualQuantities[$item->articleId] = ($individualQuantities[$item->articleId] ?? 0) + $item->quantity;
         }
 
-        // Subrentals (migration 198): planning more than the own stock is allowed
+        // Subrentals (migration 199): planning more than the own stock is allowed
         // (overbooking); the controller warns and offers to subrent the shortage.
 
         // Bestandteil-Bedarf aller Bundles zusammen mit den Einzelpositionen

@@ -1,7 +1,7 @@
 <?php
 /**
  * Subrentals of the event and (administrators only) the calculation with
- * contribution margin (migration 198).
+ * contribution margin (migration 199).
  *
  * @var \App\Domain\Rental\Rental $rental
  * @var array<string, mixed>|null $subrentalBox

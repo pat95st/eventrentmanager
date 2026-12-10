@@ -104,13 +104,13 @@ final class RentalController
         private readonly ?\App\Domain\Logbook\LogbookEntryRepositoryInterface $logbookEntries = null,
         // Inspections at issue (migration 190)
         private readonly ?\App\Application\Inspection\RentalInspectionGate $inspectionGate = null,
-        // Subrentals (migration 198): shortage assistant and overbooking warnings.
+        // Subrentals (migration 199): shortage assistant and overbooking warnings.
         private readonly ?\App\Application\Subrental\RentalShortageService $shortages = null,
     ) {
     }
 
     /**
-     * Data of the subrental boxes on the event page (migration 198): linked
+     * Data of the subrental boxes on the event page (migration 199): linked
      * subrentals, shortages, deadline warnings, direct billed material and
      * (administrators only) the calculation.
      *
@@ -136,7 +136,7 @@ final class RentalController
     }
 
     /**
-     * Overbooking is allowed (migration 198), but after adding or changing a
+     * Overbooking is allowed (migration 199), but after adding or changing a
      * position the user gets a clear warning if the article is short in the
      * event period, even counting subrented material.
      *
@@ -634,7 +634,7 @@ final class RentalController
             'blockingConflicts' => $this->schedule?->blockingConflicts($detail->rental) ?? [],
             // Partner instances (migration 160)
             'partnerRequests' => $this->queries->ask(new \App\Application\Federation\Query\ListPartnerRequestsForRental($id)),
-            // Subrentals (migration 198)
+            // Subrentals (migration 199)
             'subrentalBox' => $this->subrentalBox($detail->rental),
         ], activeNav: 'rentals', title: t('rentals.page_title.detail', ['event' => $detail->rental->eventName]));
     }

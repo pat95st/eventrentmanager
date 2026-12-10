@@ -158,7 +158,7 @@ $autoVehicles = array_values(array_filter($loadingList->allVehicles, static fn (
     <?php endif; ?>
 </div>
 
-<?php $foreignMaterial = \App\Infrastructure\Http\SubrentalLookup::foreignByArticle($rental); /* Subrentals (migration 198) */ ?>
+<?php $foreignMaterial = \App\Infrastructure\Http\SubrentalLookup::foreignByArticle($rental); /* Subrentals (migration 199) */ ?>
 <?php if ($foreignMaterial !== []): ?>
 <div class="mt-6 rounded-lg border border-sky-200 bg-sky-50 p-4 dark:border-sky-900 dark:bg-sky-950/30">
     <h2 class="mb-2 text-sm font-semibold text-sky-800 dark:text-sky-300"><?= e(t('subrentals.rental.foreign_material')) ?></h2>

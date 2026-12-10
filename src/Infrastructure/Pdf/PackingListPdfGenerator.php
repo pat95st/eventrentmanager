@@ -6,6 +6,8 @@ namespace App\Infrastructure\Pdf;
 
 use App\Application\Rental\Query\RentalDetail;
 use App\Domain\Settings\CompanySettings;
+use App\Domain\Settings\PdfLayout\InfoBlockSettings;
+use App\Domain\Settings\PdfLayout\PdfDocumentType;
 use App\Domain\Settings\PdfLayout\PdfLayoutSettings;
 use App\Infrastructure\FileStorage\LocalFileStorage;
 
@@ -61,7 +63,7 @@ final class PackingListPdfGenerator
             if ($y - $rowHeight < self::MARGIN + 20) {
                 $pageNumber++;
                 $writer->addPage();
-                $y = $this->drawHeader($writer, $detail, null, null, $pageWidth, $pageHeight, $pageNumber, continuation: true);
+                $y = $this->drawHeader($writer, $detail, $logoJpeg, $logoBox, $pageWidth, $pageHeight, $pageNumber, continuation: true, layout: $layout);
                 $y = $this->drawTableHeader($writer, $y, $pageWidth);
             }
 
@@ -76,7 +78,7 @@ final class PackingListPdfGenerator
             if ($y - 20 - count($depositLines) * 12 < self::MARGIN) {
                 $pageNumber++;
                 $writer->addPage();
-                $y = $this->drawHeader($writer, $detail, null, null, $pageWidth, $pageHeight, $pageNumber, continuation: true);
+                $y = $this->drawHeader($writer, $detail, $logoJpeg, $logoBox, $pageWidth, $pageHeight, $pageNumber, continuation: true, layout: $layout);
             }
             $y -= 20;
             foreach ($depositLines as $depositLine) {
@@ -110,7 +112,7 @@ final class PackingListPdfGenerator
             ];
         }
 
-        // Subrentals (migration 198): foreign material as separate rows, by quantity only.
+        // Subrentals (migration 199): foreign material as separate rows, by quantity only.
         foreach (\App\Infrastructure\Http\SubrentalLookup::foreignByArticle($detail->rental) as $foreign) {
             $suppliers = $foreign['suppliers'] !== [] ? ', ' . implode(', ', $foreign['suppliers']) : '';
             $rows[] = [
@@ -136,41 +138,52 @@ final class PackingListPdfGenerator
         bool $continuation = false,
         ?PdfLayoutSettings $layout = null
     ): float {
-        // Header frames, see HeaderFrames and InvoicePdfGenerator::drawHeader().
+        // Header frames, see HeaderFrames and InvoicePdfGenerator::drawHeader();
+        // continuation pages have their own blocks (PdfLayoutSettings::continuation()).
         $frames = new HeaderFrames($pageHeight);
-        if ($logoJpeg !== null && $logoBox !== null) {
-            $logoOverride = $layout?->get('logo');
+        $pageLayout = $continuation ? $layout?->continuation() : $layout;
+        $hidden = static fn (string $key, bool $default = false): bool => $pageLayout?->isHidden($key, $default) ?? $default;
+        if ($logoJpeg !== null && $logoBox !== null && !$hidden('logo', $continuation)) {
+            $logoOverride = $pageLayout?->get('logo');
             [$logoWidth, $logoHeight] = HeaderFrames::logoSize($logoBox, $logoOverride);
             $logoPoint = HeaderFrames::point($logoOverride, $pageWidth - self::MARGIN - $logoWidth, $pageHeight - self::MARGIN, $pageHeight);
             $writer->image($logoJpeg, $logoPoint['x'], $logoPoint['y'] - $logoHeight, $logoWidth, $logoHeight);
             $frames->occupy($logoPoint['y'] - $logoHeight);
         }
 
-        $pageNumberOverride = $layout?->get('page_number');
-        $pageNumberPoint = HeaderFrames::point($pageNumberOverride, $pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - 60, $pageHeight);
-        $writer->text($pageNumberPoint['x'], $pageNumberPoint['y'], 'Seite ' . $pageNumber, $pageNumberOverride?->fontSize ?? 8.0);
+        if (!$hidden('page_number')) {
+            $pageNumberOverride = $pageLayout?->get('page_number');
+            $pageNumberPoint = HeaderFrames::point($pageNumberOverride, $pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - ($continuation ? 4 : 60), $pageHeight);
+            $writer->text($pageNumberPoint['x'], $pageNumberPoint['y'], 'Seite ' . $pageNumber, $pageNumberOverride?->fontSize ?? 8.0);
+        }
 
         if ($continuation) {
-            $y = $pageHeight - self::MARGIN;
-            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, self::MARGIN, $y - 4, 'Packliste (Fortsetzung)', 18.0, true);
-            $y -= 30;
-            $writer->text(self::MARGIN, $y, $detail->rental->eventName, 10);
-            $y -= 14;
+            // Title frame with the event name below it.
+            if (!$hidden('title')) {
+                $titleOverride = $pageLayout?->get('title');
+                $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $pageHeight - self::MARGIN, $pageHeight);
+                $titleFontSize = $titleOverride?->fontSize ?? 18.0;
+                $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, 'Packliste (Fortsetzung)', $titleFontSize, true);
+                $writer->text($titlePoint['x'], $titlePoint['y'] - 30, $detail->rental->eventName, 10);
+                $frames->occupyText($titlePoint['y'] - 30, 10);
+            }
+            $y = min($frames->lowestY(), $pageHeight - self::MARGIN) - 11.5;
         } else {
             $titleOverride = $layout?->get('title');
             $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $pageHeight - self::MARGIN, $pageHeight);
             $titleFontSize = $titleOverride?->fontSize ?? 18.0;
-            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, 'Packliste', $titleFontSize, true);
-            $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+            if (!$hidden('title')) {
+                $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, 'Packliste', $titleFontSize, true);
+                $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+            }
 
-            $infoLinesOverride = $layout?->get('info_lines');
-            $infoPoint = HeaderFrames::point($infoLinesOverride, self::MARGIN, $pageHeight - self::MARGIN - 30, $pageHeight);
-            $infoLinesFontSize = $infoLinesOverride?->fontSize ?? 10.0;
-            $infoY = $infoPoint['y'];
-            foreach (HeaderFrames::wrapLines($writer, $this->buildEventInfoLines($detail), $infoLinesOverride?->widthPt(), $infoLinesFontSize) as $line) {
-                $writer->text($infoPoint['x'], $infoY, $line, $infoLinesFontSize);
-                $frames->occupyText($infoY, $infoLinesFontSize);
-                $infoY -= 14;
+            if (!$hidden('info_lines')) {
+                $infoLinesOverride = $layout?->get('info_lines');
+                $infoPoint = HeaderFrames::point($infoLinesOverride, self::MARGIN, $pageHeight - self::MARGIN - 30, $pageHeight);
+                $infoLinesFontSize = $infoLinesOverride?->fontSize ?? 10.0;
+                $infoSettings = $layout?->infoBlock ?? new InfoBlockSettings();
+                $infoLines = InfoBlock::lines($infoSettings, PdfDocumentType::PackingList, $this->infoValues($detail), $this->buildEventInfoLines($detail));
+                InfoBlock::draw($writer, $infoSettings, $infoLines, $infoPoint['x'], $infoPoint['y'], $infoLinesFontSize, $infoLinesOverride?->widthPt(), $frames);
             }
 
             $y = $frames->lowestY() - 11.5;
@@ -181,6 +194,19 @@ final class PackingListPdfGenerator
         $y -= 20;
 
         return $y;
+    }
+
+    /**
+     * Placeholder values of the info block (see InfoBlockSettings::placeholdersFor()).
+     *
+     * @return array<string, string|null>
+     */
+    private function infoValues(RentalDetail $detail): array
+    {
+        $rental = $detail->rental;
+
+        return ['veranstaltung' => $rental->eventName]
+            + InfoBlock::commonValues($detail->customer, $rental->eventLocation, $rental->startDate, $rental->endDate);
     }
 
     /** @return string[] */

@@ -360,7 +360,7 @@ final class DashboardController
         return ['count' => count($overviews), 'items' => $items, 'href' => '/kautionen?status=to_refund'];
     }
 
-    /** Subrentals (migration 198): returns to suppliers due soon or overdue. */
+    /** Subrentals (migration 199): returns to suppliers due soon or overdue. */
     private function subrentalReturnsDue(): array
     {
         $entries = $this->queries->ask(new \App\Application\Subrental\Query\ListSubrentalReturnsDue());

@@ -640,7 +640,7 @@ $receiptInboxAttachmentRepository = new MariadbReceiptInboxAttachmentRepository(
 $pushSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingPushSettingsRepository(new MariadbPushSettingsRepository($pdo), $pdo, $auditLogger);
 $pushSubscriptionRepository = new MariadbPushSubscriptionRepository($pdo);
 
-// Subrentals (migration 198): material rented from third-party suppliers.
+// Subrentals (migration 199): material rented from third-party suppliers.
 $subrentalRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalRepository($pdo);
 $subrentalIssueRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalIssueRepository($pdo);
 $subrentalSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalSettingsRepository($pdo);
@@ -717,6 +717,7 @@ $queryBus->register(\App\Application\ArticleSet\Query\ListArticleSets::class, ne
 
 $queryBus->register(\App\Application\Settings\Query\GetPdfLayoutSettings::class, new \App\Application\Settings\Query\GetPdfLayoutSettingsHandler($pdfLayoutSettingsRepository));
 $commandBus->register(\App\Application\Settings\Command\UpdatePdfLayoutSettings::class, new \App\Application\Settings\Command\UpdatePdfLayoutSettingsHandler($pdfLayoutSettingsRepository));
+$commandBus->register(\App\Application\Settings\Command\CopyPdfLayout::class, new \App\Application\Settings\Command\CopyPdfLayoutHandler($pdfLayoutSettingsRepository));
 $commandBus->register(\App\Application\Settings\Command\UpdateDocumentFooterSettings::class, new \App\Application\Settings\Command\UpdateDocumentFooterSettingsHandler($documentFooterSettingsRepository));
 
 $commandBus->register(\App\Application\Category\Command\CreateCategory::class, new CreateCategoryHandler($categoryRepository));
@@ -1812,7 +1813,7 @@ $queryBus->register(\App\Application\Rental\Query\ListRentalsForArticle::class, 
     $customerRepository,
     $rentalIssuedItemRepository,
 ));
-// Subrentals (migration 198): commands and queries.
+// Subrentals (migration 199): commands and queries.
 $getSubrentalHandler = new \App\Application\Subrental\Query\GetSubrentalHandler($subrentalRepository, $subrentalIssueRepository, $subrentalReadModel, $receiptRepository);
 $commandBus->register(\App\Application\Subrental\Command\CreateSubrental::class, new \App\Application\Subrental\Command\CreateSubrentalHandler(
     $subrentalRepository,
@@ -2646,7 +2647,7 @@ $router->post('/bestellungen/{id}/bestellt', $auth->guard(Permission::Artikelver
 $router->post('/bestellungen/{id}/storniert', $auth->guard(Permission::Artikelverwaltung, [$purchaseOrderController, 'markCancelled']));
 $router->post('/bestellungen/{id}/wareneingang', $auth->guard(Permission::Artikelverwaltung, [$purchaseOrderController, 'receiveItem']));
 
-// Subrentals (migration 198). Static paths before '/fremdanmietungen/{id}'.
+// Subrentals (migration 199). Static paths before '/fremdanmietungen/{id}'.
 // Receiving material and returning it to the supplier also works with
 // AusgabeRuecknahme (warehouse staff), everything else needs Fremdanmietungen.
 $subrentalOrWarehouse = [Permission::Fremdanmietungen, Permission::AusgabeRuecknahme];
@@ -3421,6 +3422,7 @@ $router->post('/einstellungen/pdf-design', $auth->guard(Permission::Administrati
 $router->get('/einstellungen/pdf-layout', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'edit']));
 $router->post('/einstellungen/pdf-layout', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'update']));
 $router->post('/einstellungen/pdf-layout/fusszeile', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'updateFooter']));
+$router->post('/einstellungen/pdf-layout/uebertragen', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'copy']));
 
 $router->get('/einstellungen/erinnerungen', $auth->guard(Permission::Administration, [$rentalReminderSettingsController, 'edit']));
 $router->post('/einstellungen/erinnerungen', $auth->guard(Permission::Administration, [$rentalReminderSettingsController, 'update']));

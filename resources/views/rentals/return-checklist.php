@@ -31,7 +31,7 @@ foreach ($detail->issuedItems as $issued) {
 </div>
 
 <?php
-// Subrentals (migration 198): foreign pieces are taken back by quantity.
+// Subrentals (migration 199): foreign pieces are taken back by quantity.
 $foreignReturnRows = array_filter(
     \App\Infrastructure\Http\SubrentalLookup::foreignByArticle($rental),
     static fn (array $row) => $row['issued'] > 0

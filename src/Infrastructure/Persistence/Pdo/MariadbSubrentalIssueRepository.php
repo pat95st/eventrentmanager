@@ -9,7 +9,7 @@ use App\Domain\Subrental\SubrentalIssueRepositoryInterface;
 use DateTimeImmutable;
 use PDO;
 
-/** Foreign quantities handed out to events (migration 198). */
+/** Foreign quantities handed out to events (migration 199). */
 final class MariadbSubrentalIssueRepository implements SubrentalIssueRepositoryInterface
 {
     public function __construct(private readonly PDO $pdo)

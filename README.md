@@ -98,7 +98,7 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   sonst Freigabe), SumUp belastet und erstattet über die Schnittstelle.
   Hinweis bzw. Sperre auf der Ausgabe-Checkliste, Hinweis auf Angebot,
   Auftragsbestätigung und Ladeliste. Eine Kaution ist kein Umsatz.
-- **Fremdanmietungen** (Migration 198, Menü „Einkauf“ → „Fremdanmietungen“,
+- **Fremdanmietungen** (Migration 199, Menü „Einkauf“ → „Fremdanmietungen“,
   Recht „Fremdanmietungen“): Material bei Dritten anmieten, die keine
   Partner-Instanz sind. Bestellung beim Lieferanten (Lieferanten der Art
   „Zumietung“ zuerst) mit Mietzeitraum, „Rückgabe bis“ (Datum und Uhrzeit),
@@ -729,7 +729,7 @@ den Installer):**
    0 7 * * * /usr/bin/php /pfad/zum/projekt/bin/send-inspection-digest.php >> /pfad/zum/projekt/storage/logs/inspection-digest.log 2>&1
    ```
 
-   **Rückgaben an Lieferanten per Cronjob (nach Migration 198):** erinnert
+   **Rückgaben an Lieferanten per Cronjob (nach Migration 199):** erinnert
    alle aktiven Benutzer mit dem Recht „Fremdanmietungen“ per E-Mail (und
    optional Push) an fällige Rückgaben von fremd angemietetem Material und
    warnt einmal bei überschrittener Frist. Der Vorlauf in Tagen steht unter

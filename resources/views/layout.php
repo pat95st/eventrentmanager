@@ -92,7 +92,7 @@ $procurementGroupKeys = ['receipts', 'receipt_inbox', 'purchase_orders', 'subren
 $procurementChildren = [
     ['key' => 'receipts', 'label' => t('nav.receipts'), 'href' => '/belege'],
     ['key' => 'purchase_orders', 'label' => t('nav.purchase_orders'), 'href' => '/bestellungen'],
-    // Subrentals (migration 198): own permission, filtered below
+    // Subrentals (migration 199): own permission, filtered below
     ['key' => 'subrentals', 'label' => t('nav.subrentals'), 'href' => '/fremdanmietungen'],
 ];
 $isProcurementGroupActive = in_array($activeNav, $procurementGroupKeys, true) || $activeNav === 'receipt_inbox';

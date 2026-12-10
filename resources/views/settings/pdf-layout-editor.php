@@ -19,14 +19,18 @@
  * @var array<string, \App\Domain\Settings\PdfLayout\PdfLayoutElementDefinition> $elements
  * @var \App\Domain\Settings\PdfLayout\PdfLayoutSettings $settings
  * @var float $marginMm
+ * @var bool $continuation layout of the continuation pages (page 2 onwards)
+ * @var bool $hasContinuation
  * @var array{logoUrl: ?string, logoLeft: bool, accent: string, returnLine: string, taxLine: string} $sample
  * @var bool $footerCustom
  * @var list<string> $footerColumns
  * @var array<string, string> $footerErrors
  * @var array<string, string|null> $footerValues
+ * @var array<string, string> $infoErrors
  */
 
 use App\Domain\Settings\DocumentFooterSettings;
+use App\Domain\Settings\PdfLayout\InfoBlockSettings;
 use App\Domain\Settings\PdfLayout\PdfDocumentType;
 
 use function App\Infrastructure\Http\e;
@@ -44,6 +48,32 @@ $infoLines = match ($documentType) {
     PdfDocumentType::PackingList => ['Veranstaltung: Sommerfest', 'Kunde: Muster Veranstaltungen GmbH', 'Ort: Stadthalle Musterstadt', 'Zeitraum: 20.11.2026 - 22.11.2026'],
     default => [],
 };
+// Sample placeholder values of the info block (see InfoBlockSettings::placeholdersFor()).
+$sampleCommon = [
+    'kunde' => 'Muster Veranstaltungen GmbH',
+    'kundennummer' => 'K-10023',
+    'veranstaltungsort' => 'Stadthalle Musterstadt',
+    'zeitraum' => '20.11.2026 - 22.11.2026',
+    'beginn' => '20.11.2026',
+    'ende' => '22.11.2026',
+    'steuernummer' => $footerValues['steuernummer'] ?? null,
+    'ust_id' => $footerValues['ust_id'] ?? null,
+    'anmerkung' => null,
+];
+$sampleValues = match ($documentType) {
+    PdfDocumentType::Invoice => ['nummer' => 'RE-2026-0042', 'datum' => '01.12.2026', 'faellig_am' => '15.12.2026', 'zahlungsziel' => '14 Tage', 'referenz' => 'PO-4711'] + $sampleCommon,
+    PdfDocumentType::Offer => ['nummer' => 'AN-2026-0042', 'datum' => '01.12.2026', 'gueltig_bis' => '15.12.2026'] + $sampleCommon,
+    PdfDocumentType::OrderConfirmation => ['nummer' => 'AB-2026-0042', 'datum' => '01.12.2026'] + $sampleCommon,
+    PdfDocumentType::Dunning => ['nummer' => 'MA-2026-0007', 'datum' => '20.12.2026', 'mahnstufe' => '1. Mahnung', 'rechnungsnummer' => 'RE-2026-0042', 'rechnungsdatum' => '01.12.2026', 'faellig_am' => '15.12.2026'] + $sampleCommon,
+    PdfDocumentType::PackingList => ['veranstaltung' => 'Sommerfest'] + $sampleCommon,
+    PdfDocumentType::PriceList => [],
+};
+$infoBlock = $settings->infoBlock;
+$hasInfoBlock = InfoBlockSettings::supports($documentType);
+$supportsNumberInTitle = InfoBlockSettings::supportsNumberInTitle($documentType);
+$infoPlaceholders = InfoBlockSettings::placeholdersFor($documentType);
+$infoLinesText = implode("\n", $infoBlock->lines ?? InfoBlockSettings::defaultLinesFor($documentType));
+
 $title = match ($documentType) {
     PdfDocumentType::Invoice => 'Rechnung',
     PdfDocumentType::Offer => 'Angebot',
@@ -59,19 +89,26 @@ $content = [
         + ($documentType === PdfDocumentType::PriceList ? ['tail' => ['lines' => ['Preise pro Einsatztag in Euro, netto'], 'fontSize' => 10.0, 'gapPt' => 26.0, 'lineHeightPt' => 16.0]] : []),
     'return_address' => ['lines' => [$sample['returnLine'] !== '' ? $sample['returnLine'] : 'Firma, Straße, PLZ Ort'], 'underline' => true],
     'customer_address' => ['lines' => $customerLines],
-    'info_lines' => ['lines' => $infoLines]
-        + ($documentType === PdfDocumentType::Invoice && $sample['taxLine'] !== '' ? ['tail' => ['lines' => [$sample['taxLine']], 'fontSize' => 7.5, 'gapPt' => 14.0, 'lineHeightPt' => 10.0]] : []),
+    'info_lines' => ['lines' => $infoLines], // filled by infoContent() in the script
     'intro_text' => ['lines' => ['Sehr geehrte Damen und Herren,', 'vielen Dank für Ihre Anfrage. Gerne berechnen wir Ihnen die folgenden Leistungen für Ihre Veranstaltung:']],
     'closing_text' => ['lines' => ['Wir bedanken uns für Ihren Auftrag und freuen uns auf die weitere Zusammenarbeit.', 'Mit freundlichen Grüßen']],
 ];
 
+$pageSettings = $continuation ? $settings->continuation() : $settings;
+if ($continuation) {
+    // Continuation pages: no address window, no info block (see *PdfGenerator::drawHeader()).
+    $content['title'] = ['lines' => [$title . ' (Fortsetzung)'], 'bold' => true, 'accent' => $isLetter]
+        + ($documentType === PdfDocumentType::PackingList ? ['tail' => ['lines' => ['Sommerfest'], 'fontSize' => 10.0, 'gapPt' => 26.0, 'lineHeightPt' => 14.0]] : []);
+    $content['page_number'] = ['lines' => ['Seite 2']];
+}
 $model = [];
 foreach ($elements as $key => $definition) {
-    $position = $settings->get($key);
+    $position = $pageSettings->get($key);
     $model[] = [
         'key' => $key,
         'label' => $definition->label,
         'customized' => $position !== null,
+        'hidden' => $pageSettings->isHidden($key, $definition->hiddenByDefault),
         'x' => $position?->xMm ?? $definition->defaultXMm,
         'y' => $position?->yMm ?? $definition->defaultYMm,
         'width' => $position !== null ? $position->widthMm : $definition->defaultWidthMm,
@@ -81,6 +118,7 @@ foreach ($elements as $key => $definition) {
             'y' => $definition->defaultYMm,
             'width' => $definition->defaultWidthMm,
             'fontSize' => $definition->defaultFontSize,
+            'hidden' => $definition->hiddenByDefault,
         ],
         'supportsFontSize' => $definition->supportsFontSize,
         'anchor' => $definition->anchor,
@@ -95,11 +133,24 @@ foreach ($elements as $key => $definition) {
 }
 $config = [
     'documentType' => $documentType->value,
+    'continuation' => $continuation,
     'marginMm' => $marginMm,
     'isLetter' => $isLetter,
     'hasFooter' => $hasFooter,
     'hasTable' => true,
     'dunning' => $documentType === PdfDocumentType::Dunning,
+    'info' => [
+        'autoLines' => $infoLines,
+        // the automatic block starts with the number line, dropped when the number follows the title
+        'autoStartsWithNumber' => $supportsNumberInTitle,
+        'defaultLines' => InfoBlockSettings::defaultLinesFor($documentType),
+        'placeholders' => array_keys($infoPlaceholders),
+        'values' => $sampleValues,
+        'taxLine' => $documentType === PdfDocumentType::Invoice ? $sample['taxLine'] : '',
+        'title' => $title,
+        'columnGapPt' => \App\Infrastructure\Pdf\InfoBlock::COLUMN_GAP_PT,
+        'maxLabelShare' => \App\Infrastructure\Pdf\InfoBlock::MAX_LABEL_SHARE,
+    ],
     'logoUrl' => $sample['logoUrl'],
     'accent' => $sample['accent'],
     'elements' => $model,
@@ -109,7 +160,9 @@ $config = [
         'unsaved' => t('settings.pdf_layout.unsaved'),
         'saved' => t('settings.pdf_layout.saved'),
         'error' => t('settings.pdf_layout.error_generic'),
+        'invalid' => t('settings.pdf_layout.info.invalid'),
         'body' => t('settings.pdf_layout.body_start'),
+        'hidden' => t('settings.pdf_layout.status_hidden'),
     ],
 ];
 $inputClass = 'w-full rounded-md border border-slate-300 px-2 py-1 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-950';
@@ -127,6 +180,19 @@ $inputClass = 'w-full rounded-md border border-slate-300 px-2 py-1 text-sm focus
         <?php endforeach; ?>
     </div>
 </div>
+<?php if ($hasContinuation): ?>
+<div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+    <span class="text-slate-500 dark:text-slate-400"><?= e(t('settings.pdf_layout.page_label')) ?></span>
+    <div class="flex gap-1 rounded-md border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+        <?php foreach ([false => t('settings.pdf_layout.page_first'), true => t('settings.pdf_layout.page_next')] as $isNext => $pageLabel): ?>
+            <a href="/einstellungen/pdf-layout?typ=<?= e($documentType->value) ?><?= $isNext ? '&amp;seite=folge' : '' ?>"
+               class="rounded px-3 py-1 font-medium transition-colors <?= (bool) $isNext === $continuation ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800' ?>"
+            ><?= e($pageLabel) ?></a>
+        <?php endforeach; ?>
+    </div>
+    <?php if ($continuation): ?><span class="text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.pdf_layout.page_next_hint')) ?></span><?php endif; ?>
+</div>
+<?php endif; ?>
 
 <!-- Toolbar -->
 <div class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-800 dark:bg-slate-900">
@@ -150,8 +216,43 @@ $inputClass = 'w-full rounded-md border border-slate-300 px-2 py-1 text-sm focus
     </label>
     <div class="ml-auto flex items-center gap-2">
         <span id="pdf-layout-flash" class="hidden rounded-md px-3 py-1 text-xs"></span>
+        <button type="button" id="pdf-layout-copy-toggle" aria-expanded="false" aria-controls="pdf-layout-copy" class="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><?= e(t('settings.pdf_layout.copy.button')) ?></button>
         <button type="button" id="pdf-layout-reset-all" class="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><?= e(t('settings.pdf_layout.reset_all')) ?></button>
         <button type="button" id="pdf-layout-save" class="rounded-md bg-brand-600 px-4 py-1.5 font-medium text-white hover:bg-brand-700"><?= e(t('settings.pdf_layout.save')) ?></button>
+    </div>
+</div>
+
+<?php $otherTypes = array_values(array_filter(PdfDocumentType::cases(), static fn (PdfDocumentType $case) => $case !== $documentType)); ?>
+<div id="pdf-layout-copy" class="mb-3 hidden rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
+    <p class="mb-3 max-w-3xl text-xs text-slate-500 dark:text-slate-400"><?= e(t('settings.pdf_layout.copy.hint')) ?></p>
+    <div class="grid gap-4 md:grid-cols-2">
+        <form method="post" action="/einstellungen/pdf-layout/uebertragen?typ=<?= e($documentType->value) ?>" data-copy-form="<?= e(t('settings.pdf_layout.copy.confirm_from')) ?>" class="space-y-2">
+            <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
+            <input type="hidden" name="targets[]" value="<?= e($documentType->value) ?>">
+            <label class="block font-medium text-slate-700 dark:text-slate-300" for="copy-source"><?= e(t('settings.pdf_layout.copy.from', ['type' => $documentType->label()])) ?></label>
+            <div class="flex gap-2">
+                <select id="copy-source" name="source" class="rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-950">
+                    <?php foreach ($otherTypes as $case): ?>
+                        <option value="<?= e($case->value) ?>"><?= e($case->label()) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="submit" class="rounded-md bg-brand-600 px-3 py-1 font-medium text-white hover:bg-brand-700"><?= e(t('settings.pdf_layout.copy.from_submit')) ?></button>
+            </div>
+        </form>
+        <form method="post" action="/einstellungen/pdf-layout/uebertragen?typ=<?= e($documentType->value) ?>" data-copy-form="<?= e(t('settings.pdf_layout.copy.confirm_to')) ?>" class="space-y-2">
+            <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
+            <input type="hidden" name="source" value="<?= e($documentType->value) ?>">
+            <p class="font-medium text-slate-700 dark:text-slate-300"><?= e(t('settings.pdf_layout.copy.to', ['type' => $documentType->label()])) ?></p>
+            <div class="flex flex-wrap gap-x-4 gap-y-1">
+                <?php foreach ($otherTypes as $case): ?>
+                    <label class="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                        <input type="checkbox" name="targets[]" value="<?= e($case->value) ?>" class="rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                        <?= e($case->label()) ?>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+            <button type="submit" class="rounded-md bg-brand-600 px-3 py-1 font-medium text-white hover:bg-brand-700"><?= e(t('settings.pdf_layout.copy.to_submit')) ?></button>
+        </form>
     </div>
 </div>
 
@@ -162,7 +263,7 @@ $inputClass = 'w-full rounded-md border border-slate-300 px-2 py-1 text-sm focus
     </div>
 
     <!-- Formatting -->
-    <aside class="w-full shrink-0 space-y-4 lg:sticky lg:top-4 lg:w-80">
+    <aside class="w-full shrink-0 space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:w-80 lg:overflow-y-auto">
         <section id="format-panel" class="rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 class="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200"><?= e(t('settings.pdf_layout.formatting')) ?></h2>
             <p data-empty class="text-xs text-slate-500 dark:text-slate-400"><?= e(t('settings.pdf_layout.select_hint')) ?></p>
@@ -171,6 +272,9 @@ $inputClass = 'w-full rounded-md border border-slate-300 px-2 py-1 text-sm focus
                     <span data-label class="font-medium text-slate-800 dark:text-slate-200"></span>
                     <span data-status class="rounded px-1.5 py-0.5 text-[10px] font-medium"></span>
                 </div>
+                <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <input type="checkbox" data-field="hidden" class="rounded border-slate-300 text-brand-600 focus:ring-brand-500"> <?= e(t('settings.pdf_layout.hide_element')) ?>
+                </label>
                 <div class="grid grid-cols-2 gap-2">
                     <label class="text-xs text-slate-500 dark:text-slate-400"><?= e(t('settings.pdf_layout.x_label')) ?>
                         <input type="number" step="0.5" data-field="x" class="<?= $inputClass ?>"></label>
@@ -202,6 +306,58 @@ $inputClass = 'w-full rounded-md border border-slate-300 px-2 py-1 text-sm focus
                 <p data-flow-hint class="hidden text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.pdf_layout.flow_hint')) ?></p>
             </div>
         </section>
+
+        <?php if ($hasInfoBlock): ?>
+        <section id="infoblock" class="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
+            <div>
+                <h2 class="text-sm font-semibold text-slate-800 dark:text-slate-200"><?= e(t('settings.pdf_layout.info.title')) ?></h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400"><?= e(t('settings.pdf_layout.info.subtitle')) ?></p>
+            </div>
+            <div>
+                <span class="text-xs font-medium text-slate-600 dark:text-slate-400"><?= e(t('settings.pdf_layout.info.content')) ?></span>
+                <div class="mt-1 flex flex-wrap gap-3">
+                    <label class="flex items-center gap-1.5"><input type="radio" name="info_mode" value="auto" <?= $infoBlock->isCustom() ? '' : 'checked' ?> class="text-brand-600 focus:ring-brand-500"> <?= e(t('settings.pdf_layout.info.mode_auto')) ?></label>
+                    <label class="flex items-center gap-1.5"><input type="radio" name="info_mode" value="custom" <?= $infoBlock->isCustom() ? 'checked' : '' ?> class="text-brand-600 focus:ring-brand-500"> <?= e(t('settings.pdf_layout.info.mode_custom')) ?></label>
+                </div>
+            </div>
+            <div data-info-custom class="<?= $infoBlock->isCustom() ? '' : 'hidden' ?> space-y-2">
+                <textarea id="info-lines" rows="8" spellcheck="false" aria-label="<?= e(t('settings.pdf_layout.info.lines')) ?>"
+                          class="w-full rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-950"><?= e($infoLinesText) ?></textarea>
+                <p data-info-error="info_lines_text" class="hidden text-xs text-red-600 dark:text-red-400"></p>
+                <p class="text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.pdf_layout.info.lines_hint', ['max' => (string) InfoBlockSettings::MAX_LINES])) ?></p>
+                <button type="button" id="info-load-default" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-400"><?= e(t('settings.pdf_layout.info.load_default')) ?></button>
+                <details class="text-xs text-slate-500 dark:text-slate-400">
+                    <summary class="cursor-pointer font-medium text-slate-600 dark:text-slate-300"><?= e(t('settings.pdf_layout.footer.placeholders')) ?></summary>
+                    <table class="mt-2">
+                        <?php foreach ($infoPlaceholders as $name => $description): ?>
+                            <tr>
+                                <td class="pr-2 align-top font-mono"><button type="button" data-info-placeholder="<?= e($name) ?>" class="text-brand-700 hover:underline dark:text-brand-400">{<?= e($name) ?>}</button></td>
+                                <td class="align-top"><?= e($description) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </table>
+                </details>
+            </div>
+            <div>
+                <span class="text-xs font-medium text-slate-600 dark:text-slate-400"><?= e(t('settings.pdf_layout.info.style')) ?></span>
+                <div class="mt-1 flex flex-wrap gap-3">
+                    <label class="flex items-center gap-1.5"><input type="radio" name="info_style" value="lines" <?= $infoBlock->isTable() ? '' : 'checked' ?> class="text-brand-600 focus:ring-brand-500"> <?= e(t('settings.pdf_layout.info.style_lines')) ?></label>
+                    <label class="flex items-center gap-1.5"><input type="radio" name="info_style" value="table" <?= $infoBlock->isTable() ? 'checked' : '' ?> class="text-brand-600 focus:ring-brand-500"> <?= e(t('settings.pdf_layout.info.style_table')) ?></label>
+                </div>
+            </div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-400"><?= e(t('settings.pdf_layout.info.heading')) ?>
+                <input type="text" id="info-heading" maxlength="<?= InfoBlockSettings::MAX_HEADING_LENGTH ?>" value="<?= e((string) $infoBlock->heading) ?>" placeholder="<?= e(t('settings.pdf_layout.info.heading_placeholder')) ?>" class="<?= $inputClass ?> mt-1 font-normal">
+            </label>
+            <p data-info-error="info_heading" class="hidden text-xs text-red-600 dark:text-red-400"></p>
+            <?php if ($supportsNumberInTitle): ?>
+                <label class="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <input type="checkbox" id="info-number-in-title" <?= $infoBlock->numberInTitle ? 'checked' : '' ?> class="mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                    <span><?= e(t('settings.pdf_layout.info.number_in_title')) ?></span>
+                </label>
+            <?php endif; ?>
+            <p class="text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.pdf_layout.info.save_hint')) ?></p>
+        </section>
+        <?php endif; ?>
 
         <section class="rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
             <h2 class="mb-2 text-sm font-semibold text-slate-800 dark:text-slate-200"><?= e(t('settings.pdf_layout.blocks')) ?></h2>
@@ -284,7 +440,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
     var zoomSelect = document.getElementById('layout-zoom');
     var guidesToggle = document.getElementById('layout-guides');
     var snapToggle = document.getElementById('layout-snap');
-    var saveUrl = '/einstellungen/pdf-layout?typ=' + encodeURIComponent(config.documentType);
+    var saveUrl = '/einstellungen/pdf-layout?typ=' + encodeURIComponent(config.documentType) + (config.continuation ? '&seite=folge' : '');
 
     var pxPerMm = 3;
     var elements = config.elements;
@@ -335,28 +491,92 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
 
     // ---- Layout: positions and sizes of all frames in mm ------------------
 
+    // Rows of the info block, mirrors App\Infrastructure\Pdf\InfoBlock::draw().
+    function infoRows(el, baseline) {
+        var fs = fontSize(el);
+        var step = Math.max(14, fs * 1.4) * PT;
+        var width = el.width ? parseFloat(el.width) : null;
+        var rows = [];
+        var c = el.content;
+        function add(text, dx, bold) {
+            rows.push({ text: text, size: fs, bold: !!bold, dx: dx || 0, baseline: baseline });
+        }
+        if (c.heading) {
+            wrap([c.heading], width, fs, true).forEach(function (text) { add(text, 0, true); baseline += step; });
+            baseline += step * 0.25;
+        }
+        if (!c.table) {
+            wrap(c.lines, width, fs, false).forEach(function (text) { add(text); baseline += step; });
+        } else {
+            var split = c.lines.map(function (line) {
+                var pos = line.indexOf(': ');
+                return pos < 0 ? [null, line] : [line.slice(0, pos + 1), line.slice(pos + 2).trim()];
+            });
+            var labelWidth = 0;
+            split.forEach(function (pair) {
+                if (pair[0] !== null) {
+                    labelWidth = Math.max(labelWidth, textWidthMm(pair[0], fs, false));
+                }
+            });
+            if (width) {
+                labelWidth = Math.min(labelWidth, width * config.info.maxLabelShare);
+            }
+            var gap = config.info.columnGapPt * PT;
+            var valueWidth = width ? Math.max(10 * PT, width - labelWidth - gap) : null;
+            split.forEach(function (pair) {
+                if (pair[0] === null) {
+                    wrap([pair[1]], width, fs, false).forEach(function (text) { add(text); baseline += step; });
+                    return;
+                }
+                var labels = wrap([pair[0]], width ? labelWidth : null, fs, false);
+                var values = pair[1] !== '' ? wrap([pair[1]], valueWidth, fs, false) : [];
+                for (var i = 0; i < Math.max(labels.length, values.length); i++) {
+                    if (labels[i]) { add(labels[i]); }
+                    if (values[i]) { add(values[i], labelWidth + gap); }
+                    baseline += step;
+                }
+            });
+        }
+        if (c.taxLine) {
+            wrap([c.taxLine], width, 7.5, false).forEach(function (text) {
+                rows.push({ text: text, size: 7.5, bold: false, dx: 0, baseline: baseline });
+                baseline += 10 * PT;
+            });
+        }
+        if (rows.length === 0) {
+            add('');
+        }
+
+        return rows;
+    }
+
     function textGeometry(el, x, y) {
         var fs = fontSize(el);
         var lh = el.lineHeightPt;
         var bold = !!el.content.bold;
-        var lines = wrap(el.content.lines || [], el.width ? parseFloat(el.width) : null, fs, bold);
         var baseline = y + el.shiftPt * PT;
-        var rows = lines.map(function (text, i) {
-            return { text: text, size: fs, bold: bold, baseline: baseline + i * lh * PT };
-        });
+        var rows;
+        if (el.key === 'info_lines') {
+            rows = infoRows(el, baseline);
+        } else {
+            var lines = wrap(el.content.lines || [], el.width ? parseFloat(el.width) : null, fs, bold);
+            rows = lines.map(function (text, i) {
+                return { text: text, size: fs, bold: bold, dx: 0, baseline: baseline + i * lh * PT };
+            });
+        }
         var last = rows[rows.length - 1];
         if (el.content.tail) {
             var tail = el.content.tail;
             var tailLines = wrap(tail.lines, el.width ? parseFloat(el.width) : null, tail.fontSize, false);
             var tailBase = last.baseline + tail.gapPt * PT;
             tailLines.forEach(function (text, i) {
-                rows.push({ text: text, size: tail.fontSize, bold: false, baseline: tailBase + i * tail.lineHeightPt * PT });
+                rows.push({ text: text, size: tail.fontSize, bold: false, dx: 0, baseline: tailBase + i * tail.lineHeightPt * PT });
             });
             last = rows[rows.length - 1];
         }
         var top = Math.min.apply(null, rows.map(function (r) { return r.baseline - ASCENT * r.size * PT; }));
         var bottom = Math.max.apply(null, rows.map(function (r) { return r.baseline + (CONTENT - ASCENT) * r.size * PT; }));
-        var natural = Math.max.apply(null, rows.map(function (r) { return textWidthMm(r.text, r.size, r.bold); }));
+        var natural = Math.max.apply(null, rows.map(function (r) { return r.dx + textWidthMm(r.text, r.size, r.bold); }));
 
         return {
             x: x, y: y, top: top, h: bottom - top,
@@ -409,19 +629,25 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
                 geometry[el.key] = textGeometry(el, tx, ty);
             }
         });
-        // 3. body start below the lowest frame (page number does not count)
+        // 3. body start below the lowest visible frame (page number does not count)
         var lowest = 0;
         Object.keys(geometry).forEach(function (key) {
-            if (key !== 'page_number') {
+            if (key !== 'page_number' && !byKey[key].hidden) {
                 lowest = Math.max(lowest, geometry[key].occupied);
             }
         });
-        var cursor = config.dunning
-            ? lowest + 24 * PT
-            : lowest + 11.5 * PT;
+        var cursor;
+        if (config.continuation) {
+            // *PdfGenerator::drawHeader(): min(lowest, top margin) - 21.5 pt (packing list: 11.5 pt)
+            cursor = Math.max(lowest, margin) + (config.documentType === 'packliste' ? 11.5 : 21.5) * PT;
+        } else {
+            cursor = config.dunning ? lowest + 24 * PT : lowest + 11.5 * PT;
+        }
         // intro text: part of the flow unless it has an own position
         var intro = byKey.intro_text;
-        if (intro && isFlowing(intro)) {
+        if (intro && intro.hidden) {
+            geometry.intro_text = textGeometry(intro, intro.customized ? intro.x : margin, intro.customized ? intro.y : cursor + 6 * PT);
+        } else if (intro && isFlowing(intro)) {
             var gi = textGeometry(intro, margin, cursor + 6 * PT);
             geometry.intro_text = gi;
             cursor = gi.lastBaseline + intro.lineHeightPt * PT;
@@ -457,6 +683,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
     }
 
     function render() {
+        applyInfoContent();
         layout();
         page.innerHTML = '';
         page.style.width = px(PAGE_W);
@@ -473,7 +700,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
                 div(guideStyle + ' border-t', { top: px(FOOTER_TOP_MM - 12 * PT), left: 0, right: 0 });
             }
         }
-        if (config.isLetter) {
+        if (config.isLetter && !config.continuation) {
             // window of the envelope (DIN 5008) and fold marks
             var zone = div('absolute pointer-events-none border border-dashed border-amber-400/70', {
                 left: px(20), top: px(45), width: px(85), height: px(45),
@@ -546,6 +773,10 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         frame.title = el.label;
         frame.style.outline = selected ? '2px solid #0ea5e9' : (el.customized ? '1px solid rgba(14,165,233,0.55)' : '1px dashed rgba(100,116,139,0.45)');
         frame.style.outlineOffset = '1px';
+        if (el.hidden) {
+            frame.style.opacity = '0.3';
+            frame.title = el.label + ' – ' + config.labels.hidden;
+        }
         if (el.anchor === 'top') {
             if (config.logoUrl) {
                 var img = document.createElement('img');
@@ -560,7 +791,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         } else {
             g.rows.forEach(function (row) {
                 var line = div('absolute whitespace-nowrap pointer-events-none', {
-                    left: 0,
+                    left: px(row.dx || 0),
                     top: px(row.baseline - ASCENT * row.size * PT - g.top),
                     fontSize: px(row.size * PT),
                     lineHeight: px(CONTENT * row.size * PT),
@@ -638,6 +869,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         el.y = el.def.y;
         el.width = el.def.width;
         el.fontSize = el.def.fontSize;
+        el.hidden = el.def.hidden;
         changed();
     }
 
@@ -768,10 +1000,12 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
     var empty = panel.querySelector('[data-empty]');
 
     function statusBadge(node, el) {
-        node.textContent = el.customized ? config.labels.custom : config.labels.auto;
-        node.className = (node.className.replace(/ ?(bg|text|dark:bg|dark:text)-[^ ]+/g, '')) + (el.customized
-            ? ' bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300'
-            : ' bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400');
+        node.textContent = el.hidden ? config.labels.hidden : (el.customized ? config.labels.custom : config.labels.auto);
+        node.className = (node.className.replace(/ ?(bg|text|dark:bg|dark:text)-[^ ]+/g, '')) + (el.hidden
+            ? ' bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+            : (el.customized
+                ? ' bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300'
+                : ' bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'));
     }
 
     function renderPanel() {
@@ -784,6 +1018,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         var g = geometry[el.key];
         form.querySelector('[data-label]').textContent = el.label;
         statusBadge(form.querySelector('[data-status]'), el);
+        form.querySelector('[data-field="hidden"]').checked = !!el.hidden;
         setValue('x', round(g.x));
         setValue('y', round(g.y));
         var widthRow = form.querySelector('[data-width-row]');
@@ -822,6 +1057,10 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
             }
             changed();
         });
+    });
+    form.querySelector('[data-field="hidden"]').addEventListener('change', function (event) {
+        byKey[selectedKey].hidden = event.target.checked;
+        changed();
     });
     form.querySelector('[data-field="autoWidth"]').addEventListener('change', function (event) {
         var el = byKey[selectedKey];
@@ -903,6 +1142,145 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         probe.src = config.logoUrl;
     }
 
+    // ---- Info block: content and presentation (InfoBlockSettings) --------
+
+    var infoCard = document.getElementById('infoblock');
+    var infoText = document.getElementById('info-lines');
+    var infoHeading = document.getElementById('info-heading');
+    var infoNumber = document.getElementById('info-number-in-title');
+
+    function infoState() {
+        if (!infoCard) {
+            return { custom: false, table: false, heading: '', numberInTitle: false };
+        }
+
+        return {
+            custom: infoCard.querySelector('input[name="info_mode"]:checked').value === 'custom',
+            table: infoCard.querySelector('input[name="info_style"]:checked').value === 'table',
+            heading: infoHeading.value.trim(),
+            numberInTitle: !!(infoNumber && infoNumber.checked)
+        };
+    }
+
+    // Mirrors InfoBlockSettings::resolve(): a line whose placeholders are all empty is dropped.
+    function resolveInfoLines(text) {
+        var known = config.info.placeholders;
+        var lines = [];
+        text.split(/\r?\n/).forEach(function (raw) {
+            var placeholders = 0;
+            var filled = 0;
+            var line = raw.replace(/\{([a-z_]+)\}/g, function (match, name) {
+                if (known.indexOf(name) < 0) {
+                    return match;
+                }
+                placeholders++;
+                var value = String(config.info.values[name] || '').trim();
+                if (value !== '') {
+                    filled++;
+                }
+                return value;
+            });
+            if (placeholders > 0 && filled === 0) {
+                return;
+            }
+            line = line.replace(/[ \t]+/g, ' ').trim();
+            if (line !== '') {
+                lines.push(line);
+            }
+        });
+
+        return lines;
+    }
+
+    function applyInfoContent() {
+        var state = infoState();
+        var number = config.info.values.nummer || '';
+        if (byKey.title) {
+            byKey.title.content.lines = [state.numberInTitle && number ? config.info.title + ' ' + number : config.info.title];
+        }
+        var info = byKey.info_lines;
+        if (!info) {
+            return;
+        }
+        var lines;
+        if (state.custom) {
+            lines = resolveInfoLines(infoText.value);
+        } else {
+            lines = config.info.autoLines.slice(state.numberInTitle && config.info.autoStartsWithNumber ? 1 : 0);
+        }
+        info.content = {
+            lines: lines,
+            heading: state.heading,
+            table: state.table,
+            taxLine: state.custom ? '' : config.info.taxLine
+        };
+    }
+
+    if (infoCard) {
+        var customBox = infoCard.querySelector('[data-info-custom]');
+        var lastCaret = null;
+        function infoChanged() {
+            customBox.classList.toggle('hidden', !infoState().custom);
+            dirty = true;
+            render();
+        }
+        infoCard.addEventListener('input', infoChanged);
+        infoCard.addEventListener('change', infoChanged);
+        infoText.addEventListener('blur', function () {
+            lastCaret = [infoText.selectionStart, infoText.selectionEnd];
+        });
+        infoCard.querySelectorAll('[data-info-placeholder]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var token = '{' + button.getAttribute('data-info-placeholder') + '}';
+                var range = lastCaret || [infoText.value.length, infoText.value.length];
+                infoText.value = infoText.value.slice(0, range[0]) + token + infoText.value.slice(range[1]);
+                infoText.focus();
+                infoText.selectionStart = infoText.selectionEnd = range[0] + token.length;
+                lastCaret = null;
+                infoChanged();
+            });
+        });
+        document.getElementById('info-load-default').addEventListener('click', function () {
+            if (infoText.value.trim() === '' || window.confirm(<?= json_encode(t('settings.pdf_layout.info.load_default_confirm')) ?>)) {
+                infoText.value = config.info.defaultLines.join('\n');
+                infoChanged();
+            }
+        });
+    }
+
+    function showInfoErrors(errors) {
+        if (!infoCard) {
+            return;
+        }
+        infoCard.querySelectorAll('[data-info-error]').forEach(function (node) {
+            var message = errors[node.getAttribute('data-info-error')];
+            node.textContent = message || '';
+            node.classList.toggle('hidden', !message);
+        });
+    }
+
+    // ---- Transfer the layout to / from other document types ---------------
+
+    var copyToggle = document.getElementById('pdf-layout-copy-toggle');
+    var copyPanel = document.getElementById('pdf-layout-copy');
+    copyToggle.addEventListener('click', function () {
+        var open = copyPanel.classList.toggle('hidden') === false;
+        copyToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    copyPanel.querySelectorAll('[data-copy-form]').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            if (form.querySelectorAll('input[name="targets[]"]').length > 1 && !form.querySelector('input[name="targets[]"]:checked')) {
+                event.preventDefault();
+                return;
+            }
+            if (!window.confirm(form.getAttribute('data-copy-form'))) {
+                event.preventDefault();
+                return;
+            }
+            dirty = false; // the confirmation already mentions unsaved changes
+        });
+    });
+
     // ---- Saving ------------------------------------------------------------
 
     function showFlash(message, isError) {
@@ -917,6 +1295,9 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         var body = new URLSearchParams();
         if (!onlyReset) {
             elements.forEach(function (el) {
+                if (el.hidden !== el.def.hidden) {
+                    body.append('positions[' + el.key + '][hidden]', el.hidden ? '1' : '0');
+                }
                 if (!el.customized) {
                     return;
                 }
@@ -929,6 +1310,15 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
                     body.append('positions[' + el.key + '][fontSize]', el.fontSize);
                 }
             });
+        }
+
+        if (infoCard) {
+            var state = infoState();
+            body.append('infoBlock[custom]', state.custom ? '1' : '0');
+            body.append('infoBlock[lines]', infoText.value);
+            body.append('infoBlock[style]', state.table ? 'table' : 'lines');
+            body.append('infoBlock[heading]', state.heading);
+            body.append('infoBlock[numberInTitle]', state.numberInTitle ? '1' : '0');
         }
 
         return fetch(saveUrl, {
@@ -946,7 +1336,13 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         save(false).then(function (response) {
             if (response.ok) {
                 dirty = false;
+                showInfoErrors({});
                 showFlash(config.labels.saved, false);
+            } else if (response.status === 422) {
+                return response.json().then(function (data) {
+                    showInfoErrors(data.errors || {});
+                    showFlash(config.labels.invalid, true);
+                });
             } else {
                 showFlash(config.labels.error, true);
             }
@@ -962,6 +1358,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
             el.y = el.def.y;
             el.width = el.def.width;
             el.fontSize = el.def.fontSize;
+            el.hidden = el.def.hidden;
         });
         dirty = true;
         render();

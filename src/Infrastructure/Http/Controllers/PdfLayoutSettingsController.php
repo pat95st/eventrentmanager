@@ -6,6 +6,7 @@ namespace App\Infrastructure\Http\Controllers;
 
 use App\Application\Command\CommandBus;
 use App\Application\Query\QueryBus;
+use App\Application\Settings\Command\CopyPdfLayout;
 use App\Application\Settings\Command\UpdateDocumentFooterSettings;
 use App\Application\Settings\Command\UpdatePdfLayoutSettings;
 use App\Application\Settings\Query\GetPdfDesignSettings;
@@ -51,7 +52,7 @@ final class PdfLayoutSettingsController
 
     public function edit(Request $request): void
     {
-        $this->render($this->documentTypeFromRequest($request));
+        $this->render($this->documentTypeFromRequest($request), continuation: $this->continuationFromRequest($request));
     }
 
     /**
@@ -59,8 +60,9 @@ final class PdfLayoutSettingsController
      * @param array{custom: bool, columns: list<string>}|null $footerOld submitted footer form after a validation error
      * @param array<string, string> $footerErrors
      */
-    private function render(PdfDocumentType $documentType, array $errors = [], ?array $footerOld = null, array $footerErrors = []): void
+    private function render(PdfDocumentType $documentType, array $errors = [], ?array $footerOld = null, array $footerErrors = [], bool $continuation = false): void
     {
+        $continuation = $continuation && PdfLayoutBlueprint::hasContinuationPages($documentType);
         $design = $this->queries->ask(new GetPdfDesignSettings());
         assert($design instanceof PdfDesignSettings);
         $footer = $this->footerSettings->get();
@@ -70,6 +72,8 @@ final class PdfLayoutSettingsController
 
         echo View::page('settings/pdf-layout-editor', [
             'documentType' => $documentType,
+            'continuation' => $continuation,
+            'hasContinuation' => PdfLayoutBlueprint::hasContinuationPages($documentType),
             'marginMm' => PdfLayoutBlueprint::marginMmFor($documentType),
             // Content for the WYSIWYG preview of the blocks.
             'sample' => [
@@ -82,7 +86,7 @@ final class PdfLayoutSettingsController
                     ($values['ust_id'] ?? '') !== '' && $values['ust_id'] !== null ? 'USt-IdNr.: ' . $values['ust_id'] : null,
                 ], '   '),
             ],
-            'elements' => PdfLayoutBlueprint::elementsFor($documentType, $design->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT),
+            'elements' => PdfLayoutBlueprint::elementsFor($documentType, $design->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT, $continuation),
             'settings' => $this->queries->ask(new GetPdfLayoutSettings($documentType)),
             'errors' => $errors,
             'footerCustom' => $footerOld['custom'] ?? $footer->custom,
@@ -114,11 +118,15 @@ final class PdfLayoutSettingsController
     {
         $documentType = $this->documentTypeFromRequest($request);
         $positions = $request->post['positions'] ?? [];
+        $infoBlock = $request->post['infoBlock'] ?? null;
+        $continuation = $this->continuationFromRequest($request);
 
         try {
             $this->commands->dispatch(new UpdatePdfLayoutSettings(
                 documentType: $documentType,
                 positions: is_array($positions) ? $positions : [],
+                infoBlock: is_array($infoBlock) ? $infoBlock : null,
+                continuation: $continuation,
             ));
 
             if (Pagination::isAjax($request)) {
@@ -135,8 +143,39 @@ final class PdfLayoutSettingsController
                 return;
             }
 
-            $this->render($documentType, $e->errors());
+            $this->render($documentType, $e->errors(), continuation: $continuation);
         }
+    }
+
+    /** Transfers the layout from one document type to others (POST /einstellungen/pdf-layout/uebertragen). */
+    public function copy(Request $request): void
+    {
+        $documentType = $this->documentTypeFromRequest($request);
+        $source = PdfDocumentType::tryFrom((string) $request->input('source'));
+        $rawTargets = $request->post['targets'] ?? [];
+        $targets = [];
+        foreach (is_array($rawTargets) ? $rawTargets : [] as $raw) {
+            $target = PdfDocumentType::tryFrom((string) $raw);
+            if ($target !== null && $target !== $source) {
+                $targets[$target->value] = $target;
+            }
+        }
+
+        if ($source === null || $targets === []) {
+            Flash::error(t('settings.pdf_layout.copy.nothing'));
+        } else {
+            $this->commands->dispatch(new CopyPdfLayout($source, array_values($targets)));
+            Flash::success(t('settings.pdf_layout.copy.done', [
+                'source' => $source->label(),
+                'targets' => implode(', ', array_map(static fn (PdfDocumentType $type) => $type->label(), $targets)),
+            ]));
+        }
+        Response::redirect('/einstellungen/pdf-layout?typ=' . $documentType->value);
+    }
+
+    private function continuationFromRequest(Request $request): bool
+    {
+        return ($request->query('seite') ?? $request->input('seite')) === 'folge';
     }
 
     private function documentTypeFromRequest(Request $request): PdfDocumentType

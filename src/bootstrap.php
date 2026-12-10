@@ -704,6 +704,7 @@ $queryBus->register(\App\Application\ArticleSet\Query\ListArticleSets::class, ne
 
 $queryBus->register(\App\Application\Settings\Query\GetPdfLayoutSettings::class, new \App\Application\Settings\Query\GetPdfLayoutSettingsHandler($pdfLayoutSettingsRepository));
 $commandBus->register(\App\Application\Settings\Command\UpdatePdfLayoutSettings::class, new \App\Application\Settings\Command\UpdatePdfLayoutSettingsHandler($pdfLayoutSettingsRepository));
+$commandBus->register(\App\Application\Settings\Command\CopyPdfLayout::class, new \App\Application\Settings\Command\CopyPdfLayoutHandler($pdfLayoutSettingsRepository));
 $commandBus->register(\App\Application\Settings\Command\UpdateDocumentFooterSettings::class, new \App\Application\Settings\Command\UpdateDocumentFooterSettingsHandler($documentFooterSettingsRepository));
 
 $commandBus->register(\App\Application\Category\Command\CreateCategory::class, new CreateCategoryHandler($categoryRepository));
@@ -3327,6 +3328,7 @@ $router->post('/einstellungen/pdf-design', $auth->guard(Permission::Administrati
 $router->get('/einstellungen/pdf-layout', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'edit']));
 $router->post('/einstellungen/pdf-layout', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'update']));
 $router->post('/einstellungen/pdf-layout/fusszeile', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'updateFooter']));
+$router->post('/einstellungen/pdf-layout/uebertragen', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'copy']));
 
 $router->get('/einstellungen/erinnerungen', $auth->guard(Permission::Administration, [$rentalReminderSettingsController, 'edit']));
 $router->post('/einstellungen/erinnerungen', $auth->guard(Permission::Administration, [$rentalReminderSettingsController, 'update']));

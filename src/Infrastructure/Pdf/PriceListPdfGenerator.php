@@ -208,7 +208,7 @@ final class PriceListPdfGenerator
 
         // Logo rechts oben (per Layout-Editor verschiebbar, Element "logo").
         $logoBottomY = null;
-        if (!$continuation && $logoJpeg !== null) {
+        if (!$continuation && $logoJpeg !== null && !($layout?->isHidden('logo') ?? false)) {
             $logoOverride = $layout?->get('logo');
             [$logoWidth, $logoHeight] = HeaderFrames::logoSize($this->fitBox($logoJpeg, self::LOGO_MAX_WIDTH, self::LOGO_MAX_HEIGHT), $logoOverride);
             if ($logoOverride !== null) {
@@ -232,7 +232,9 @@ final class PriceListPdfGenerator
         }
         $title = $continuation ? 'Preisliste (Fortsetzung)' : 'Preisliste';
         $titleFontSize = $titleOverride?->fontSize ?? 18.0;
-        $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titleX, $y - 4, $title, $titleFontSize, true);
+        if ($continuation || !($layout?->isHidden('title') ?? false)) {
+            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titleX, $y - 4, $title, $titleFontSize, true);
+        }
         $y -= 26;
 
         if (!$continuation) {

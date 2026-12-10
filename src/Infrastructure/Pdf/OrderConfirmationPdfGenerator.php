@@ -12,6 +12,8 @@ use App\Domain\OrderConfirmation\OrderConfirmationFreeTextItem;
 use App\Domain\OrderConfirmation\OrderConfirmationSectionText;
 use App\Domain\Settings\CompanySettings;
 use App\Domain\Settings\PdfDesignSettings;
+use App\Domain\Settings\PdfLayout\InfoBlockSettings;
+use App\Domain\Settings\PdfLayout\PdfDocumentType;
 use App\Domain\Settings\PdfLayout\PdfLayoutSettings;
 use App\Infrastructure\FileStorage\LocalFileStorage;
 
@@ -53,6 +55,11 @@ final class OrderConfirmationPdfGenerator
     private const WINDOW_ZONE_WIDTH_MM = 85.0;
     private const WINDOW_ZONE_BOTTOM_MM = 90.0;
 
+    /** Layout and logo of the document being generated, for the continuation pages. */
+    private ?PdfLayoutSettings $runLayout = null;
+    /** @var array{0: ?string, 1: ?array{width: float, height: float}} */
+    private array $runLogo = [null, null];
+
     public function __construct(
         private readonly LocalFileStorage $fileStorage,
         private readonly RichTextPdfRenderer $richTextRenderer,
@@ -74,6 +81,11 @@ final class OrderConfirmationPdfGenerator
 
         $rows = $this->buildRows($detail);
         $pageNumber = 1;
+
+        // Continuation pages are drawn from several places; they use the
+        // same logo and layout (see drawHeader()).
+        $this->runLayout = $layout;
+        $this->runLogo = [$logoJpeg, $logoBox];
 
         $writer->addPage();
         $y = $this->drawHeader($writer, $detail, $companySettings, $logoJpeg, $logoBox, $pageWidth, $pageHeight, $pageNumber, continuation: false, pdfDesignSettings: $pdfDesignSettings, layout: $layout);
@@ -350,8 +362,16 @@ final class OrderConfirmationPdfGenerator
         // below the lowest block.
         $frames = new HeaderFrames($pageHeight);
 
-        if ($logoJpeg !== null && $logoBox !== null) {
-            $logoOverride = $layout?->get('logo');
+        // Continuation pages have their own blocks (PdfLayoutSettings::continuation()).
+        if ($continuation) {
+            $layout ??= $this->runLayout;
+            [$logoJpeg, $logoBox] = $logoJpeg !== null ? [$logoJpeg, $logoBox] : $this->runLogo;
+        }
+        $pageLayout = $continuation ? $layout?->continuation() : $layout;
+        $hidden = static fn (string $key, bool $default = false): bool => $pageLayout?->isHidden($key, $default) ?? $default;
+
+        if ($logoJpeg !== null && $logoBox !== null && !$hidden('logo', $continuation)) {
+            $logoOverride = $pageLayout?->get('logo');
             [$logoWidth, $logoHeight] = HeaderFrames::logoSize($logoBox, $logoOverride);
             $logoX = $pdfDesignSettings?->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT
                 ? self::MARGIN
@@ -361,18 +381,28 @@ final class OrderConfirmationPdfGenerator
             $frames->occupy($logoPoint['y'] - $logoHeight);
         }
 
-        // Page number: its own frame, on every page.
-        $pageNumberOverride = $layout?->get('page_number');
-        $pageNumberPoint = HeaderFrames::point($pageNumberOverride, $pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - 60, $pageHeight);
-        $writer->text($pageNumberPoint['x'], $pageNumberPoint['y'], 'Seite ' . $pageNumber, $pageNumberOverride?->fontSize ?? 8.0);
+        // Page number: its own frame, on every page (first page: below the
+        // logo, continuation pages: level with the title).
+        if (!$hidden('page_number')) {
+            $pageNumberOverride = $pageLayout?->get('page_number');
+            $pageNumberPoint = HeaderFrames::point($pageNumberOverride, $pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - ($continuation ? 4 : 60), $pageHeight);
+            $writer->text($pageNumberPoint['x'], $pageNumberPoint['y'], 'Seite ' . $pageNumber, $pageNumberOverride?->fontSize ?? 8.0);
+        }
 
         $accent = $pdfDesignSettings?->accentColorPdfString() ?? '0 0 0';
-        $baseTitle = 'Auftragsbestätigung';
+        $infoSettings = $layout?->infoBlock ?? new InfoBlockSettings();
+        $baseTitle = InfoBlock::title($infoSettings, 'Auftragsbestätigung', $detail->orderConfirmation->orderConfirmationNumber);
 
         if ($continuation) {
-            $y = $pageHeight - self::MARGIN;
-            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, self::MARGIN, $y - 4, $baseTitle . ' (Fortsetzung)', 18.0, true, color: $accent);
-            $y -= 30;
+            if (!$hidden('title')) {
+                $titleOverride = $pageLayout?->get('title');
+                $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $pageHeight - self::MARGIN, $pageHeight);
+                $titleFontSize = $titleOverride?->fontSize ?? 18.0;
+                $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, $baseTitle . ' (Fortsetzung)', $titleFontSize, true, color: $accent);
+                $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+            }
+            // Body below the lowest block (title at its default: 30 pt below the margin).
+            $y = min($frames->lowestY(), $pageHeight - self::MARGIN) - 21.5;
         } else {
             // Fensterkuvert-Adresszone: NUR auf der ersten Seite.
             if ($companySettings !== null) {
@@ -384,17 +414,17 @@ final class OrderConfirmationPdfGenerator
             $titleOverride = $layout?->get('title');
             $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $defaultTitleY, $pageHeight);
             $titleFontSize = $titleOverride?->fontSize ?? 18.0;
-            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, $baseTitle, $titleFontSize, true, color: $accent);
-            $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+            if (!$hidden('title')) {
+                $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, $baseTitle, $titleFontSize, true, color: $accent);
+                $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+            }
 
-            $infoLinesOverride = $layout?->get('info_lines');
-            $infoPoint = HeaderFrames::point($infoLinesOverride, self::MARGIN, $defaultTitleY - 30.0, $pageHeight);
-            $infoLinesFontSize = $infoLinesOverride?->fontSize ?? 10.0;
-            $infoY = $infoPoint['y'];
-            foreach (HeaderFrames::wrapLines($writer, $this->buildInfoLines($detail), $infoLinesOverride?->widthPt(), $infoLinesFontSize) as $line) {
-                $writer->text($infoPoint['x'], $infoY, $line, $infoLinesFontSize);
-                $frames->occupyText($infoY, $infoLinesFontSize);
-                $infoY -= 14;
+            if (!$hidden('info_lines')) {
+                $infoLinesOverride = $layout?->get('info_lines');
+                $infoPoint = HeaderFrames::point($infoLinesOverride, self::MARGIN, $defaultTitleY - 30.0, $pageHeight);
+                $infoLinesFontSize = $infoLinesOverride?->fontSize ?? 10.0;
+                $infoLines = InfoBlock::lines($infoSettings, PdfDocumentType::OrderConfirmation, $this->infoValues($detail), $this->buildInfoLines($detail, skipNumber: $infoSettings->numberInTitle));
+                InfoBlock::draw($writer, $infoSettings, $infoLines, $infoPoint['x'], $infoPoint['y'], $infoLinesFontSize, $infoLinesOverride?->widthPt(), $frames);
             }
 
             // Body: starts below the lowest header frame.
@@ -409,11 +439,13 @@ final class OrderConfirmationPdfGenerator
     }
 
     /** @return string[] */
-    private function buildInfoLines(OrderConfirmationDetail $detail): array
+    private function buildInfoLines(OrderConfirmationDetail $detail, bool $skipNumber = false): array
     {
         $orderConfirmation = $detail->orderConfirmation;
         $lines = [];
-        $lines[] = 'Auftragsbestätigungsnummer: ' . $orderConfirmation->orderConfirmationNumber;
+        if (!$skipNumber) {
+            $lines[] = 'Auftragsbestätigungsnummer: ' . $orderConfirmation->orderConfirmationNumber;
+        }
         $lines[] = 'Datum: ' . $orderConfirmation->createdAt->format('d.m.Y');
 
         if ($orderConfirmation->eventLocation !== null && trim($orderConfirmation->eventLocation) !== '') {
@@ -433,6 +465,23 @@ final class OrderConfirmationPdfGenerator
         return $lines;
     }
 
+    /**
+     * Placeholder values of the info block (see InfoBlockSettings::placeholdersFor()).
+     *
+     * @return array<string, string|null>
+     */
+    private function infoValues(OrderConfirmationDetail $detail): array
+    {
+        $orderConfirmation = $detail->orderConfirmation;
+        $company = $this->footer?->placeholderValues() ?? [];
+
+        return [
+            'nummer' => $orderConfirmation->orderConfirmationNumber,
+            'datum' => $orderConfirmation->createdAt->format('d.m.Y'),
+            'anmerkung' => $orderConfirmation->note,
+        ] + InfoBlock::commonValues($detail->customer, $orderConfirmation->eventLocation, $orderConfirmation->startDate, $orderConfirmation->endDate, $company['steuernummer'] ?? null, $company['ust_id'] ?? null);
+    }
+
     private function drawFoldMarks(SimplePdfWriter $writer, float $pageHeight): void
     {
         foreach (self::FOLD_MARK_AT_MM as $mmFromTop) {
@@ -446,7 +495,7 @@ final class OrderConfirmationPdfGenerator
         $zoneX = self::WINDOW_ZONE_LEFT_MM * self::MM_TO_PT;
         $zoneTopY = $pageHeight - (self::WINDOW_ZONE_TOP_MM * self::MM_TO_PT);
 
-        $returnLine = $this->buildReturnAddressLine($companySettings);
+        $returnLine = ($layout?->isHidden('return_address') ?? false) ? null : $this->buildReturnAddressLine($companySettings);
         $returnOverride = $layout?->get('return_address');
         $addressOverride = $layout?->get('customer_address');
 
@@ -486,7 +535,7 @@ final class OrderConfirmationPdfGenerator
         $y = $addressY;
         $lowestY = $returnLine !== null ? $returnY - 2.0 : $addressY;
 
-        foreach ($this->buildCustomerAddressLines($detail->customer, $detail->contact) as $line) {
+        foreach (($layout?->isHidden('customer_address') ?? false) ? [] : $this->buildCustomerAddressLines($detail->customer, $detail->contact) as $line) {
             $writer->text($addressX, $y, $line, $addressFontSize);
             $lowestY = min($lowestY, $y - $addressFontSize * HeaderFrames::DESCENT);
             $y -= 12.5;

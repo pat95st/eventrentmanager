@@ -59,7 +59,7 @@ final class SettingsSections
                 'pages' => [
                     $page('settings-nummerierung', '/einstellungen/nummerierung', t('nav.numbering_settings'), 'Nummernkreise für Angebote, Rechnungen usw.'),
                     $page('settings-pdf-design', '/einstellungen/pdf-design', t('nav.pdf_design_settings'), 'Akzentfarbe, Logo-Position, Währungsanzeige'),
-                    $page('settings-pdf-layout', '/einstellungen/pdf-layout', t('nav.pdf_layout_settings'), 'Anordnung der Blöcke auf den PDFs'),
+                    $page('settings-pdf-layout', '/einstellungen/pdf-layout', t('nav.pdf_layout_settings'), 'Anordnung der Blöcke und Fußzeile der PDFs'),
                     $page('settings-schriften', '/einstellungen/schriften', t('nav.pdf_fonts'), 'Schriften für Dokumente und Oberfläche'),
                     $page('settings-rechnungsvorlage', '/einstellungen/rechnungsvorlage', t('nav.invoice_pdf_template'), 'Einleitungs- und Schlusstext auf Rechnungen'),
                     $page('settings-angebotsvorlage', '/einstellungen/angebotsvorlage', t('nav.offer_pdf_template'), 'Einleitungs- und Schlusstext auf Angeboten'),

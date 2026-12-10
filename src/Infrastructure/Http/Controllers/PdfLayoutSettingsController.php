@@ -6,12 +6,19 @@ namespace App\Infrastructure\Http\Controllers;
 
 use App\Application\Command\CommandBus;
 use App\Application\Query\QueryBus;
+use App\Application\Settings\Command\UpdateDocumentFooterSettings;
 use App\Application\Settings\Command\UpdatePdfLayoutSettings;
+use App\Application\Settings\Query\GetPdfDesignSettings;
 use App\Application\Settings\Query\GetPdfLayoutSettings;
 use App\Domain\Exception\ValidationException;
+use App\Domain\Settings\DocumentFooterSettings;
+use App\Domain\Settings\DocumentFooterSettingsRepositoryInterface;
+use App\Domain\Settings\PdfDesignSettings;
 use App\Domain\Settings\PdfLayout\PdfDocumentType;
 use App\Domain\Settings\PdfLayout\PdfLayoutBlueprint;
+use App\Infrastructure\Http\Flash;
 use App\Infrastructure\Http\Pagination;
+use App\Infrastructure\Pdf\DocumentFooter;
 use App\Infrastructure\Http\Request;
 use App\Infrastructure\Http\Response;
 use App\Infrastructure\Http\View;
@@ -26,26 +33,65 @@ use function App\Infrastructure\Http\t;
  * Freitext-Teil (siehe InvoicePdfTemplateSettingsController), aber
  * bewusst EIN Controller, weil hier dieselbe Editor-Oberfläche nur mit
  * einem anderen Blueprint (siehe PdfLayoutBlueprint) befüllt wird.
+ *
+ * The page also holds the configurable document footer
+ * (DocumentFooterSettings), which is shared by all document types that
+ * print it.
  */
 final class PdfLayoutSettingsController
 {
     public function __construct(
         private readonly CommandBus $commands,
         private readonly QueryBus $queries,
+        private readonly DocumentFooterSettingsRepositoryInterface $footerSettings,
+        private readonly DocumentFooter $documentFooter,
     ) {
     }
 
     public function edit(Request $request): void
     {
-        $documentType = $this->documentTypeFromRequest($request);
-        $settings = $this->queries->ask(new GetPdfLayoutSettings($documentType));
-        $elements = PdfLayoutBlueprint::elementsFor($documentType);
+        $this->render($this->documentTypeFromRequest($request));
+    }
+
+    /**
+     * @param array<string, string> $errors
+     * @param array{custom: bool, columns: list<string>}|null $footerOld submitted footer form after a validation error
+     * @param array<string, string> $footerErrors
+     */
+    private function render(PdfDocumentType $documentType, array $errors = [], ?array $footerOld = null, array $footerErrors = []): void
+    {
+        $design = $this->queries->ask(new GetPdfDesignSettings());
+        assert($design instanceof PdfDesignSettings);
+        $footer = $this->footerSettings->get();
 
         echo View::page('settings/pdf-layout-editor', [
             'documentType' => $documentType,
-            'elements' => $elements,
-            'settings' => $settings,
+            'elements' => PdfLayoutBlueprint::elementsFor($documentType, $design->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT),
+            'settings' => $this->queries->ask(new GetPdfLayoutSettings($documentType)),
+            'errors' => $errors,
+            'footerCustom' => $footerOld['custom'] ?? $footer->custom,
+            'footerColumns' => $footerOld['columns'] ?? $footer->columnsForForm(),
+            'footerErrors' => $footerErrors,
+            'footerValues' => $this->documentFooter->placeholderValues(),
         ], activeNav: 'settings-pdf-layout', title: t('settings.pdf_layout.title'));
+    }
+
+    public function updateFooter(Request $request): void
+    {
+        $documentType = $this->documentTypeFromRequest($request);
+        $custom = $request->input('footer_mode') === 'custom';
+        $columns = [];
+        for ($i = 0; $i < DocumentFooterSettings::MAX_COLUMNS; $i++) {
+            $columns[] = $request->input('footer_column_' . $i) ?? '';
+        }
+
+        try {
+            $this->commands->dispatch(new UpdateDocumentFooterSettings($custom, $columns));
+            Flash::success(t('settings.pdf_layout.footer.saved'));
+            Response::redirect('/einstellungen/pdf-layout?typ=' . $documentType->value . '#fusszeile');
+        } catch (ValidationException $e) {
+            $this->render($documentType, footerOld: ['custom' => $custom, 'columns' => $columns], footerErrors: $e->errors());
+        }
     }
 
     public function update(Request $request): void
@@ -73,13 +119,7 @@ final class PdfLayoutSettingsController
                 return;
             }
 
-            $settings = $this->queries->ask(new GetPdfLayoutSettings($documentType));
-            echo View::page('settings/pdf-layout-editor', [
-                'documentType' => $documentType,
-                'elements' => PdfLayoutBlueprint::elementsFor($documentType),
-                'settings' => $settings,
-                'errors' => $e->errors(),
-            ], activeNav: 'settings-pdf-layout', title: t('settings.pdf_layout.title'));
+            $this->render($documentType, $e->errors());
         }
     }
 

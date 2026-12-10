@@ -6,7 +6,7 @@ namespace App\Domain\Settings;
 
 /**
  * Configurable footer of the documents (offer, order confirmation, invoice,
- * invoice correction, dunning notice), Settings › Fußzeile (migration 195).
+ * invoice correction, dunning notice), Settings › PDF-Layout (migration 196).
  *
  * When $custom is false, App\Infrastructure\Pdf\DocumentFooter builds the
  * footer automatically from the company/tax/bank data (DEFAULT_COLUMNS).

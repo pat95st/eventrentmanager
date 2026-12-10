@@ -736,6 +736,17 @@ den Installer):**
    angezeigt. Mit `--force` läuft die Sicherung auch bei deaktivierter
    Einstellung.
 
+   **Änderungsprotokoll prüfen und bereinigen (nach Migration 195):**
+   prüft täglich die Hash-Kette des Änderungsprotokolls, löscht Einträge
+   nach Ablauf der Aufbewahrungsfrist von 10 Jahren und benachrichtigt bei
+   einer Unstimmigkeit alle Benutzer mit dem Recht „Änderungsprotokoll
+   einsehen“ per E-Mail (Details: `docs/aenderungsprotokoll.md`).
+   `--verify` bzw. `--no-purge` prüft nur, ohne zu bereinigen:
+
+   ```
+   45 3 * * * /usr/bin/php /pfad/zum/projekt/bin/audit-log.php >> /pfad/zum/projekt/storage/logs/audit-log.log 2>&1
+   ```
+
    Ein bequemer Weg, offene Migrationen zu finden: die Namen der bereits
    angelegten Tabellen mit `SHOW TABLES;` gegen die obige Liste abgleichen,
    oder einfach alle Dateien ab der zuletzt bekannten Nummer der Reihe nach

@@ -21,3 +21,5 @@ var/phpstan/
 !/tests/_output/.gitkeep
 # Cron-Logs (z. B. automatische Sicherung, siehe Einstellungen → Sicherung)
 /storage/logs/
+# Archiv des Änderungsprotokolls vor dem Einspielen einer Sicherung
+/storage/audit-log-archive/

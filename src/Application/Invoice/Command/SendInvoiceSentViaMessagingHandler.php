@@ -40,6 +40,7 @@ final class SendInvoiceSentViaMessagingHandler implements CommandHandlerInterfac
         private readonly MessagingSettingsRepositoryInterface $messagingSettingsRepository,
         private readonly MessagingTemplateRenderer $templateRenderer,
         private readonly MessageSenderInterface $sender,
+        private readonly ?\App\Application\Audit\AuditLogger $audit = null,
     ) {
     }
 
@@ -92,6 +93,17 @@ final class SendInvoiceSentViaMessagingHandler implements CommandHandlerInterfac
             } catch (MessageSenderException $e) {
                 $failed[MessagingChannel::Telegram->value] = $e->getMessage();
             }
+        }
+
+        if ($sent !== []) {
+            $this->audit?->record(
+                \App\Domain\Audit\AuditEntityType::INVOICE,
+                $detail->invoice->id,
+                $detail->invoice->invoiceNumber,
+                \App\Domain\Audit\AuditAction::MESSAGED,
+                [],
+                ['channels' => array_map(static fn (MessagingChannel $c) => $c->value, $sent)],
+            );
         }
 
         return new MessagingSendResult($sent, $failed);

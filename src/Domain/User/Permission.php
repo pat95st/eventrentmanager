@@ -41,6 +41,11 @@ enum Permission: string
     // Damages and deposits (migration 192): assess and bill damages, retire
     // units. Reporting a damage only needs "Ausgabe und Rücknahme".
     case KautionenSchaeden = 'kautionen_schaeden';
+    // Audit log (migration 195): global page with filters, export and the
+    // hash chain check, e.g. for bookkeeping or the tax advisor without
+    // administration rights. The "Verlauf" of a single record is visible to
+    // everyone who may open that record.
+    case Aenderungsprotokoll = 'aenderungsprotokoll';
 
     public function label(): string
     {
@@ -55,12 +60,13 @@ enum Permission: string
             self::Fahrer => 'Fahrer',
             self::FahrtenbuchVerwalten => 'Fahrtenbuch verwalten',
             self::KautionenSchaeden => 'Kautionen und Schäden',
+            self::Aenderungsprotokoll => 'Änderungsprotokoll einsehen',
         };
     }
 
     /** @return Permission[] Alle Rechte in fester Anzeigereihenfolge. */
     public static function all(): array
     {
-        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten, self::KautionenSchaeden];
+        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten, self::KautionenSchaeden, self::Aenderungsprotokoll];
     }
 }

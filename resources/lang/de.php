@@ -1981,6 +1981,7 @@ return [
     'profile.display.theme_dark' => 'Dunkel',
     'profile.display.flash.saved' => 'Darstellungseinstellungen wurden gespeichert.',
     'nav.dashboard_settings' => 'Dashboard',
+    'nav.audit_log' => 'Änderungsprotokoll',
     'profile.dashboard.title' => 'Dashboard',
     'profile.dashboard.subtitle' => 'Ordne die Bereiche deiner Startseite an. Die Anordnung gilt nur für dich.',
     'profile.dashboard.save' => 'Anordnung speichern',

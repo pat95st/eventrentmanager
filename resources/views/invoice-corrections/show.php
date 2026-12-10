@@ -128,3 +128,10 @@ $gross = $correction->grossTotal();
         <div class="flex justify-between font-medium text-slate-700 dark:text-slate-300"><dt>Neuer Rechnungsbetrag</dt><dd class="" style="font-variant-numeric:tabular-nums"><?= e($money($detail->grossAfter())) ?></dd></div>
     </dl>
 </div>
+
+<?php
+$auditHistory ??= [];
+$auditEntityType = \App\Domain\Audit\AuditEntityType::INVOICE_CORRECTION;
+$auditEntityId = $correction->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

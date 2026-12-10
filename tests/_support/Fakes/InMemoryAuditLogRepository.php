@@ -11,6 +11,7 @@ use App\Domain\Audit\AuditFilter;
 use App\Domain\Audit\AuditHash;
 use App\Domain\Audit\AuditLogRepositoryInterface;
 use App\Domain\Audit\AuditRecord;
+use App\Domain\Audit\AuditRedaction;
 use DateTimeImmutable;
 
 /**
@@ -136,6 +137,30 @@ final class InMemoryAuditLogRepository implements AuditLogRepositoryInterface
         }
 
         return $count;
+    }
+
+    public function redact(string $entityType, string $entityId, array $referencedIds): array
+    {
+        $this->sealPending();
+        $redacted = [];
+        foreach ($this->rows as $seq => $row) {
+            $own = $row['entity_type'] === $entityType && $row['entity_id'] === $entityId;
+            $refs = $row['refs'] !== null ? (array) json_decode((string) $row['refs'], true) : [];
+            $newRefs = AuditRedaction::refs($refs, $referencedIds);
+            if (!$own && $newRefs === $refs) {
+                continue;
+            }
+            $json = static fn (array $data): string => (string) json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+            $this->rows[$seq]['changes'] = $json($own ? AuditRedaction::all((array) json_decode((string) $row['changes'], true)) : (array) json_decode((string) $row['changes'], true));
+            $this->rows[$seq]['refs'] = $row['refs'] !== null ? $json($own ? AuditRedaction::all($refs) : $newRefs) : null;
+            if ($own && $row['context'] !== null) {
+                $this->rows[$seq]['context'] = $json(AuditRedaction::all((array) json_decode((string) $row['context'], true)));
+            }
+            $this->rows[$seq]['redacted_at'] = '2026-01-01 00:00:00';
+            $redacted[] = $seq;
+        }
+
+        return $redacted;
     }
 
     public function saveCheck(AuditCheckResult $result): void

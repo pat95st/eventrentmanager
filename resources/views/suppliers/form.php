@@ -102,3 +102,12 @@ $selectedType = $val('type', $supplier?->type->value) ?: SupplierType::Kauf->val
         <a href="/lieferanten" class="text-sm text-slate-500 hover:underline dark:text-slate-400">Abbrechen</a>
     </div>
 </form>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+if (($editingId ?? null) !== null) {
+    $auditEntityType = \App\Domain\Audit\AuditEntityType::SUPPLIER;
+    $auditEntityId = $editingId;
+    require __DIR__ . '/../partials/audit_history.php';
+}
+?>

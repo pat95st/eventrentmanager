@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\BankImport\Command;
 
+use App\Application\Audit\AuditContext;
 use App\Application\Command\CommandHandlerInterface;
 use App\Application\Command\CommandInterface;
 use App\Domain\Exception\NotFoundException;
@@ -82,7 +83,14 @@ final class ConfirmBankImportHandler implements CommandHandlerInterface
                 $invoice->status = InvoiceStatus::Paid;
                 $invoice->paidAt = new DateTimeImmutable((string) $row['bookingDate']);
                 $invoice->updatedAt = new DateTimeImmutable();
-                $this->invoices->save($invoice);
+                AuditContext::withDetails([
+                    'payment_source' => 'bank_import',
+                    'booking_date' => $row['bookingDate'] ?? null,
+                    'amount' => $row['amount'] ?? null,
+                    'currency' => $row['currency'] ?? null,
+                    'counterparty' => $row['counterpartyName'] ?? null,
+                    'purpose' => $row['purpose'] ?? null,
+                ], fn () => $this->invoices->save($invoice));
 
                 $markedPaidCount++;
             }

@@ -15,7 +15,7 @@ final class AuditAction
     public const UPDATED = 'updated';
     public const DELETED = 'deleted';
     public const RESTORED = 'restored';
-    // Invoice number assigned (draft -> sent): the record is now final (GoBD "Festschreibung").
+    // Document number assigned (e.g. invoice draft -> sent): the record is now final (GoBD "Festschreibung").
     public const FINALIZED = 'finalized';
     public const PAID = 'paid';
     public const CANCELLED = 'cancelled';
@@ -41,7 +41,7 @@ final class AuditAction
             self::UPDATED => 'geändert',
             self::DELETED => 'gelöscht',
             self::RESTORED => 'wiederhergestellt',
-            self::FINALIZED => 'festgeschrieben (Rechnungsnummer vergeben)',
+            self::FINALIZED => 'festgeschrieben (Nummer vergeben)',
             self::PAID => 'als bezahlt markiert',
             self::CANCELLED => 'storniert',
             self::ISSUED => 'ausgestellt (Nummer vergeben)',

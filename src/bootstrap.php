@@ -397,6 +397,7 @@ $pdo = Connection::fromConfig($databaseConfig);
 // written by the auditing repository decorators and business event handlers.
 $auditLogRepository = new \App\Infrastructure\Persistence\Pdo\MariadbAuditLogRepository($pdo);
 $auditLogger = new \App\Application\Audit\AuditLogger($auditLogRepository, new \App\Infrastructure\Persistence\Pdo\PdoAuditReferenceResolver($pdo));
+$auditRedactor = new \App\Application\Audit\AuditRedactor($auditLogRepository, $auditLogger);
 $fileStorage = new LocalFileStorage(__DIR__ . '/../storage/uploads');
 // Image optimization with ImageMagick (Settings › Bildoptimierung, migration 191).
 $imageOptimizationSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbImageOptimizationSettingsRepository($pdo);
@@ -420,16 +421,16 @@ $categoryRepository = new MariadbCategoryRepository($pdo);
 $closingTextTemplateFolderRepository = new \App\Infrastructure\Persistence\Pdo\MariadbClosingTextTemplateFolderRepository($pdo);
 $closingTextTemplateRepository = new \App\Infrastructure\Persistence\Pdo\MariadbClosingTextTemplateRepository($pdo);
 $manufacturerRepository = new MariadbManufacturerRepository($pdo);
-$laborTimeArticleRepository = new MariadbLaborTimeArticleRepository($pdo);
-$articleRepository = new MariadbArticleRepository($pdo);
+$laborTimeArticleRepository = new \App\Infrastructure\Persistence\Audit\AuditingLaborTimeArticleRepository(new MariadbLaborTimeArticleRepository($pdo), $pdo, $auditLogger);
+$articleRepository = new \App\Infrastructure\Persistence\Audit\AuditingArticleRepository(new MariadbArticleRepository($pdo), $pdo, $auditLogger);
 $articleAccessoryRepository = new MariadbArticleAccessoryRepository($pdo);
 $articlePreIssueCheckRepository = new \App\Infrastructure\Persistence\Pdo\MariadbArticlePreIssueCheckRepository($pdo);
 $articleAdImageRepository = new \App\Infrastructure\Persistence\Pdo\MariadbArticleAdImageRepository($pdo);
 $articleChannelListingRepository = new MariadbArticleChannelListingRepository($pdo);
 $inventoryNumberRepository = new MariadbInventoryNumberRepository($pdo);
 $firmwareVersionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbFirmwareVersionRepository($pdo);
-$saleRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSaleRepository($pdo);
-$purchaseOrderRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPurchaseOrderRepository($pdo);
+$saleRepository = new \App\Infrastructure\Persistence\Audit\AuditingSaleRepository(new \App\Infrastructure\Persistence\Pdo\MariadbSaleRepository($pdo), $pdo, $auditLogger);
+$purchaseOrderRepository = new \App\Infrastructure\Persistence\Audit\AuditingPurchaseOrderRepository(new \App\Infrastructure\Persistence\Pdo\MariadbPurchaseOrderRepository($pdo), $pdo, $auditLogger);
 $saleStockLotRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSaleStockLotRepository($pdo);
 $saleStockConsumptionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSaleStockConsumptionRepository($pdo);
 $rmaRepository = new MariadbRmaRepository($pdo);
@@ -445,12 +446,12 @@ $inspectionRightRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInsp
 $inspectionProviderRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionProviderRepository($pdo);
 $inspectionReleaseRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionReleaseRepository($pdo);
 $rentalInspectionConfirmationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalInspectionConfirmationRepository($pdo);
-$inspectionSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInspectionSettingsRepository($pdo);
+$inspectionSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingInspectionSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbInspectionSettingsRepository($pdo), $pdo, $auditLogger);
 $articleInspectionAssignment = new \App\Application\Inspection\ArticleInspectionAssignment($inspectionTypeRepository, $inspectionAssignmentRepository);
 // Deprecated /electrical-inspections API: read-only view of the type "Elektroprüfung".
 $electricalInspectionRepository = new \App\Infrastructure\Persistence\Pdo\LegacyElectricalInspectionRepository($inspectionRepository, $inspectionTypeRepository);
-$customerRepository = new MariadbCustomerRepository($pdo);
-$customerContactRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCustomerContactRepository($pdo);
+$customerRepository = new \App\Infrastructure\Persistence\Audit\AuditingCustomerRepository(new MariadbCustomerRepository($pdo), $pdo, $auditLogger);
+$customerContactRepository = new \App\Infrastructure\Persistence\Audit\AuditingCustomerContactRepository(new \App\Infrastructure\Persistence\Pdo\MariadbCustomerContactRepository($pdo), $pdo, $auditLogger);
 $caseItemRepository = new MariadbCaseItemRepository($pdo);
 $caseInventoryNumberRepository = new MariadbCaseInventoryNumberRepository($pdo);
 $powerDistributorRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPowerDistributorRepository($pdo);
@@ -492,8 +493,8 @@ try {
 $rackRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRackRepository($pdo);
 $caseInventoryNumberImageRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCaseInventoryNumberImageRepository($pdo);
 $caseContentItemRepository = new MariadbCaseContentItemRepository($pdo);
-$supplierRepository = new MariadbSupplierRepository($pdo);
-$rentalRepository = new MariadbRentalRepository($pdo);
+$supplierRepository = new \App\Infrastructure\Persistence\Audit\AuditingSupplierRepository(new MariadbSupplierRepository($pdo), $pdo, $auditLogger);
+$rentalRepository = new \App\Infrastructure\Persistence\Audit\AuditingRentalRepository(new MariadbRentalRepository($pdo), $pdo, $auditLogger);
 // Betriebsurlaub / exklusive Veranstaltungen (Migration 130)
 $companyHolidayRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCompanyHolidayRepository($pdo);
 $rentalScheduleRules = new \App\Application\Rental\RentalScheduleRules($rentalRepository, $companyHolidayRepository);
@@ -504,12 +505,12 @@ $venueStageRepository = new MariadbVenueStageRepository($pdo);
 $venueStageRiserRepository = new MariadbVenueStageRiserRepository($pdo);
 $warehouseRepository = new MariadbWarehouseRepository($pdo);
 $geocoder = new NominatimGeocoder();
-$rentalItemRepository = new MariadbRentalItemRepository($pdo);
+$rentalItemRepository = new \App\Infrastructure\Persistence\Audit\AuditingRentalItemRepository(new MariadbRentalItemRepository($pdo), $pdo, $auditLogger);
 // Bundles (Migration 107)
 $articleBundleComponentRepository = new \App\Infrastructure\Persistence\Pdo\MariadbArticleBundleComponentRepository($pdo);
 $rentalBundleRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalBundleRepository($pdo);
 // Sets (Migration 113)
-$articleSetRepository = new \App\Infrastructure\Persistence\Pdo\MariadbArticleSetRepository($pdo);
+$articleSetRepository = new \App\Infrastructure\Persistence\Audit\AuditingArticleSetRepository(new \App\Infrastructure\Persistence\Pdo\MariadbArticleSetRepository($pdo), $pdo, $auditLogger);
 $rentalSetBookingRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalSetBookingRepository($pdo);
 $articleLabelResolver = new \App\Application\ArticleSet\ArticleLabelResolver($articleRepository, $manufacturerRepository);
 $bundleComponentResolver = new \App\Application\Article\Query\BundleComponentResolver($articleBundleComponentRepository, $articleRepository, $manufacturerRepository);
@@ -517,23 +518,23 @@ $rentalIssuedItemRepository = new MariadbRentalIssuedItemRepository($pdo);
 $rentalBundlePlanner = new \App\Application\Rental\RentalBundlePlanner($rentalItemRepository, $rentalBundleRepository, $articleBundleComponentRepository, $inventoryNumberRepository, $rentalIssuedItemRepository, $rentalRepository, setBookings: $rentalSetBookingRepository);
 $rentalSetPlanner = new \App\Application\Rental\RentalSetPlanner($articleSetRepository, $articleRepository, $rentalItemRepository, $rentalSetBookingRepository, $inventoryNumberRepository, $rentalBundlePlanner, $rentalIssuedItemRepository);
 $rentalReminderRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalReminderRepository($pdo);
-$rentalReminderSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalReminderSettingsRepository($pdo);
+$rentalReminderSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingRentalReminderSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbRentalReminderSettingsRepository($pdo), $pdo, $auditLogger);
 $rentalCustomerChecklistTokenRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalCustomerChecklistTokenRepository($pdo);
-$overageSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOverageSettingsRepository($pdo);
+$overageSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingOverageSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbOverageSettingsRepository($pdo), $pdo, $auditLogger);
 // Sicherheits-Einstellungen (Migration 127): Session-Timeout, MUSS vor dem
 // ersten session_start() gesetzt werden (siehe SessionTimeout).
-$securitySettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSecuritySettingsRepository($pdo);
+$securitySettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingSecuritySettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbSecuritySettingsRepository($pdo), $pdo, $auditLogger);
 $securitySettings = $securitySettingsRepository->get();
 \App\Infrastructure\Http\Auth\SessionTimeout::configure($securitySettings->sessionTimeoutMinutes, __DIR__ . '/../storage/sessions');
 \App\Infrastructure\Http\ConfirmPolicy::configure($securitySettings);
 $vehicleRepository = new \App\Infrastructure\Persistence\Pdo\MariadbVehicleRepository($pdo);
-$vehicleSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbVehicleSettingsRepository($pdo);
+$vehicleSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingVehicleSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbVehicleSettingsRepository($pdo), $pdo, $auditLogger);
 $rentalVehicleLoadRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalVehicleLoadRepository($pdo);
 $rentalVehicleTowRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalVehicleTowRepository($pdo);
-$voucherRepository = new \App\Infrastructure\Persistence\Pdo\MariadbVoucherRepository($pdo);
-$voucherRedemptionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbVoucherRedemptionRepository($pdo);
-$voucherSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbVoucherSettingsRepository($pdo);
-$userRepository = new MariadbUserRepository($pdo);
+$voucherRepository = new \App\Infrastructure\Persistence\Audit\AuditingVoucherRepository(new \App\Infrastructure\Persistence\Pdo\MariadbVoucherRepository($pdo), $pdo, $auditLogger);
+$voucherRedemptionRepository = new \App\Infrastructure\Persistence\Audit\AuditingVoucherRedemptionRepository(new \App\Infrastructure\Persistence\Pdo\MariadbVoucherRedemptionRepository($pdo), $pdo, $auditLogger);
+$voucherSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingVoucherSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbVoucherSettingsRepository($pdo), $pdo, $auditLogger);
+$userRepository = new \App\Infrastructure\Persistence\Audit\AuditingUserRepository(new MariadbUserRepository($pdo), $pdo, $auditLogger);
 $loginChallengeRepository = new MariadbLoginChallengeRepository($pdo);
 $webauthnCredentialRepository = new MariadbWebauthnCredentialRepository($pdo);
 $webauthnChallengeRepository = new MariadbWebauthnChallengeRepository($pdo);
@@ -543,22 +544,22 @@ $trustedDeviceService = new \App\Application\Auth\TrustedDeviceService($trustedD
 $recordUserSession = new \App\Infrastructure\Http\Auth\RecordUserSession($userSessionRepository);
 $impersonationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbImpersonationRepository($pdo);
 $webAuthnService = new WebAuthnService();
-$smtpSettingsRepository = new MariadbSmtpSettingsRepository($pdo);
-$priceTierRepository = new MariadbPriceTierRepository($pdo);
+$smtpSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingSmtpSettingsRepository(new MariadbSmtpSettingsRepository($pdo), $pdo, $auditLogger);
+$priceTierRepository = new \App\Infrastructure\Persistence\Audit\AuditingPriceTierRepository(new MariadbPriceTierRepository($pdo), $pdo, $auditLogger);
 $dryHireRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDryHireRepository($pdo);
 \App\Infrastructure\Http\DryHireLookup::set($dryHireRepository);
-$companySettingsRepository = new MariadbCompanySettingsRepository($pdo);
-$googleMerchantSettingsRepository = new MariadbGoogleMerchantSettingsRepository($pdo);
-$googleBusinessSettingsRepository = new MariadbGoogleBusinessSettingsRepository($pdo);
-$whatsappBusinessSettingsRepository = new MariadbWhatsappBusinessSettingsRepository($pdo);
-$integrationBaseSettingsRepository = new MariadbIntegrationBaseSettingsRepository($pdo);
-$aiAdImageSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbAiAdImageSettingsRepository($pdo);
-$apiSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbApiSettingsRepository($pdo);
-$apiTokenRepository = new \App\Infrastructure\Persistence\Pdo\MariadbApiTokenRepository($pdo);
+$companySettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingCompanySettingsRepository(new MariadbCompanySettingsRepository($pdo), $pdo, $auditLogger);
+$googleMerchantSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingGoogleMerchantSettingsRepository(new MariadbGoogleMerchantSettingsRepository($pdo), $pdo, $auditLogger);
+$googleBusinessSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingGoogleBusinessSettingsRepository(new MariadbGoogleBusinessSettingsRepository($pdo), $pdo, $auditLogger);
+$whatsappBusinessSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingWhatsappBusinessSettingsRepository(new MariadbWhatsappBusinessSettingsRepository($pdo), $pdo, $auditLogger);
+$integrationBaseSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingIntegrationBaseSettingsRepository(new MariadbIntegrationBaseSettingsRepository($pdo), $pdo, $auditLogger);
+$aiAdImageSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingAiAdImageSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbAiAdImageSettingsRepository($pdo), $pdo, $auditLogger);
+$apiSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingApiSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbApiSettingsRepository($pdo), $pdo, $auditLogger);
+$apiTokenRepository = new \App\Infrastructure\Persistence\Audit\AuditingApiTokenRepository(new \App\Infrastructure\Persistence\Pdo\MariadbApiTokenRepository($pdo), $pdo, $auditLogger);
 $calendarRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCalendarRepository($pdo);
 $calendarAccessRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCalendarAccessRepository($pdo);
 $calDavCredentialRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCalDavCredentialRepository($pdo);
-$calDavSigningSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCalDavSigningSettingsRepository($pdo);
+$calDavSigningSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingCalDavSigningSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbCalDavSigningSettingsRepository($pdo), $pdo, $auditLogger);
 $cardDavCredentialRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCardDavCredentialRepository($pdo);
 $googleMerchantApiClient = new \App\Infrastructure\Integration\Google\GoogleMerchantApiClient();
 $googleBusinessApiClient = new \App\Infrastructure\Integration\Google\GoogleBusinessApiClient();
@@ -571,25 +572,25 @@ $articleChannelPublisherRegistry = new \App\Application\Article\Channel\ArticleC
     new \App\Application\Article\Channel\GoogleBusinessChannelPublisher($googleBusinessSettingsRepository, $googleBusinessApiClient),
     new \App\Application\Article\Channel\WhatsappChannelPublisher($whatsappBusinessSettingsRepository, $whatsappCatalogApiClient),
 ]);
-$legalSettingsRepository = new MariadbLegalSettingsRepository($pdo);
-$offerPdfSettingsRepository = new MariadbOfferPdfSettingsRepository($pdo);
-$pdfDesignSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPdfDesignSettingsRepository($pdo);
+$legalSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingLegalSettingsRepository(new MariadbLegalSettingsRepository($pdo), $pdo, $auditLogger);
+$offerPdfSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingOfferPdfSettingsRepository(new MariadbOfferPdfSettingsRepository($pdo), $pdo, $auditLogger);
+$pdfDesignSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingPdfDesignSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbPdfDesignSettingsRepository($pdo), $pdo, $auditLogger);
 $pdfLayoutSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPdfLayoutSettingsRepository($pdo);
 // Configurable document footer, Einstellungen › PDF-Layout (migration 196).
-$documentFooterSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDocumentFooterSettingsRepository($pdo);
+$documentFooterSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingDocumentFooterSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbDocumentFooterSettingsRepository($pdo), $pdo, $auditLogger);
 $emailTemplateRepository = new MariadbEmailTemplateRepository($pdo);
 $emailTemplateRenderer = new EmailTemplateRenderer($emailTemplateRepository, $companySettingsRepository, $fileStorage);
 $mailer = new SmtpMailer($smtpSettingsRepository);
 $labelPrinterRepository = new MariadbLabelPrinterRepository($pdo);
 $labelPrinterDrivers = new LabelPrinterDriverRegistry();
 $printerTransport = new TcpPrinterTransport();
-$offerRepository = new MariadbOfferRepository($pdo);
+$offerRepository = new \App\Infrastructure\Persistence\Audit\AuditingOfferRepository(new MariadbOfferRepository($pdo), $pdo, $auditLogger);
 $invoiceRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceRepository(new MariadbInvoiceRepository($pdo), $auditLogger);
 
 // Damages (migration 192), see App\Domain\Damage\Damage.
 $damageRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageRepository($pdo);
 $damageFileRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageFileRepository($pdo);
-$damageSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageSettingsRepository($pdo);
+$damageSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingDamageSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbDamageSettingsRepository($pdo), $pdo, $auditLogger);
 $replacementValueRepository = new \App\Infrastructure\Persistence\Pdo\MariadbReplacementValueRepository($pdo);
 $totalLossValue = new \App\Application\Damage\TotalLossValue($inventoryNumberRepository, $articleRepository, $replacementValueRepository);
 $damageLabels = new \App\Application\Damage\DamageLabels($articleRepository, $manufacturerRepository, $inventoryNumberRepository, $customerRepository, $rentalRepository);
@@ -598,7 +599,7 @@ $damageIssueGate = new \App\Application\Damage\DamageIssueGate($damageRepository
 \App\Infrastructure\Pdf\TaxNote::useDamageSettings($damageSettingsRepository);
 
 // Deposits (migration 194), see App\Application\Deposit\DepositCalculator.
-$depositSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositSettingsRepository($pdo);
+$depositSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingDepositSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbDepositSettingsRepository($pdo), $pdo, $auditLogger);
 $depositRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositRepository($pdo);
 $depositTransactionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositTransactionRepository($pdo);
 $depositOnlinePaymentRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepositOnlinePaymentRepository($pdo);
@@ -609,17 +610,17 @@ $depositService = new \App\Application\Deposit\DepositService($depositCalculator
 $depositIssueGate = new \App\Application\Deposit\DepositIssueGate($depositSettingsRepository, $depositService);
 \App\Infrastructure\Http\DepositLookup::set($depositService, $depositCalculator, $depositIssueGate, $depositSettingsRepository, $articleDepositRepository, $customerDepositRepository);
 $bankImportStaging = new BankImportStaging($fileStorage);
-$invoiceSettingsRepository = new MariadbInvoiceSettingsRepository($pdo);
-$pricingSettingsRepository = new MariadbPricingSettingsRepository($pdo);
-$invoicePdfSettingsRepository = new MariadbInvoicePdfSettingsRepository($pdo);
-$documentNumberingSettingsRepository = new MariadbDocumentNumberingSettingsRepository($pdo);
+$invoiceSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceSettingsRepository(new MariadbInvoiceSettingsRepository($pdo), $pdo, $auditLogger);
+$pricingSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingPricingSettingsRepository(new MariadbPricingSettingsRepository($pdo), $pdo, $auditLogger);
+$invoicePdfSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoicePdfSettingsRepository(new MariadbInvoicePdfSettingsRepository($pdo), $pdo, $auditLogger);
+$documentNumberingSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingDocumentNumberingSettingsRepository(new MariadbDocumentNumberingSettingsRepository($pdo), $pdo, $auditLogger);
 $documentNumberSequence = new DocumentNumberSequence($pdo, $documentNumberingSettingsRepository);
 $dunningLevelRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDunningLevelRepository($pdo);
-$bankAccountRepository = new \App\Infrastructure\Persistence\Pdo\MariadbBankAccountRepository($pdo);
+$bankAccountRepository = new \App\Infrastructure\Persistence\Audit\AuditingBankAccountRepository(new \App\Infrastructure\Persistence\Pdo\MariadbBankAccountRepository($pdo), $pdo, $auditLogger);
 $documentFooter = new \App\Infrastructure\Pdf\DocumentFooter($companySettingsRepository, $invoiceSettingsRepository, $bankAccountRepository, $documentFooterSettingsRepository);
-$paymentMethodRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPaymentMethodRepository($pdo);
+$paymentMethodRepository = new \App\Infrastructure\Persistence\Audit\AuditingPaymentMethodRepository(new \App\Infrastructure\Persistence\Pdo\MariadbPaymentMethodRepository($pdo), $pdo, $auditLogger);
 $dunningNoticeRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDunningNoticeRepository($pdo);
-$dunningSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDunningSettingsRepository($pdo);
+$dunningSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingDunningSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbDunningSettingsRepository($pdo), $pdo, $auditLogger);
 $invoiceCorrectionRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceCorrectionRepository(new \App\Infrastructure\Persistence\Pdo\MariadbInvoiceCorrectionRepository($pdo), $auditLogger);
 // Währungsangabe auf Dokumenten ("EUR" oder "€"), Einstellungen › PDF-Design (Migration 110).
 $pdfAmountFormatter = new \App\Infrastructure\Pdf\PdfAmountFormatter($pdfDesignSettingsRepository);
@@ -628,17 +629,17 @@ $documentIntroTextRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDo
 $documentIntroTextRenderer = new \App\Application\Settings\DocumentIntroTextRenderer($documentIntroTextRepository);
 $dunningPdfGenerator = new \App\Infrastructure\Pdf\DunningPdfGenerator($documentFooter, $pdfAmountFormatter);
 $invoiceDueReminderRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInvoiceDueReminderRepository($pdo);
-$invoiceDueReminderSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInvoiceDueReminderSettingsRepository($pdo);
+$invoiceDueReminderSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceDueReminderSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbInvoiceDueReminderSettingsRepository($pdo), $pdo, $auditLogger);
 $receiptRepository = new MariadbReceiptRepository($pdo);
 // Kontoführung (Migration 131)
-$accountLedgerRepository = new \App\Infrastructure\Persistence\Pdo\MariadbAccountLedgerRepository($pdo);
-$mailboxSettingsRepository = new MariadbMailboxSettingsRepository($pdo);
+$accountLedgerRepository = new \App\Infrastructure\Persistence\Audit\AuditingAccountLedgerRepository(new \App\Infrastructure\Persistence\Pdo\MariadbAccountLedgerRepository($pdo), $pdo, $auditLogger);
+$mailboxSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingMailboxSettingsRepository(new MariadbMailboxSettingsRepository($pdo), $pdo, $auditLogger);
 $receiptInboxAllowedSenderRepository = new MariadbReceiptInboxAllowedSenderRepository($pdo);
 $receiptInboxMessageRepository = new MariadbReceiptInboxMessageRepository($pdo);
 $receiptInboxAttachmentRepository = new MariadbReceiptInboxAttachmentRepository($pdo);
-$pushSettingsRepository = new MariadbPushSettingsRepository($pdo);
+$pushSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingPushSettingsRepository(new MariadbPushSettingsRepository($pdo), $pdo, $auditLogger);
 $pushSubscriptionRepository = new MariadbPushSubscriptionRepository($pdo);
-$messagingSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbMessagingSettingsRepository($pdo);
+$messagingSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingMessagingSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbMessagingSettingsRepository($pdo), $pdo, $auditLogger);
 $messageTemplateRepository = new \App\Infrastructure\Persistence\Pdo\MariadbMessageTemplateRepository($pdo);
 $messagingTemplateRenderer = new \App\Application\Messaging\MessagingTemplateRenderer($messageTemplateRepository);
 $messageSender = new \App\Infrastructure\Messaging\HttpMessageSender($messagingSettingsRepository);
@@ -649,7 +650,7 @@ $technicianProfileRepository = new \App\Infrastructure\Persistence\Pdo\MariadbTe
 $partnerInstanceRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerInstanceRepository($pdo);
 $partnerInvitationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerInvitationRepository($pdo);
 $partnerRequestRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerRequestRepository($pdo);
-$technicianSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbTechnicianSettingsRepository($pdo);
+$technicianSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingTechnicianSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbTechnicianSettingsRepository($pdo), $pdo, $auditLogger);
 $documentStorageTargetRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDocumentStorageTargetRepository($pdo);
 $documentStorageAssignmentRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDocumentStorageAssignmentRepository($pdo);
 $documentStorageUploadLogRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDocumentStorageUploadLogRepository($pdo);
@@ -675,7 +676,7 @@ $backupArchiveBuilder = new \App\Infrastructure\Backup\BackupArchiveBuilder($bac
 $backupMigrationRunner = new \App\Infrastructure\Migrations\MigrationRunner($pdo, __DIR__ . '/../database/migrations');
 $backupArchiveImporter = new \App\Infrastructure\Backup\BackupArchiveImporter($backupDatabaseRestorer, $backupMigrationRunner, __DIR__ . '/../storage/uploads', $backupTempDirectory);
 // Automatic backup to storage targets (migration 156, bin/run-automatic-backup.php).
-$backupSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbBackupSettingsRepository($pdo);
+$backupSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingBackupSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbBackupSettingsRepository($pdo), $pdo, $auditLogger);
 $backupRunRepository = new \App\Infrastructure\Persistence\Pdo\MariadbBackupRunRepository($pdo);
 
 // --- Command-Bus ---------------------------------------------------------
@@ -947,7 +948,7 @@ $commandBus->register(\App\Application\ElectricalInspection\Command\CreateElectr
 $commandBus->register(\App\Application\Customer\Command\CreateCustomer::class, new CreateCustomerHandler($customerRepository, $documentNumberSequence, $pdo, $customerContactRepository));
 $commandBus->register(\App\Application\Customer\Command\ImportCustomersFromCsv::class, new \App\Application\Customer\Command\ImportCustomersFromCsvHandler($customerRepository, $documentNumberSequence, $pdo));
 $commandBus->register(\App\Application\Customer\Command\UpdateCustomer::class, new UpdateCustomerHandler($customerRepository, $customerContactRepository));
-$commandBus->register(\App\Application\Customer\Command\DeleteCustomer::class, new DeleteCustomerHandler($customerRepository));
+$commandBus->register(\App\Application\Customer\Command\DeleteCustomer::class, new DeleteCustomerHandler($customerRepository, new \App\Infrastructure\Persistence\Pdo\PdoCustomerDocumentCheck($pdo), $auditRedactor, $customerContactRepository));
 
 $commandBus->register(\App\Application\CaseItem\Command\CreateCaseItem::class, new CreateCaseItemHandler($caseItemRepository, $manufacturerRepository));
 $commandBus->register(\App\Application\CaseItem\Command\UpdateCaseItem::class, new UpdateCaseItemHandler($caseItemRepository, $manufacturerRepository));
@@ -1016,7 +1017,7 @@ $commandBus->register(\App\Application\Rental\Command\SignRentalTerms::class, ne
 $commandBus->register(\App\Application\Rental\Command\ConfirmCustomerIdChecked::class, new \App\Application\Rental\Command\ConfirmCustomerIdCheckedHandler($customerRepository));
 
 // Route planning (migration 178)
-$routingSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRoutingSettingsRepository($pdo);
+$routingSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingRoutingSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbRoutingSettingsRepository($pdo), $pdo, $auditLogger);
 $plannedVehicleRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPlannedVehicleRepository($pdo);
 $tourStopLocator = new \App\Application\Routing\TourStopLocator($venueRepository, $geocoder);
 $companyLocator = new \App\Application\Routing\CompanyLocator($companySettingsRepository, new \App\Infrastructure\Persistence\Pdo\MariadbCompanyCoordinatesRepository($pdo), $geocoder);
@@ -1066,7 +1067,7 @@ $tourRouteService = new \App\Application\Routing\TourRouteService(
 );
 $queryBus->register(\App\Application\Routing\Query\GetTourRoute::class, new \App\Application\Routing\Query\GetTourRouteHandler($tourRouteService));
 // Driver's logbook (migrations 183/184).
-$logbookSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbLogbookSettingsRepository($pdo);
+$logbookSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingLogbookSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbLogbookSettingsRepository($pdo), $pdo, $auditLogger);
 $logbookLocationResolver = new \App\Application\Logbook\LogbookLocationResolver($warehouseRepository, $venueRepository, $rentalRepository, $tourRepository, $companyLocator, $geocoder, $tourStopLocator);
 $logbookDistanceService = new \App\Application\Logbook\LogbookDistanceService($routingSettingsRepository, $openRouteServiceClient);
 $logbookExternalEvents = new \App\Application\Logbook\LogbookExternalEvents($rentalRepository, $plannedVehicleRepository, $rentalVehicleLoadRepository);
@@ -1177,7 +1178,7 @@ $commandBus->register(\App\Application\User\Command\CompleteOnboardingTour::clas
 
 $commandBus->register(\App\Application\Auth\Command\AuthenticatePassword::class, new AuthenticatePasswordHandler($userRepository));
 // Login through LDAP or OAuth 2.0 / OpenID Connect (migration 171).
-$externalLoginSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbExternalLoginSettingsRepository($pdo);
+$externalLoginSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingExternalLoginSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbExternalLoginSettingsRepository($pdo), $pdo, $auditLogger);
 $ldapDirectory = new \App\Infrastructure\Ldap\ExtLdapDirectory();
 $oauthClient = new \App\Infrastructure\OAuth\CurlOAuthClient();
 $externalUserProvisioner = new \App\Application\Auth\ExternalUserProvisioner($userRepository);
@@ -1247,7 +1248,7 @@ $commandBus->register(\App\Application\Offer\Command\MarkOfferDeclined::class, n
 $commandBus->register(\App\Application\Offer\Command\DeleteOffer::class, new DeleteOfferHandler($offerRepository));
 $commandBus->register(\App\Application\Offer\Command\ConvertOfferToRental::class, new ConvertOfferToRentalHandler($offerRepository, $rentalRepository, $rentalItemRepository, $inventoryNumberRepository, $articleRepository, $rentalBundlePlanner, setPlanner: $rentalSetPlanner, articleSets: $articleSetRepository, schedule: $rentalScheduleRules, vehicleSettings: $vehicleSettingsRepository));
 $offerPdfGenerator = new OfferPdfGenerator($fileStorage, $richTextPdfRenderer, $documentFooter, $pdfAmountFormatter, introTexts: $documentIntroTextRenderer);
-$orderConfirmationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOrderConfirmationRepository($pdo);
+$orderConfirmationRepository = new \App\Infrastructure\Persistence\Audit\AuditingOrderConfirmationRepository(new \App\Infrastructure\Persistence\Pdo\MariadbOrderConfirmationRepository($pdo), $pdo, $auditLogger);
 $documentTravelCostService = new \App\Application\TravelCost\DocumentTravelCostService($travelCostSectionRepository, $tourTravelCostCalculator, $offerRepository, $orderConfirmationRepository, $invoiceRepository, $rentalRepository, $plannedTripService, new \App\Application\TravelCost\ActualTravelCostCalculator($logbookEntryRepository, $vehicleRepository, $vehicleSettingsRepository), $vehicleSettingsRepository);
 $orderConfirmationPdfGenerator = new OrderConfirmationPdfGenerator($fileStorage, $richTextPdfRenderer, $documentFooter, $pdfAmountFormatter, introTexts: $documentIntroTextRenderer);
 $getOfferHandler = new GetOfferHandler($offerRepository, $customerRepository, $articleRepository, $laborTimeArticleRepository, $inventoryNumberRepository, $manufacturerRepository, $userRepository, $customerContactRepository, $paymentMethodRepository, $bundleComponentResolver, $invoiceSettingsRepository, setContents: $setContentsResolver, travelCosts: $travelCostSectionRepository);
@@ -1323,9 +1324,9 @@ $invoicePdfGenerator = new InvoicePdfGenerator($fileStorage, $richTextPdfRendere
 $xRechnungGenerator = new XRechnungGenerator();
 $getInvoiceHandler = new GetInvoiceHandler($invoiceRepository, $customerRepository, $articleRepository, $laborTimeArticleRepository, $manufacturerRepository, $userRepository, $customerContactRepository, $paymentMethodRepository, $bankAccountRepository, $bundleComponentResolver, setContents: $setContentsResolver, travelCosts: $travelCostSectionRepository, depositTransactions: $depositTransactionRepository);
 // --- Online payment via PayPal / SumUp (migration 163) -------------------
-$onlinePaymentSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOnlinePaymentSettingsRepository($pdo);
+$onlinePaymentSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingOnlinePaymentSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbOnlinePaymentSettingsRepository($pdo), $pdo, $auditLogger);
 $invoicePaymentLinkRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInvoicePaymentLinkRepository($pdo);
-$onlinePaymentRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOnlinePaymentRepository($pdo);
+$onlinePaymentRepository = new \App\Infrastructure\Persistence\Audit\AuditingOnlinePaymentRepository(new \App\Infrastructure\Persistence\Pdo\MariadbOnlinePaymentRepository($pdo), $pdo, $auditLogger);
 $paymentGatewayRegistry = new \App\Application\OnlinePayment\PaymentGatewayRegistry(
     new \App\Infrastructure\Integration\Payment\PayPalGateway(),
     new \App\Infrastructure\Integration\Payment\SumUpGateway(),
@@ -1451,8 +1452,8 @@ $queryBus->register(\App\Application\InvoiceCorrection\Query\GetNewInvoiceCorrec
 $queryBus->register(\App\Application\InvoiceCorrection\Query\ListInvoiceCorrections::class, new \App\Application\InvoiceCorrection\Query\ListInvoiceCorrectionsHandler($invoiceCorrectionRepository, $invoiceRepository, $customerRepository));
 
 // --- DATEV-Export für den Steuerberater (Migration 143) --------------------
-$datevSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDatevSettingsRepository($pdo);
-$datevExportRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDatevExportRepository($pdo);
+$datevSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingDatevSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbDatevSettingsRepository($pdo), $pdo, $auditLogger);
+$datevExportRepository = new \App\Infrastructure\Persistence\Audit\AuditingDatevExportRepository(new \App\Infrastructure\Persistence\Pdo\MariadbDatevExportRepository($pdo), $pdo, $auditLogger);
 $datevExportBuilder = new \App\Application\Datev\DatevExportBuilder(
     $datevSettingsRepository,
     $invoiceRepository,
@@ -2021,6 +2022,7 @@ $auditMaintenance = new \App\Application\Audit\AuditMaintenance(new \App\Applica
 $commandBus->register(\App\Application\Audit\Command\VerifyAuditLog::class, new \App\Application\Audit\Command\VerifyAuditLogHandler($auditChainVerifier));
 $commandBus->register(\App\Application\Audit\Command\ExportAuditLog::class, new \App\Application\Audit\Command\ExportAuditLogHandler($auditLogExporter, $auditLogger, $companySettingsRepository, $backupTempDirectory));
 $queryBus->register(\App\Application\Audit\Query\GetAuditHistory::class, new \App\Application\Audit\Query\GetAuditHistoryHandler($auditLogRepository));
+\App\Infrastructure\Http\AuditHistoryLoader::use(static fn (string $type, string $id): array => $queryBus->ask(new \App\Application\Audit\Query\GetAuditHistory($type, $id)));
 $queryBus->register(\App\Application\Audit\Query\ListAuditLog::class, new \App\Application\Audit\Query\ListAuditLogHandler($auditLogRepository));
 $auditLogController = new \App\Infrastructure\Http\Controllers\AuditLogController($queryBus, $commandBus);
 

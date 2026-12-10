@@ -30,6 +30,8 @@ final class PdoAuditReferenceResolver implements AuditReferenceResolverInterface
         self::INVOICE => ['invoices', "COALESCE(invoice_number, 'Entwurf')"],
         self::VEHICLE => ['vehicles', "CONCAT(name, COALESCE(CONCAT(' (', license_plate, ')'), ''))"],
         self::ARTICLE_SET => ['article_sets', 'name'],
+        self::SUPPLIER => ['suppliers', 'name'],
+        self::SALE => ['sales', 'DATE(sold_at)'],
     ];
 
     public function __construct(private readonly PDO $pdo)

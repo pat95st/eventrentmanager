@@ -49,6 +49,7 @@ final class AuditLogger
         array $referenceKinds = [],
         ?AuditActor $actor = null,
     ): void {
+        $context += AuditContext::details();
         $refs = $this->resolveReferences($changes, $context, $referenceKinds);
         $userId = $actor !== null ? $actor->userId : AuditContext::userId();
         $userName = $actor !== null ? $actor->name : AuditContext::userName();

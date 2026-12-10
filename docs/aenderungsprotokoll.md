@@ -12,21 +12,39 @@ gespeichert, mit dem alten und dem neuen Wert jedes geänderten Feldes.
 
 | Objekttyp (`entity_type`) | Erfasst |
 |---|---|
-| `invoice` | Rechnungen inkl. Entwürfe: Kopfdaten, Mietpositionen (`items[n]`), Arbeitszeiten (`labor_items[n]`), Freitext-Positionen (`free_text_items[n]`), Abschnittstexte (`section_texts[n]`); Finalisieren, Bezahlt, Storniert, Löschen; Versand per E-Mail (Empfänger, Anhänge) und per Messenger |
+| `invoice` | Rechnungen inkl. Entwürfe: Kopfdaten, Mietpositionen (`items[n]`), Arbeitszeiten (`labor_items[n]`), Freitext-Positionen (`free_text_items[n]`), Abschnittstexte (`section_texts[n]`); Finalisieren, Bezahlt, Storniert, Löschen; Versand per E-Mail (Empfänger, Anhänge) und per Messenger; Online-Zahlungen (`online_payments[<id>]`) |
 | `invoice_correction` | Rechnungskorrekturen inkl. Zeilen (`lines[n]`): Anlegen, Ausstellen, Verrechnen, Ändern, Löschen, Versand per E-Mail |
+| `offer` | Angebote inkl. Entwürfe und aller Positionsarten; Nummer vergeben (`finalized`), versendet (`issued`) |
+| `order_confirmation` | Auftragsbestätigungen inkl. Positionen; Nummer vergeben, versendet, storniert |
+| `purchase_order` | Bestellungen inkl. Positionen (`items[<id>]`, auch Wareneingang); bestellt (`issued`), storniert |
+| `sale` | Verkäufe |
+| `voucher` | Gutscheine, Kundeneinschränkung (`customers[<Kunden-ID>]`) und Einlösungen (`redemptions[<id>]`) |
+| `account_transaction` | Buchungen der Kontoführung |
+| `datev_export` | jeder DATEV-Export (Aktion `exported`: Zeitraum, Anlass, Empfänger, Anzahl) |
+| `rental` | Veranstaltungen, nur preisrelevante Felder: Kunde, Veranstaltungsort, Zeitraum, Einsatztage, Reisekosten; gebuchte Artikel und Mengen (`items[<id>]`) |
+| `customer` | Kunden inkl. Ansprechpartner (`contacts[<id>]`) |
+| `supplier`, `article`, `labor_time_article`, `article_set` | Lieferanten, Artikel (inkl. Preise), Arbeitszeit-Artikel (Stunden-/Tagessätze), Sets (inkl. Inhalt, Regeln, Upgrades) |
+| `bank_account`, `payment_method` | Bankverbindungen (inkl. Anfangsbestand), Zahlungsarten |
+| `user` | Benutzer inkl. Berechtigungen (`permissions`), Beginn und Ende von „Als Benutzer anmelden“; reine Anzeige-Einstellungen (Sprache, Seitengröße, Dashboard) nicht |
+| `api_token` | API-Tokens (Anlegen, Bereiche, Sperren, Löschen; nicht die letzte Nutzung) |
+| `settings` | Systemeinstellungen; `entity_id` ist die Tabelle (z. B. `smtp_settings`, `invoice_settings`, `price_tiers` für die Preisstaffel, `document_numbering_settings` für Nummernkreise und nächste Nummern) |
 | `logbook_entry` | Fahrtenbuch (bisher eigene Tabelle `logbook_entry_changes`, mit Migration 195 übernommen) |
-| `user` | Beginn und Ende von „Als Benutzer anmelden“ |
 | `audit_log` | Export des Protokolls, Bereinigung nach Ablauf der Aufbewahrungsfrist |
 | `backup` | Einspielen einer Sicherung |
 
-Ausbaustufe 2 ergänzt Angebote und Auftragsbestätigungen, Bestellungen,
-Zahlungszuordnungen (Bankimport, Online-Zahlungen), Gutscheine, Verkäufe,
-mietpreisrelevante Felder von Veranstaltungen, Preise und Stammdaten,
-Benutzer, Berechtigungen, API-Tokens und Systemeinstellungen sowie den
-DATEV-Export als Ereignis.
+Zahlungszuordnungen sind an der Rechnung erkennbar: Wird eine Rechnung über
+den Bankimport oder eine Online-Zahlung als bezahlt markiert, enthält der
+Eintrag in `context` die Herkunft (`payment_source`: `bank_import` bzw.
+`online_payment`) mit Buchungsdatum, Betrag, Gegenkonto und
+Verwendungszweck bzw. Anbieter und Referenz.
+
+Erfasst wird in der Speicherschicht: Jedes Repository der genannten Daten
+ist mit einem protokollierenden Decorator umhüllt
+(`src/Infrastructure/Persistence/Audit/`), der die Datenbankzeilen vor und
+nach dem Schreiben vergleicht. Die Feldnamen sind deshalb die Spaltennamen.
 
 Nicht protokolliert werden reine Lesezugriffe (Ausnahmen: Versand von
-Belegen und Export des Protokolls) sowie operative Daten wie Lagerbestand
+Belegen, DATEV-Export und Export des Protokolls) sowie operative Daten wie Lagerbestand
 und Disposition.
 
 ### Aufbau eines Eintrags
@@ -115,8 +133,11 @@ Datensicherung des Servers aufzubewahren.
 
 ## Einsicht und Datenzugriff
 
-- **Verlauf** auf der Detailseite (Rechnung, Rechnungskorrektur): sichtbar
-  für alle, die den Datensatz sehen dürfen.
+- **Verlauf** auf der Detail- bzw. Bearbeitungsseite (Rechnung,
+  Rechnungskorrektur, Angebot, Auftragsbestätigung, Bestellung,
+  Veranstaltung, Artikel, Set, Kunde, Lieferant, Gutschein, Benutzer):
+  sichtbar für alle, die den Datensatz sehen dürfen. Alle übrigen Objekte
+  über die Übersicht mit dem Filter Objekttyp/Objekt-ID.
 - **Übersicht** unter Benutzermenü → Änderungsprotokoll mit Filtern
   (Zeitraum, Benutzer, Objekttyp, Objekt-ID, Aktion, Vorgang): nur mit dem
   Recht „Änderungsprotokoll einsehen“; Administratoren haben es
@@ -134,7 +155,16 @@ REST-API und MCP bieten keinen Lesezugriff auf das Protokoll.
 ## Datenschutz
 
 Personenbezogene Daten im Protokoll unterliegen der gesetzlichen
-Aufbewahrungspflicht und werden nach 10 Jahren gelöscht. Für Kunden ohne
-aufbewahrungspflichtige Belege schwärzt Ausbaustufe 2 beim Löschen die
-Werte ihrer Einträge (`redacted_at`). Die Hash-Kette bleibt dabei prüfbar:
-für geschwärzte Einträge wird nur der Inhaltshash nicht nachgerechnet.
+Aufbewahrungspflicht und werden nach 10 Jahren gelöscht.
+
+Wird ein Kunde gelöscht, der **keine aufbewahrungspflichtigen Belege** hat
+(keine Rechnungen, Verkäufe, Angebote oder Auftragsbestätigungen), werden
+seine Einträge **geschwärzt**: Alle Werte der Einträge des Kunden (inkl.
+Ansprechpartner) und sein Name in Verweisen anderer Einträge (z. B. bei
+einem Gutschein) werden durch `[geschwärzt]` ersetzt; die Feldnamen
+bleiben. Die Zeilen erhalten `redacted_at`. Das Schwärzen selbst wird als
+Eintrag `redacted` mit den betroffenen Nummern protokolliert. Die
+Hash-Kette bleibt prüfbar: Für geschwärzte Einträge wird nur der
+Inhaltshash (`payload_hash`) nicht nachgerechnet, alle übrigen Angaben und
+die Verkettung schon. Kunden mit Belegen bleiben ungeschwärzt, solange die
+Belege aufzubewahren sind.

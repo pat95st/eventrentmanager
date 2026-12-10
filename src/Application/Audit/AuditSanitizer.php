@@ -18,7 +18,7 @@ final class AuditSanitizer
     public const SECRET_PLACEHOLDER = '***';
 
     /** Field name fragments that mark a secret (matched against the last segment of the field name). */
-    private const SECRET_FRAGMENTS = ['password', 'passwort', 'secret', 'token_hash', 'api_key', 'apikey', 'private_key', 'credential', 'passphrase', 'pin_hash', 'access_token', 'refresh_token', 'webauthn', 'public_key_cose'];
+    private const SECRET_FRAGMENTS = ['password', 'passwort', 'secret', 'token_hash', 'api_key', 'apikey', 'private_key', 'credential', 'passphrase', 'pin_hash', 'bot_token', 'access_token', 'refresh_token', 'webauthn', 'public_key_cose'];
 
     /**
      * @param array<string, array{0: mixed, 1: mixed}> $changes

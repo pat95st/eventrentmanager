@@ -75,3 +75,10 @@ $set = $detail->set;
         <p class="mt-3 text-xs text-slate-400 dark:text-slate-500"><?= e(t('sets.rules_explanation', ['days' => (string) $set->deploymentDays])) ?></p>
     </div>
 </div>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+$auditEntityType = \App\Domain\Audit\AuditEntityType::ARTICLE_SET;
+$auditEntityId = $detail->set->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

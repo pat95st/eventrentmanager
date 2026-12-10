@@ -4,7 +4,7 @@
 declare(strict_types=1);
 
 // Cron script (recommended: hourly) for the return deadlines of subrentals
-// (migration 195): one reminder when the deadline to the supplier is within
+// (migration 198): one reminder when the deadline to the supplier is within
 // the lead time (Einstellungen › Fremdanmietungen) and one when it has
 // passed, by e-mail and web push to all users with the permission
 // "Fremdanmietungen". Example:

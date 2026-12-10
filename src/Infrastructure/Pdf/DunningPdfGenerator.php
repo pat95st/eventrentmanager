@@ -76,20 +76,21 @@ final class DunningPdfGenerator
             $y -= 13.0;
         }
         $y -= 24;
+        if ($returnLine !== null) {
+            $y = min($y, $returnY - 26.0); // a sender line moved below the address
+        }
 
         $notice = $detail->notice;
         $invoice = $detail->invoice;
 
+        // Title frame (see HeaderFrames): by default below the address; with
+        // an own position the text continues below the lower of address and
+        // title, so a moved title never pulls the text into the address.
         $titleOverride = $layout?->get('title');
-        $titleX = self::MARGIN;
-        if ($titleOverride !== null) {
-            $titlePoint = $titleOverride->toPdfPoint($pageHeight);
-            $titleX = $titlePoint['x'];
-            $y = $titlePoint['y'];
-        }
+        $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $y, $pageHeight);
         $titleFontSize = $titleOverride?->fontSize ?? 16.0;
-        $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titleX, $y, 'Mahnung: ' . $notice->levelName, $titleFontSize, true);
-        $y -= 28;
+        $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'], 'Mahnung: ' . $notice->levelName, $titleFontSize, true);
+        $y = min($y, $titlePoint['y']) - 28;
 
         $infoLines = [
             'Mahnungsnummer: ' . $notice->dunningNumber,

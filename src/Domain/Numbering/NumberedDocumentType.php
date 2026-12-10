@@ -29,7 +29,7 @@ enum NumberedDocumentType: string
     case CaseItem = 'case_item';
     case Rack = 'rack';
     case InvoiceCorrection = 'invoice_correction';
-    // Migration 195: subrentals (FA-2026-0001).
+    // Migration 198: subrentals (FA-2026-0001).
     case Subrental = 'subrental';
 
     public function label(): string

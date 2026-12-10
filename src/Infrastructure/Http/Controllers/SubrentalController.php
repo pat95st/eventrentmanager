@@ -55,7 +55,7 @@ use App\Infrastructure\Pdf\SubrentalOrderPdfGenerator;
 use DateTimeImmutable;
 use function App\Infrastructure\Http\t;
 
-/** Subrentals (migration 195): orders of material from third-party suppliers. */
+/** Subrentals (migration 198): orders of material from third-party suppliers. */
 final class SubrentalController
 {
     public function __construct(

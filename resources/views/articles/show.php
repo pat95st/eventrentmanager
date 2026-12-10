@@ -948,7 +948,7 @@ $sectionClose = '</div></details>';
                 <?php endif; ?>
             </div>
 
-            <?php if ($detail->inventoryNumbers === [] && \App\Infrastructure\Http\SubrentalLookup::isSubrentedArticle($article->id)): /* subrentals (migration 195) */ ?>
+            <?php if ($detail->inventoryNumbers === [] && \App\Infrastructure\Http\SubrentalLookup::isSubrentedArticle($article->id)): /* subrentals (migration 198) */ ?>
                 <p class="text-sm text-slate-500 dark:text-slate-400"><?= e(t('subrentals.article.no_own_stock')) ?></p>
             <?php elseif ($detail->inventoryNumbers === []): ?>
                 <p class="text-sm text-slate-500 dark:text-slate-400"><?= e(t('articles.show.inventory_numbers_none')) ?></p>
@@ -2078,3 +2078,10 @@ $sectionClose = '</div></details>';
 </script>
 <script src="/assets/js/network-fields.js"></script>
 <?php require __DIR__ . '/../_image_gallery_modal.php'; /* Lightbox for article and ad images */ ?>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+$auditEntityType = \App\Domain\Audit\AuditEntityType::ARTICLE;
+$auditEntityId = $detail->article->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

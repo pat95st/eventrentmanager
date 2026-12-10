@@ -6135,7 +6135,147 @@ CREATE TABLE deposit_transactions (
     INDEX idx_deposit_transactions_invoice (invoice_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- --- 195_subrentals.sql ---
+-- --- 195_audit_log.sql ---
+-- Audit log (Änderungsprotokoll): one central, append-only table for changes
+-- to invoices, prices, master data, users and other GoBD-relevant records.
+--
+--  - audit_log: one row per change or business event. entity_type/entity_id
+--    name the record, entity_label is a snapshot of its display label (e.g.
+--    the invoice number). changes holds the changed fields as JSON
+--    {field: [old, new]} with technical field names; refs maps referenced ids
+--    to their display name at the time of the change; context holds event
+--    details (e.g. the e-mail recipient). Actor (user_id/user_name, plus the
+--    real administrator while impersonating) and channel (web, api, mcp,
+--    federation, system) are stored as snapshots, deliberately WITHOUT
+--    foreign keys so entries survive the deletion of users and records.
+--    correlation_id groups all rows written by one request or job.
+--  - Hash chain: payload_hash = sha256 over the stored changes/refs/context,
+--    hash = sha256 over prev_hash, the metadata and payload_hash (see
+--    App\Domain\Audit\AuditHash). Rows are only ever appended; a purge after
+--    the retention period writes an anchor row (action 'purged') first.
+--    redacted_at marks rows whose payload was blacked out for data
+--    protection reasons; their payload_hash is kept so the chain stays valid.
+--  - audit_log_head: singleton with the hash of the newest row; locked
+--    (SELECT ... FOR UPDATE) while appending so the chain stays linear.
+--  - audit_log_checks: results of the chain verification (daily job and
+--    manual check), the newest failed one is shown on the dashboard.
+--
+-- The trip changes of the driver's logbook (logbook_entry_changes, migration
+-- 184) are taken over as entity_type 'logbook_entry'. They are copied
+-- without hashes; the application seals them (in seq order) before it
+-- appends the next row or verifies the chain.
+CREATE TABLE audit_log (
+    seq                    BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    id                     CHAR(36)        NOT NULL,
+    occurred_at            DATETIME        NOT NULL,
+    entity_type            VARCHAR(50)     NOT NULL,
+    entity_id              VARCHAR(64)     NULL,
+    entity_label           VARCHAR(255)    NULL,
+    action                 VARCHAR(40)     NOT NULL,
+    changes                MEDIUMTEXT      NOT NULL,
+    refs                   TEXT            NULL,
+    context                TEXT            NULL,
+    user_id                CHAR(36)        NULL,
+    user_name              VARCHAR(150)    NULL,
+    impersonator_user_id   CHAR(36)        NULL,
+    impersonator_name      VARCHAR(150)    NULL,
+    channel                VARCHAR(20)     NOT NULL,
+    channel_detail         VARCHAR(150)    NULL,
+    correlation_id         CHAR(36)        NOT NULL,
+    prev_hash              CHAR(64)        NULL,
+    payload_hash           CHAR(64)        NULL,
+    hash                   CHAR(64)        NULL,
+    redacted_at            DATETIME        NULL,
+    UNIQUE KEY uq_audit_log_id (id),
+    INDEX idx_audit_log_entity (entity_type, entity_id, seq),
+    INDEX idx_audit_log_occurred (occurred_at),
+    INDEX idx_audit_log_user (user_id, seq),
+    INDEX idx_audit_log_correlation (correlation_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE audit_log_head (
+    id        TINYINT         NOT NULL PRIMARY KEY DEFAULT 1,
+    last_seq  BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    last_hash CHAR(64)        NOT NULL,
+    CONSTRAINT chk_audit_log_head_singleton CHECK (id = 1)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+INSERT INTO audit_log_head (id, last_seq, last_hash) VALUES (1, 0, '0000000000000000000000000000000000000000000000000000000000000000');
+
+CREATE TABLE audit_log_checks (
+    id              CHAR(36)        NOT NULL PRIMARY KEY,
+    checked_at      DATETIME        NOT NULL,
+    ok              TINYINT(1)      NOT NULL,
+    checked_entries INT UNSIGNED    NOT NULL DEFAULT 0,
+    broken_seq      BIGINT UNSIGNED NULL,
+    message         VARCHAR(1000)   NOT NULL,
+    trigger_source  VARCHAR(20)     NOT NULL,
+    INDEX idx_audit_log_checks_checked (checked_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+INSERT INTO audit_log (id, occurred_at, entity_type, entity_id, entity_label, action, changes, refs, context,
+                       user_id, user_name, impersonator_user_id, impersonator_name, channel, channel_detail, correlation_id)
+SELECT c.id, c.created_at, 'logbook_entry', c.entry_id, NULL, c.action, c.changes, NULL, NULL,
+       c.user_id, c.actor_name, NULL, NULL, 'web', 'logbook_entry_changes', c.id
+FROM logbook_entry_changes c
+ORDER BY c.created_at ASC, c.id ASC;
+
+DROP TABLE logbook_entry_changes;
+
+-- --- 196_document_footer.sql ---
+-- Configurable document footer (Settings › Fußzeile): instead of the
+-- automatic footer built from company, tax and bank data, every column can
+-- be filled with free text and placeholders such as {telefon} or {iban}.
+-- columns_json holds a JSON list of up to 4 column templates (one line per
+-- text line); custom = 0 keeps the automatic footer.
+
+CREATE TABLE document_footer_settings (
+    id           TINYINT    NOT NULL PRIMARY KEY DEFAULT 1,
+    custom       TINYINT(1) NOT NULL DEFAULT 0,
+    columns_json TEXT       NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO document_footer_settings (id, custom, columns_json) VALUES (1, 0, NULL);
+
+-- --- 197_pdf_layout_untouched_defaults.sql ---
+-- PDF layout editor: until now the editor showed its blocks at rough
+-- placeholder positions (e.g. the invoice title at 30 mm from the top
+-- although the documents print it at about 93 mm) and saved ALL blocks on
+-- "Layout speichern", including the ones that were never moved. Those rows
+-- pinned untouched blocks to the placeholder positions. The editor now
+-- shows the real default positions and only saves blocks that were changed;
+-- this removes rows that still hold exactly the old placeholder values, so
+-- those blocks go back to the automatic layout of the documents.
+
+DELETE FROM pdf_layout_elements
+WHERE (document_type IN ('rechnung', 'angebot', 'auftragsbestaetigung', 'packliste')
+        AND element_key = 'logo' AND x_mm = 14.00 AND y_mm = 14.00 AND width_mm <=> 42.00 AND font_size IS NULL)
+   OR (document_type IN ('rechnung', 'angebot', 'auftragsbestaetigung', 'packliste')
+        AND element_key = 'title' AND x_mm = 14.00 AND y_mm = 30.00 AND width_mm IS NULL AND font_size <=> 18.00)
+   OR (document_type IN ('rechnung', 'angebot', 'auftragsbestaetigung')
+        AND element_key = 'info_lines' AND x_mm = 150.00 AND y_mm = 30.00 AND width_mm <=> 46.00 AND font_size <=> 10.00)
+   OR (document_type IN ('rechnung', 'angebot', 'auftragsbestaetigung')
+        AND element_key = 'return_address' AND x_mm = 20.00 AND y_mm = 44.00 AND width_mm <=> 85.00 AND font_size <=> 7.00)
+   OR (document_type IN ('rechnung', 'angebot', 'auftragsbestaetigung')
+        AND element_key = 'customer_address' AND x_mm = 20.00 AND y_mm = 50.00 AND width_mm <=> 85.00 AND font_size <=> 10.00)
+   OR (document_type IN ('rechnung', 'angebot')
+        AND element_key = 'intro_text' AND x_mm = 14.00 AND y_mm = 95.00 AND width_mm <=> 182.00 AND font_size IS NULL)
+   OR (document_type IN ('rechnung', 'angebot')
+        AND element_key = 'closing_text' AND x_mm = 14.00 AND y_mm = 230.00 AND width_mm <=> 182.00 AND font_size IS NULL)
+   OR (document_type = 'mahnung'
+        AND element_key = 'title' AND x_mm = 17.00 AND y_mm = 20.00 AND width_mm IS NULL AND font_size <=> 16.00)
+   OR (document_type = 'mahnung'
+        AND element_key = 'return_address' AND x_mm = 17.00 AND y_mm = 18.00 AND width_mm <=> 85.00 AND font_size <=> 7.50)
+   OR (document_type = 'mahnung'
+        AND element_key = 'customer_address' AND x_mm = 17.00 AND y_mm = 30.00 AND width_mm <=> 90.00 AND font_size <=> 10.00)
+   OR (document_type = 'packliste'
+        AND element_key = 'info_lines' AND x_mm = 14.00 AND y_mm = 40.00 AND width_mm <=> 180.00 AND font_size <=> 10.00)
+   OR (document_type = 'preisliste'
+        AND element_key = 'logo' AND x_mm = 154.00 AND y_mm = 14.00 AND width_mm <=> 42.00 AND font_size IS NULL)
+   OR (document_type = 'preisliste'
+        AND element_key = 'title' AND x_mm = 14.00 AND y_mm = 14.00 AND width_mm IS NULL AND font_size <=> 18.00);
+
+-- --- 198_subrentals.sql ---
 -- Subrentals ("Fremdanmietungen"): material rented from third parties that
 -- are not partner instances (see App\Domain\Subrental).
 --
@@ -6470,4 +6610,7 @@ INSERT INTO schema_migrations (migration, applied_at) VALUES
     ('192_damages.sql', NOW()),
     ('193_zugferd.sql', NOW()),
     ('194_deposits.sql', NOW()),
-    ('195_subrentals.sql', NOW());
+    ('195_audit_log.sql', NOW()),
+    ('196_document_footer.sql', NOW()),
+    ('197_pdf_layout_untouched_defaults.sql', NOW()),
+    ('198_subrentals.sql', NOW());

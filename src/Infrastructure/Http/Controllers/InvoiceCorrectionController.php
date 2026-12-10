@@ -88,7 +88,11 @@ final class InvoiceCorrectionController
         if ($detail === null) {
             return;
         }
-        echo View::page('invoice-corrections/show', ['detail' => $detail], activeNav: 'invoice-corrections', title: $detail->correction->title());
+        echo View::page('invoice-corrections/show', [
+            'detail' => $detail,
+            // "Verlauf": audit log of this correction (migration 195).
+            'auditHistory' => $this->queries->ask(new \App\Application\Audit\Query\GetAuditHistory(\App\Domain\Audit\AuditEntityType::INVOICE_CORRECTION, $detail->correction->id)),
+        ], activeNav: 'invoice-corrections', title: $detail->correction->title());
     }
 
     public function edit(Request $request): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Http\Controllers\Api;
 
+use App\Application\Audit\AuditContext;
 use App\Application\Federation\FederationApiException;
 use App\Application\Federation\InboundFederationService;
 use App\Domain\Exception\ConflictException;
@@ -87,12 +88,19 @@ final class FederationApiController
     /** @param callable(PartnerInstance): array<string, mixed> $action */
     private function authed(callable $action, int $successStatus = 200): void
     {
-        $this->respond(fn () => $action($this->service->authenticate($this->bearerToken())), $successStatus);
+        $this->respond(function () use ($action) {
+            $partner = $this->service->authenticate($this->bearerToken());
+            // Changes requested by the partner are recorded as channel "Partner-Instanz" (audit log, migration 195).
+            AuditContext::forFederation($partner->name);
+
+            return $action($partner);
+        }, $successStatus);
     }
 
     /** @param callable(): array<string, mixed> $action */
     private function respond(callable $action, int $successStatus = 200): void
     {
+        AuditContext::forFederation();
         try {
             $result = $action();
         } catch (FederationApiException $e) {

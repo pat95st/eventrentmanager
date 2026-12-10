@@ -1,6 +1,6 @@
 <?php
 /**
- * Subrental warnings on the event page (migration 195): return deadlines to
+ * Subrental warnings on the event page (migration 198): return deadlines to
  * suppliers, material billed directly to the organizer and the shortage
  * assistant.
  *

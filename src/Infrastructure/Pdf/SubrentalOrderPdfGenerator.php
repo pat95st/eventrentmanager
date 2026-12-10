@@ -10,7 +10,7 @@ use App\Domain\Settings\CompanySettings;
 use App\Infrastructure\FileStorage\LocalFileStorage;
 
 /**
- * Order / rental request of a subrental for the supplier (migration 195):
+ * Order / rental request of a subrental for the supplier (migration 198):
  * sender, supplier address and our customer number there, rental period,
  * return deadline, positions with net prices and, with direct billing, the
  * invoice address of the organizer.

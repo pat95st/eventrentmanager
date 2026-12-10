@@ -110,7 +110,7 @@ final class PackingListPdfGenerator
             ];
         }
 
-        // Subrentals (migration 195): foreign material as separate rows, by quantity only.
+        // Subrentals (migration 198): foreign material as separate rows, by quantity only.
         foreach (\App\Infrastructure\Http\SubrentalLookup::foreignByArticle($detail->rental) as $foreign) {
             $suppliers = $foreign['suppliers'] !== [] ? ', ' . implode(', ', $foreign['suppliers']) : '';
             $rows[] = [
@@ -136,57 +136,45 @@ final class PackingListPdfGenerator
         bool $continuation = false,
         ?PdfLayoutSettings $layout = null
     ): float {
+        // Header frames, see HeaderFrames and InvoicePdfGenerator::drawHeader().
+        $frames = new HeaderFrames($pageHeight);
         if ($logoJpeg !== null && $logoBox !== null) {
             $logoOverride = $layout?->get('logo');
-            if ($logoOverride !== null) {
-                $logoPoint = $logoOverride->toPdfPoint($pageHeight);
-                $writer->image($logoJpeg, $logoPoint['x'], $logoPoint['y'] - $logoBox[1], $logoBox[0], $logoBox[1]);
-            } else {
-                $writer->image(
-                    $logoJpeg,
-                    $pageWidth - self::MARGIN - $logoBox[0],
-                    $pageHeight - self::MARGIN - $logoBox[1],
-                    $logoBox[0],
-                    $logoBox[1]
-                );
-            }
+            [$logoWidth, $logoHeight] = HeaderFrames::logoSize($logoBox, $logoOverride);
+            $logoPoint = HeaderFrames::point($logoOverride, $pageWidth - self::MARGIN - $logoWidth, $pageHeight - self::MARGIN, $pageHeight);
+            $writer->image($logoJpeg, $logoPoint['x'], $logoPoint['y'] - $logoHeight, $logoWidth, $logoHeight);
+            $frames->occupy($logoPoint['y'] - $logoHeight);
         }
 
-        $y = $pageHeight - self::MARGIN;
+        $pageNumberOverride = $layout?->get('page_number');
+        $pageNumberPoint = HeaderFrames::point($pageNumberOverride, $pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - 60, $pageHeight);
+        $writer->text($pageNumberPoint['x'], $pageNumberPoint['y'], 'Seite ' . $pageNumber, $pageNumberOverride?->fontSize ?? 8.0);
 
-        $titleOverride = !$continuation ? $layout?->get('title') : null;
-        $titleX = self::MARGIN;
-        if ($titleOverride !== null) {
-            $titlePoint = $titleOverride->toPdfPoint($pageHeight);
-            $titleX = $titlePoint['x'];
-            $y = $titlePoint['y'];
-        }
-        $title = $continuation ? 'Packliste (Fortsetzung)' : 'Packliste';
-        $titleFontSize = $titleOverride?->fontSize ?? 18.0;
-        $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titleX, $y - 4, $title, $titleFontSize, true);
-        $y -= 30;
-
-        if (!$continuation) {
-            $infoLinesOverride = $layout?->get('info_lines');
-            $infoLinesX = self::MARGIN;
-            $infoLinesFontSize = 10.0;
-            if ($infoLinesOverride !== null) {
-                $infoPoint = $infoLinesOverride->toPdfPoint($pageHeight);
-                $infoLinesX = $infoPoint['x'];
-                $y = $infoPoint['y'];
-                $infoLinesFontSize = $infoLinesOverride->fontSize ?? 10.0;
-            }
-
-            foreach ($this->buildEventInfoLines($detail) as $line) {
-                $writer->text($infoLinesX, $y, $line, $infoLinesFontSize);
-                $y -= 14;
-            }
-        } else {
+        if ($continuation) {
+            $y = $pageHeight - self::MARGIN;
+            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, self::MARGIN, $y - 4, 'Packliste (Fortsetzung)', 18.0, true);
+            $y -= 30;
             $writer->text(self::MARGIN, $y, $detail->rental->eventName, 10);
             $y -= 14;
-        }
+        } else {
+            $titleOverride = $layout?->get('title');
+            $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $pageHeight - self::MARGIN, $pageHeight);
+            $titleFontSize = $titleOverride?->fontSize ?? 18.0;
+            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, 'Packliste', $titleFontSize, true);
+            $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
 
-        $writer->text($pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - 60, 'Seite ' . $pageNumber, 8);
+            $infoLinesOverride = $layout?->get('info_lines');
+            $infoPoint = HeaderFrames::point($infoLinesOverride, self::MARGIN, $pageHeight - self::MARGIN - 30, $pageHeight);
+            $infoLinesFontSize = $infoLinesOverride?->fontSize ?? 10.0;
+            $infoY = $infoPoint['y'];
+            foreach (HeaderFrames::wrapLines($writer, $this->buildEventInfoLines($detail), $infoLinesOverride?->widthPt(), $infoLinesFontSize) as $line) {
+                $writer->text($infoPoint['x'], $infoY, $line, $infoLinesFontSize);
+                $frames->occupyText($infoY, $infoLinesFontSize);
+                $infoY -= 14;
+            }
+
+            $y = $frames->lowestY() - 11.5;
+        }
 
         $y -= 6;
         $writer->line(self::MARGIN, $y, $pageWidth - self::MARGIN, $y, 1.0, '0.4 0.4 0.4');

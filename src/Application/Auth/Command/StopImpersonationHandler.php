@@ -11,8 +11,10 @@ use DateTimeImmutable;
 
 final class StopImpersonationHandler implements CommandHandlerInterface
 {
-    public function __construct(private readonly ImpersonationRepositoryInterface $impersonations)
-    {
+    public function __construct(
+        private readonly ImpersonationRepositoryInterface $impersonations,
+        private readonly ?\App\Application\Audit\AuditLogger $audit = null,
+    ) {
     }
 
     public function handle(CommandInterface $command): mixed
@@ -31,6 +33,20 @@ final class StopImpersonationHandler implements CommandHandlerInterface
 
         $impersonation->endedAt = new DateTimeImmutable();
         $this->impersonations->save($impersonation);
+
+        $this->audit?->record(
+            \App\Domain\Audit\AuditEntityType::USER,
+            $impersonation->targetUserId,
+            null,
+            \App\Domain\Audit\AuditAction::IMPERSONATION_ENDED,
+            [],
+            [
+                'impersonation_id' => $impersonation->id,
+                'admin_user_id' => $impersonation->adminUserId,
+                'started_at' => $impersonation->startedAt->format('Y-m-d H:i:s'),
+            ],
+            ['admin_user_id' => \App\Application\Audit\AuditReferenceResolverInterface::USER],
+        );
 
         return null;
     }

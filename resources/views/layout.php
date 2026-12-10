@@ -92,7 +92,7 @@ $procurementGroupKeys = ['receipts', 'receipt_inbox', 'purchase_orders', 'subren
 $procurementChildren = [
     ['key' => 'receipts', 'label' => t('nav.receipts'), 'href' => '/belege'],
     ['key' => 'purchase_orders', 'label' => t('nav.purchase_orders'), 'href' => '/bestellungen'],
-    // Subrentals (migration 195): own permission, filtered below
+    // Subrentals (migration 198): own permission, filtered below
     ['key' => 'subrentals', 'label' => t('nav.subrentals'), 'href' => '/fremdanmietungen'],
 ];
 $isProcurementGroupActive = in_array($activeNav, $procurementGroupKeys, true) || $activeNav === 'receipt_inbox';
@@ -152,6 +152,8 @@ $fleetChildren = array_values(array_filter([
 ]));
 $isFleetGroupActive = in_array($activeNav, ['logbook', 'vehicles'], true);
 $isAdmin = $currentUser?->has(Permission::Administration) ?? false;
+// Audit log (migration 195): own permission, also for non-administrators (e.g. bookkeeping).
+$canAuditLog = $currentUser?->has(Permission::Aenderungsprotokoll) ?? false;
 // Eigener Menüpunkt "Prüfungen" für Benutzer mit diesem Recht, aber ohne
 // Artikelverwaltung (sonst steht er im Menü "Artikel").
 $canInspections = $currentUser !== null && !$canArticles && $currentUser->has(Permission::Pruefungen);
@@ -704,6 +706,10 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
           <a href="/profil/passwort" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.change_password')) ?></a>
           <a href="/profil/darstellung" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.display')) ?></a>
           <a href="/profil/dashboard" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.dashboard_settings')) ?></a>
+          <?php if ($canAuditLog): ?>
+            <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+            <a href="/aenderungsprotokoll" class="block px-3 py-2 text-sm <?= $activeNav === 'audit-log' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800' ?>"><?= e(t('nav.audit_log')) ?></a>
+          <?php endif; ?>
           <?php if ($isAdmin): ?>
             <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
             <a href="/berichte/einnahmen-ausgaben" class="block px-3 py-2 text-sm <?= $activeNav === 'reports' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800' ?>"><?= e(t('nav.reports')) ?></a>
@@ -766,6 +772,10 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
             <a href="/profil/passwort" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.change_password')) ?></a>
             <a href="/profil/darstellung" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.display')) ?></a>
             <a href="/profil/dashboard" class="block px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800"><?= e(t('nav.dashboard_settings')) ?></a>
+            <?php if ($canAuditLog): ?>
+              <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+              <a href="/aenderungsprotokoll" class="block px-3 py-2 text-sm <?= $activeNav === 'audit-log' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800' ?>"><?= e(t('nav.audit_log')) ?></a>
+            <?php endif; ?>
             <?php if ($isAdmin): ?>
               <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
               <a href="/berichte/einnahmen-ausgaben" class="block px-3 py-2 text-sm <?= $activeNav === 'reports' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800' ?>"><?= e(t('nav.reports')) ?></a>

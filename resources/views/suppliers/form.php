@@ -134,3 +134,11 @@ $selectedType = $val('type', $supplier?->type->value) ?: SupplierType::Kauf->val
     <?php endif; ?>
 </section>
 <?php endif; ?>
+<?php
+// "Verlauf": audit log of this record (migration 195).
+if (($editingId ?? null) !== null) {
+    $auditEntityType = \App\Domain\Audit\AuditEntityType::SUPPLIER;
+    $auditEntityId = $editingId;
+    require __DIR__ . '/../partials/audit_history.php';
+}
+?>

@@ -7,7 +7,7 @@ namespace App\Domain\Subrental;
 use DateTimeImmutable;
 
 /**
- * Subrental ("Fremdanmietung", migration 195): an order at a supplier for
+ * Subrental ("Fremdanmietung", migration 198): an order at a supplier for
  * material we rent from a third party (not a partner instance) for a
  * period. Positions live in SubrentalItem.
  *

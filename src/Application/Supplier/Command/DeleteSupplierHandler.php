@@ -14,7 +14,7 @@ final class DeleteSupplierHandler implements CommandHandlerInterface
 {
     public function __construct(
         private readonly SupplierRepositoryInterface $suppliers,
-        // Subrentals (migration 195) reference the supplier (FK RESTRICT).
+        // Subrentals (migration 198) reference the supplier (FK RESTRICT).
         private readonly ?\App\Domain\Subrental\SubrentalRepositoryInterface $subrentals = null,
     ) {
     }

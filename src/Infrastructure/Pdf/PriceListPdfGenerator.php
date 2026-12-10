@@ -209,8 +209,8 @@ final class PriceListPdfGenerator
         // Logo rechts oben (per Layout-Editor verschiebbar, Element "logo").
         $logoBottomY = null;
         if (!$continuation && $logoJpeg !== null) {
-            [$logoWidth, $logoHeight] = $this->fitBox($logoJpeg, self::LOGO_MAX_WIDTH, self::LOGO_MAX_HEIGHT);
             $logoOverride = $layout?->get('logo');
+            [$logoWidth, $logoHeight] = HeaderFrames::logoSize($this->fitBox($logoJpeg, self::LOGO_MAX_WIDTH, self::LOGO_MAX_HEIGHT), $logoOverride);
             if ($logoOverride !== null) {
                 $logoPoint = $logoOverride->toPdfPoint($pageHeight);
                 $logoX = $logoPoint['x'];

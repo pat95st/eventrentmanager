@@ -176,7 +176,7 @@ final class SupplierController
             'errors' => $errors,
             'old' => $old,
             'editingId' => $editingId,
-            // Subrentals of this supplier (migration 195), only for users with that permission.
+            // Subrentals of this supplier (migration 198), only for users with that permission.
             'subrentals' => $supplier !== null && (CurrentUser::get()?->has(\App\Domain\User\Permission::Fremdanmietungen) ?? false)
                 ? $this->queries->ask(new \App\Application\Subrental\Query\ListSubrentalsForSupplier($supplier->id))
                 : null,

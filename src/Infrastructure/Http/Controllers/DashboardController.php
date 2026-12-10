@@ -51,6 +51,7 @@ final class DashboardController
         private readonly RentalRepositoryInterface $rentals,
         private readonly InvoiceRepositoryInterface $invoices,
         private readonly CustomerRepositoryInterface $customers,
+        private readonly ?\App\Domain\Audit\AuditLogRepositoryInterface $auditLog = null,
     ) {
     }
 
@@ -101,7 +102,28 @@ final class DashboardController
             'sections' => $sections,
             'charts' => $charts,
             'schedule' => $schedule,
+            'auditAlert' => $this->auditAlert($user),
         ], activeNav: 'dashboard', title: t('dashboard.title'));
+    }
+
+    /**
+     * Newest hash chain check of the audit log if it failed (decision F22),
+     * for users with the permission "Änderungsprotokoll einsehen".
+     */
+    private function auditAlert(?\App\Domain\User\User $user): ?\App\Domain\Audit\AuditCheckResult
+    {
+        if ($this->auditLog === null || $user === null || !$user->has(\App\Domain\User\Permission::Aenderungsprotokoll)) {
+            return null;
+        }
+        try {
+            $check = $this->auditLog->latestCheck();
+        } catch (\Throwable $e) {
+            error_log('Dashboard audit log check: ' . $e->getMessage());
+
+            return null;
+        }
+
+        return $check !== null && !$check->ok ? $check : null;
     }
 
     /**
@@ -338,7 +360,7 @@ final class DashboardController
         return ['count' => count($overviews), 'items' => $items, 'href' => '/kautionen?status=to_refund'];
     }
 
-    /** Subrentals (migration 195): returns to suppliers due soon or overdue. */
+    /** Subrentals (migration 198): returns to suppliers due soon or overdue. */
     private function subrentalReturnsDue(): array
     {
         $entries = $this->queries->ask(new \App\Application\Subrental\Query\ListSubrentalReturnsDue());

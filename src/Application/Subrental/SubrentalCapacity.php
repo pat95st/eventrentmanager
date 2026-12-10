@@ -10,7 +10,7 @@ use App\Domain\Subrental\SubrentalRepositoryInterface;
 use DateTimeImmutable;
 
 /**
- * Foreign (subrented) quantities of articles (migration 195): active
+ * Foreign (subrented) quantities of articles (migration 198): active
  * subrentals (ordered, received, returned, completed) count with the
  * ordered quantity of their article positions for every day of their
  * rental period (rent_from to rent_until). Drafts and cancelled

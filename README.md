@@ -98,7 +98,7 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   sonst Freigabe), SumUp belastet und erstattet über die Schnittstelle.
   Hinweis bzw. Sperre auf der Ausgabe-Checkliste, Hinweis auf Angebot,
   Auftragsbestätigung und Ladeliste. Eine Kaution ist kein Umsatz.
-- **Fremdanmietungen** (Migration 195, Menü „Einkauf“ → „Fremdanmietungen“,
+- **Fremdanmietungen** (Migration 198, Menü „Einkauf“ → „Fremdanmietungen“,
   Recht „Fremdanmietungen“): Material bei Dritten anmieten, die keine
   Partner-Instanz sind. Bestellung beim Lieferanten (Lieferanten der Art
   „Zumietung“ zuerst) mit Mietzeitraum, „Rückgabe bis“ (Datum und Uhrzeit),
@@ -729,7 +729,7 @@ den Installer):**
    0 7 * * * /usr/bin/php /pfad/zum/projekt/bin/send-inspection-digest.php >> /pfad/zum/projekt/storage/logs/inspection-digest.log 2>&1
    ```
 
-   **Rückgaben an Lieferanten per Cronjob (nach Migration 195):** erinnert
+   **Rückgaben an Lieferanten per Cronjob (nach Migration 198):** erinnert
    alle aktiven Benutzer mit dem Recht „Fremdanmietungen“ per E-Mail (und
    optional Push) an fällige Rückgaben von fremd angemietetem Material und
    warnt einmal bei überschrittener Frist. Der Vorlauf in Tagen steht unter
@@ -765,6 +765,17 @@ den Installer):**
    Jeder Lauf wird in `backup_runs` protokolliert und auf der Seite
    angezeigt. Mit `--force` läuft die Sicherung auch bei deaktivierter
    Einstellung.
+
+   **Änderungsprotokoll prüfen und bereinigen (nach Migration 195):**
+   prüft täglich die Hash-Kette des Änderungsprotokolls, löscht Einträge
+   nach Ablauf der Aufbewahrungsfrist von 10 Jahren und benachrichtigt bei
+   einer Unstimmigkeit alle Benutzer mit dem Recht „Änderungsprotokoll
+   einsehen“ per E-Mail (Details: `docs/aenderungsprotokoll.md`).
+   `--verify` bzw. `--no-purge` prüft nur, ohne zu bereinigen:
+
+   ```
+   45 3 * * * /usr/bin/php /pfad/zum/projekt/bin/audit-log.php >> /pfad/zum/projekt/storage/logs/audit-log.log 2>&1
+   ```
 
    Ein bequemer Weg, offene Migrationen zu finden: die Namen der bereits
    angelegten Tabellen mit `SHOW TABLES;` gegen die obige Liste abgleichen,

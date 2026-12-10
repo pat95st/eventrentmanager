@@ -184,6 +184,8 @@ final class InvoiceController
             'onlinePayments' => $this->paymentLinks !== null && $detail->invoice->isFinalized()
                 ? $this->queries->ask(new \App\Application\OnlinePayment\Query\GetInvoiceOnlinePayments($id))
                 : [],
+            // "Verlauf": audit log of this invoice (migration 195).
+            'auditHistory' => $this->queries->ask(new \App\Application\Audit\Query\GetAuditHistory(\App\Domain\Audit\AuditEntityType::INVOICE, $id)),
         ], activeNav: 'invoices', title: t('invoices.page_title.detail'));
     }
 

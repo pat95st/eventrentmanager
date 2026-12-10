@@ -117,7 +117,7 @@ $rows = $detail->orderedRows();
     </div>
 </div>
 
-<?php $directBilled = \App\Infrastructure\Http\SubrentalLookup::directBilledMaterial($offer->convertedRentalId ?? $offer->sourceRentalId); /* Subrentals (migration 195) */ ?>
+<?php $directBilled = \App\Infrastructure\Http\SubrentalLookup::directBilledMaterial($offer->convertedRentalId ?? $offer->sourceRentalId); /* Subrentals (migration 198) */ ?>
 <?php if ($directBilled !== []): ?>
     <div class="mb-6 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700">
         <p class="font-medium"><?= e(t('subrentals.direct_billing.offer_warning')) ?></p>
@@ -369,3 +369,10 @@ require __DIR__ . '/../partials/travel_cost_panel.php';
     </div>
 </div>
 <?php endif; ?>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+$auditEntityType = \App\Domain\Audit\AuditEntityType::OFFER;
+$auditEntityId = $detail->offer->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

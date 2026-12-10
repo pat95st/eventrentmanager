@@ -65,7 +65,7 @@ use Tests\Support\Fakes\InMemoryRentalRepository;
 use Tests\Support\Fakes\InMemorySubrentalIssueRepository;
 use Tests\Support\Fakes\InMemorySubrentalRepository;
 
-/** Subrentals (migration 195): orders of material from third-party suppliers. */
+/** Subrentals (migration 198): orders of material from third-party suppliers. */
 final class SubrentalModuleTest extends Unit
 {
     private InMemorySubrentalRepository $subrentals;

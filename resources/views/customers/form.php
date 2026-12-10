@@ -335,3 +335,12 @@ $selectedType = $val('type', $customer?->type->value) ?: CustomerType::Privat->v
     EXISTING_CONTACTS.forEach(function (contact) { addContactRow(contact); });
   })();
 </script>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+if (($editingId ?? null) !== null) {
+    $auditEntityType = \App\Domain\Audit\AuditEntityType::CUSTOMER;
+    $auditEntityId = $editingId;
+    require __DIR__ . '/../partials/audit_history.php';
+}
+?>

@@ -54,7 +54,7 @@ final class UpdateRentalItemHandler implements CommandHandlerInterface
             ]);
         }
 
-        // Subrentals (migration 195): planning more than the own stock is allowed
+        // Subrentals (migration 198): planning more than the own stock is allowed
         // (overbooking); the controller warns and offers to subrent the shortage.
 
         $item->quantity = $quantity;

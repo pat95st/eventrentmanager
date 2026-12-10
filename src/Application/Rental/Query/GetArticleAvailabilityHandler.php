@@ -60,7 +60,7 @@ final class GetArticleAvailabilityHandler implements QueryHandlerInterface
             }
         }
 
-        // Subrentals (migration 195): foreign quantity per day, shown separately.
+        // Subrentals (migration 198): foreign quantity per day, shown separately.
         $foreignByDay = $this->subrentalCapacity?->foreignByDay($query->articleId, $from, $to) ?? [];
 
         return new ArticleAvailability($total, $reservedByDay, $foreignByDay);

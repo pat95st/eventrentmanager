@@ -50,7 +50,7 @@ foreach ($chart->columns as $i => $_) {
             <p class="font-bold text-slate-900 dark:text-slate-100" style="font-size:1.75rem;line-height:2.25rem;overflow-wrap:anywhere"><?= e($chart->headline) ?></p>
             <p class="text-sm text-slate-500 dark:text-slate-400"><?= e($chart->headlineCaption) ?></p>
         </div>
-        <?php if (\App\Infrastructure\Http\Auth\CurrentUser::get()?->has(\App\Domain\User\Permission::Fremdanmietungen)): /* migration 195 */ ?>
+        <?php if (\App\Infrastructure\Http\Auth\CurrentUser::get()?->has(\App\Domain\User\Permission::Fremdanmietungen)): /* migration 198 */ ?>
             <div class="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                 <h2 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Auswertungen</h2>
                 <a href="/fremdanmietungen/auswertung" class="text-sm text-brand-600 hover:underline dark:text-brand-400">Häufig fremd angemietete Artikel</a>

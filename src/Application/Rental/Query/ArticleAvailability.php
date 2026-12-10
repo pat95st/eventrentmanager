@@ -12,7 +12,7 @@ final class ArticleAvailability
 {
     /**
      * @param array<string, int> $reservedByDay 'Y-m-d' => Summe der an diesem Tag verplanten Menge
-     * @param array<string, int> $foreignByDay 'Y-m-d' => subrented (foreign) quantity on that day (migration 195);
+     * @param array<string, int> $foreignByDay 'Y-m-d' => subrented (foreign) quantity on that day (migration 198);
      *        $totalInventory stays the own stock (partner pool and API keep using only the own stock)
      */
     public function __construct(

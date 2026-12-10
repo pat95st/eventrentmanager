@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Tests\Support\Fakes;
 
 use App\Domain\Invoice\Invoice;
+use App\Domain\Invoice\InvoiceItem;
 use App\Domain\Invoice\InvoiceRepositoryInterface;
 use App\Domain\Invoice\InvoiceStatus;
 use DateTimeImmutable;
 
-/** Minimal in-memory invoice repository: only the header data, positions are not stored. */
+/** Minimal in-memory invoice repository: header data and rental items; other positions are not stored. */
 final class InMemoryInvoiceRepository implements InvoiceRepositoryInterface
 {
     /** @var array<string, Invoice> */
     public array $invoices = [];
+    /** @var array<string, list<InvoiceItem>> */
+    public array $items = [];
 
     public function save(Invoice $invoice): void
     {
@@ -53,16 +56,17 @@ final class InMemoryInvoiceRepository implements InvoiceRepositoryInterface
 
     public function delete(string $id): void
     {
-        unset($this->invoices[$id]);
+        unset($this->invoices[$id], $this->items[$id]);
     }
 
     public function findItemsByInvoice(string $invoiceId): array
     {
-        return [];
+        return $this->items[$invoiceId] ?? [];
     }
 
     public function replaceItems(string $invoiceId, array $items): void
     {
+        $this->items[$invoiceId] = array_values($items);
     }
 
     public function findLaborItemsByInvoice(string $invoiceId): array

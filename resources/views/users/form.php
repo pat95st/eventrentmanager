@@ -204,3 +204,12 @@ $techTelegram = (string) $val('technician_telegram', $technicianProfile?->telegr
         <a href="/benutzer" class="text-sm text-slate-500 hover:underline dark:text-slate-400">Abbrechen</a>
     </div>
 </form>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+if (($editingId ?? null) !== null) {
+    $auditEntityType = \App\Domain\Audit\AuditEntityType::USER;
+    $auditEntityId = $editingId;
+    require __DIR__ . '/../partials/audit_history.php';
+}
+?>

@@ -453,108 +453,95 @@ final class InvoicePdfGenerator
         // Falzen unabhängig vom Inhalt ist (siehe Klassen-Doc).
         $this->drawFoldMarks($writer, $pageHeight);
 
+        // Header frames (see HeaderFrames): every block is drawn at its own
+        // position from the layout editor or at its default; the body starts
+        // below the lowest block.
+        $frames = new HeaderFrames($pageHeight);
+
         if ($logoJpeg !== null && $logoBox !== null) {
-            // Logo-Position: per visuellem Editor überschreibbar (siehe
-            // App\Domain\Settings\PdfLayout), sonst wie bisher links/rechts
-            // oben laut PdfDesignSettings (keine Kollision mit der
-            // Fensterkuvert-Adresszone).
             $logoOverride = $layout?->get('logo');
-            if ($logoOverride !== null) {
-                $logoPoint = $logoOverride->toPdfPoint($pageHeight);
-                $writer->image($logoJpeg, $logoPoint['x'], $logoPoint['y'] - $logoBox[1], $logoBox[0], $logoBox[1]);
-            } else {
-                $logoX = $pdfDesignSettings?->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT
-                    ? self::MARGIN
-                    : $pageWidth - self::MARGIN - $logoBox[0];
-                $writer->image(
-                    $logoJpeg,
-                    $logoX,
-                    $pageHeight - self::MARGIN - $logoBox[1],
-                    $logoBox[0],
-                    $logoBox[1]
-                );
-            }
+            [$logoWidth, $logoHeight] = HeaderFrames::logoSize($logoBox, $logoOverride);
+            $logoX = $pdfDesignSettings?->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT
+                ? self::MARGIN
+                : $pageWidth - self::MARGIN - $logoWidth;
+            $logoPoint = HeaderFrames::point($logoOverride, $logoX, $pageHeight - self::MARGIN, $pageHeight);
+            $writer->image($logoJpeg, $logoPoint['x'], $logoPoint['y'] - $logoHeight, $logoWidth, $logoHeight);
+            $frames->occupy($logoPoint['y'] - $logoHeight);
         }
 
-        // Fensterkuvert-Adresszone: NUR auf der ersten Seite (kein
-        // Kuvertfenster für Folgeseiten relevant, siehe Klassen-Doc).
-        if (!$continuation) {
-            $this->drawWindowEnvelopeAddress($writer, $detail, $companySettings, $pageHeight, $layout);
-        }
+        // Page number: its own frame, on every page.
+        $pageNumberOverride = $layout?->get('page_number');
+        $pageNumberPoint = HeaderFrames::point($pageNumberOverride, $pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - 60, $pageHeight);
+        $writer->text($pageNumberPoint['x'], $pageNumberPoint['y'], 'Seite ' . $pageNumber, $pageNumberOverride?->fontSize ?? 8.0);
 
-        // ENTSCHEIDUNG (Kollisionsvermeidung Fensterkuvert-Zone vs.
-        // Kopfdatenblock): die Fensterzone (y=45-90mm von oben, linke
-        // Seite) hat Vorrang — auf Seite 1 beginnt der Titel/Kopfdatenblock
-        // daher erst UNTERHALB von y=90mm; auf Folgeseiten (kein
-        // Kuvertfenster relevant) wie bisher direkt unter dem oberen Rand.
-        // Das Logo (oben rechts) bleibt unverändert, da es die linke
-        // Fensterzone horizontal nicht überschneidet.
-        $y = $continuation
-            ? $pageHeight - self::MARGIN
-            : $pageHeight - (self::WINDOW_ZONE_BOTTOM_MM * self::MM_TO_PT) - 10.0;
-
-        $titleOverride = !$continuation ? $layout?->get('title') : null;
-        $titleX = self::MARGIN;
-        if ($titleOverride !== null) {
-            $titlePoint = $titleOverride->toPdfPoint($pageHeight);
-            $titleX = $titlePoint['x'];
-            $y = $titlePoint['y'];
-        }
+        $accent = $pdfDesignSettings?->accentColorPdfString() ?? '0 0 0';
         $baseTitle = $detail->invoice->kind->label(); // "Rechnung" or "Schadensabrechnung" (migration 192)
-        $title = $continuation ? $baseTitle . ' (Fortsetzung)' : $baseTitle;
-        $titleFontSize = $titleOverride?->fontSize ?? 18.0;
-        $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titleX, $y - 4, $title, $titleFontSize, true, color: $pdfDesignSettings?->accentColorPdfString() ?? '0 0 0');
-        $y -= 24;
 
-        if (!$detail->invoice->isFinalized()) {
-            $writer->text(self::MARGIN, $y, 'ENTWURF – noch keine Rechnungsnummer vergeben', 10, true);
-            $y -= 16;
+        if ($continuation) {
+            $y = $pageHeight - self::MARGIN;
+            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, self::MARGIN, $y - 4, $baseTitle . ' (Fortsetzung)', 18.0, true, color: $accent);
+            $y -= 24;
+            if (!$detail->invoice->isFinalized()) {
+                $writer->text(self::MARGIN, $y, 'ENTWURF – noch keine Rechnungsnummer vergeben', 10, true);
+                $y -= 16;
+            } else {
+                $y -= 6;
+            }
         } else {
-            $y -= 6;
-        }
+            // Fensterkuvert-Adresszone: NUR auf der ersten Seite.
+            $frames->occupy($this->drawWindowEnvelopeAddress($writer, $detail, $companySettings, $pageHeight, $layout));
 
-        if (!$continuation) {
+            // Default: title below the window zone (y = 90 mm from the top).
+            $defaultTitleY = $pageHeight - (self::WINDOW_ZONE_BOTTOM_MM * self::MM_TO_PT) - 10.0;
+            $titleOverride = $layout?->get('title');
+            $titlePoint = HeaderFrames::point($titleOverride, self::MARGIN, $defaultTitleY, $pageHeight);
+            $titleFontSize = $titleOverride?->fontSize ?? 18.0;
+            $writer->textInRole(SimplePdfWriter::ROLE_HEADING, $titlePoint['x'], $titlePoint['y'] - 4, $baseTitle, $titleFontSize, true, color: $accent);
+            $frames->occupyText($titlePoint['y'] - 4, $titleFontSize);
+
+            // The draft notice belongs to the title frame.
+            $draft = !$detail->invoice->isFinalized();
+            if ($draft) {
+                $writer->text($titlePoint['x'], $titlePoint['y'] - 24, 'ENTWURF – noch keine Rechnungsnummer vergeben', 10, true);
+                $frames->occupyText($titlePoint['y'] - 24, 10);
+            }
+
             $infoLinesOverride = $layout?->get('info_lines');
-            $infoLinesX = self::MARGIN;
-            $infoLinesFontSize = 10.0;
-            if ($infoLinesOverride !== null) {
-                $infoPoint = $infoLinesOverride->toPdfPoint($pageHeight);
-                $infoLinesX = $infoPoint['x'];
-                $y = $infoPoint['y'];
-                $infoLinesFontSize = $infoLinesOverride->fontSize ?? 10.0;
+            $infoPoint = HeaderFrames::point($infoLinesOverride, self::MARGIN, $defaultTitleY - ($draft ? 40.0 : 30.0), $pageHeight);
+            $infoLinesFontSize = $infoLinesOverride?->fontSize ?? 10.0;
+            $infoY = $infoPoint['y'];
+            foreach (HeaderFrames::wrapLines($writer, $this->buildInvoiceInfoLines($detail, $invoiceSettings), $infoLinesOverride?->widthPt(), $infoLinesFontSize) as $line) {
+                $writer->text($infoPoint['x'], $infoY, $line, $infoLinesFontSize);
+                $frames->occupyText($infoY, $infoLinesFontSize);
+                $infoY -= 14;
             }
-
-            foreach ($this->buildInvoiceInfoLines($detail, $invoiceSettings) as $line) {
-                $writer->text($infoLinesX, $y, $line, $infoLinesFontSize);
-                $y -= 14;
-            }
-
             $taxIdLine = $this->buildTaxIdLine($invoiceSettings);
             if ($taxIdLine !== null) {
-                $writer->text($infoLinesX, $y, $taxIdLine, 7.5);
-                $y -= 12;
+                foreach (HeaderFrames::wrapLines($writer, [$taxIdLine], $infoLinesOverride?->widthPt(), 7.5) as $line) {
+                    $writer->text($infoPoint['x'], $infoY, $line, 7.5);
+                    $frames->occupyText($infoY, 7.5);
+                    $infoY -= 10;
+                }
             }
 
-            // Kein Seitenumbruch-Callback für den Einleitungstext, siehe
-            // OfferPdfGenerator für die identische Begründung.
+            // Body: starts below the lowest header frame.
+            $y = $frames->lowestY() - 11.5;
+
+            // Kein Seitenumbruch-Callback für den Einleitungstext (bei sehr
+            // langen Texten kann er in die Positionstabelle laufen, siehe
+            // RichTextPdfRenderer-Klassendoc).
             $introBlocks = $this->richTextRenderer->parse($this->introTexts?->applyToHtml($invoicePdfSettings?->introHtml, $detail->customer, $detail->contact, $detail->invoice->invoiceNumber) ?? $invoicePdfSettings?->introHtml);
             if ($introBlocks !== []) {
                 $introOverride = $layout?->get('intro_text');
-                $introX = self::MARGIN;
-                $introWidth = $pageWidth - 2 * self::MARGIN;
                 if ($introOverride !== null) {
                     $introPoint = $introOverride->toPdfPoint($pageHeight);
-                    $introX = $introPoint['x'];
-                    $y = $introPoint['y'];
-                    $introWidth = $introOverride->widthPt() ?? $introWidth;
+                    $introEnd = $this->richTextRenderer->render($writer, $introBlocks, $introPoint['x'], $introPoint['y'], $introOverride->widthPt() ?? $pageWidth - 2 * self::MARGIN, self::MARGIN + 60);
+                    $y = min($y, $introEnd);
                 } else {
-                    $y -= 6;
+                    $y = $this->richTextRenderer->render($writer, $introBlocks, self::MARGIN, $y - 6, $pageWidth - 2 * self::MARGIN, self::MARGIN + 60);
                 }
-                $y = $this->richTextRenderer->render($writer, $introBlocks, $introX, $y, $introWidth, self::MARGIN + 60);
             }
         }
-
-        $writer->text($pageWidth - self::MARGIN - 50, $pageHeight - self::MARGIN - 60, 'Seite ' . $pageNumber, 8);
 
         $y -= 6;
         $writer->line(self::MARGIN, $y, $pageWidth - self::MARGIN, $y, 1.0, $pdfDesignSettings?->accentColorLinePdfString() ?? '0.4 0.4 0.4');
@@ -629,7 +616,7 @@ final class InvoicePdfGenerator
      * Kundenadressblock. Bei fehlenden Adressdaten wird die jeweilige
      * Zeile/der jeweilige Teil einfach weggelassen statt abzustürzen.
      */
-    private function drawWindowEnvelopeAddress(SimplePdfWriter $writer, InvoiceDetail $detail, CompanySettings $companySettings, float $pageHeight, ?PdfLayoutSettings $layout = null): void
+    private function drawWindowEnvelopeAddress(SimplePdfWriter $writer, InvoiceDetail $detail, CompanySettings $companySettings, float $pageHeight, ?PdfLayoutSettings $layout = null): float
     {
         $zoneX = self::WINDOW_ZONE_LEFT_MM * self::MM_TO_PT;
         $zoneTopY = $pageHeight - (self::WINDOW_ZONE_TOP_MM * self::MM_TO_PT);
@@ -672,11 +659,15 @@ final class InvoicePdfGenerator
         }
 
         $y = $addressY;
+        $lowestY = $returnLine !== null ? $returnY - 2.0 : $addressY;
 
         foreach ($this->buildCustomerAddressLines($detail->customer, $detail->contact) as $line) {
             $writer->text($addressX, $y, $line, $addressFontSize);
+            $lowestY = min($lowestY, $y - $addressFontSize * HeaderFrames::DESCENT);
             $y -= 12.5;
         }
+
+        return $lowestY;
     }
 
     /** Einzeilige Rücksendeangabe "Firma, Straße, PLZ Ort" — fehlende Teile werden übersprungen, NULL bei komplett fehlender Adresse. */

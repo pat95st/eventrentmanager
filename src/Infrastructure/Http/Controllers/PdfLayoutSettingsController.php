@@ -16,6 +16,7 @@ use App\Domain\Settings\DocumentFooterSettingsRepositoryInterface;
 use App\Domain\Settings\PdfDesignSettings;
 use App\Domain\Settings\PdfLayout\PdfDocumentType;
 use App\Domain\Settings\PdfLayout\PdfLayoutBlueprint;
+use App\Infrastructure\Http\CompanyBranding;
 use App\Infrastructure\Http\Flash;
 use App\Infrastructure\Http\Pagination;
 use App\Infrastructure\Pdf\DocumentFooter;
@@ -64,8 +65,23 @@ final class PdfLayoutSettingsController
         assert($design instanceof PdfDesignSettings);
         $footer = $this->footerSettings->get();
 
+        $values = $this->documentFooter->placeholderValues();
+        $join = static fn (array $parts, string $glue) => implode($glue, array_filter(array_map(static fn ($v) => trim((string) $v), $parts), static fn (string $v) => $v !== ''));
+
         echo View::page('settings/pdf-layout-editor', [
             'documentType' => $documentType,
+            'marginMm' => PdfLayoutBlueprint::marginMmFor($documentType),
+            // Content for the WYSIWYG preview of the blocks.
+            'sample' => [
+                'logoUrl' => CompanyBranding::logoUrl(),
+                'logoLeft' => $design->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT,
+                'accent' => sprintf('#%02x%02x%02x', $design->accentColorR, $design->accentColorG, $design->accentColorB),
+                'returnLine' => $join([$values['firmenname'] ?? null, $values['strasse'] ?? null, $join([$values['plz'] ?? null, $values['ort'] ?? null], ' ')], ', '),
+                'taxLine' => $join([
+                    ($values['steuernummer'] ?? '') !== '' && $values['steuernummer'] !== null ? 'Steuernummer: ' . $values['steuernummer'] : null,
+                    ($values['ust_id'] ?? '') !== '' && $values['ust_id'] !== null ? 'USt-IdNr.: ' . $values['ust_id'] : null,
+                ], '   '),
+            ],
             'elements' => PdfLayoutBlueprint::elementsFor($documentType, $design->logoPosition === PdfDesignSettings::LOGO_POSITION_LEFT),
             'settings' => $this->queries->ask(new GetPdfLayoutSettings($documentType)),
             'errors' => $errors,

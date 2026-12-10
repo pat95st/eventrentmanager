@@ -21,6 +21,7 @@ final class ConfirmCatalog
     private const ENTRIES = [
         // Veranstaltungen
         'rentals.issue.undo' => ['Veranstaltungen', 'Ausgabe rückgängig machen', false],
+        'subrentals.issue.undo' => ['Veranstaltungen', 'Ausgabe von Fremdmaterial rückgängig machen', false],
         'rentals.create_invoice' => ['Veranstaltungen', 'Rechnung aus Veranstaltung erstellen', false],
         'rentals.delete' => ['Veranstaltungen', 'Veranstaltung löschen', false],
         'rentals.bundle.delete' => ['Veranstaltungen', 'Gebuchtes Bundle entfernen', false],
@@ -108,6 +109,11 @@ final class ConfirmCatalog
         'purchase_orders.mark_ordered' => ['Dokumente & Buchhaltung', 'Bestellung als bestellt markieren', false],
         'purchase_orders.delete' => ['Dokumente & Buchhaltung', 'Bestellung löschen', false],
         'purchase_orders.cancel' => ['Dokumente & Buchhaltung', 'Bestellung stornieren', false],
+        'subrentals.receive_all' => ['Dokumente & Buchhaltung', 'Erhalt einer ganzen Fremdanmietung buchen', false],
+        'subrentals.return_all' => ['Dokumente & Buchhaltung', 'Rückgabe einer ganzen Fremdanmietung an den Lieferanten buchen', false],
+        'subrentals.item.return_outstanding' => ['Dokumente & Buchhaltung', 'Fremdmaterial zurückgeben, obwohl noch Stück beim Kunden sind', true],
+        'subrentals.cancel' => ['Dokumente & Buchhaltung', 'Fremdanmietung stornieren', false],
+        'subrentals.delete' => ['Dokumente & Buchhaltung', 'Fremdanmietung löschen', false],
         'accounts.transaction.delete' => ['Dokumente & Buchhaltung', 'Kontobuchung löschen', false],
         // Minutenprogramme & Veranstaltungs-Audio
         'event_audio.file.delete' => ['Minutenprogramme & Veranstaltungs-Audio', 'Audio-Datei löschen', false],

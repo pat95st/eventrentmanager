@@ -32,6 +32,8 @@ enum MailCategory: string
     case DatevExport = 'datev_export';
     case StorageFolderShare = 'storage_folder_share';
     case InspectionNotification = 'inspection_notification';
+    case SubrentalOrder = 'subrental_order';
+    case SubrentalReminder = 'subrental_reminder';
 
     public function label(): string
     {
@@ -54,6 +56,8 @@ enum MailCategory: string
             self::DatevExport => 'DATEV-Export an den Steuerberater',
             self::StorageFolderShare => 'Ordner-Freigabe an den Kunden',
             self::InspectionNotification => 'Prüfungen: nicht bestanden und Wochenübersicht',
+            self::SubrentalOrder => 'Fremdanmietung: Bestellung an den Lieferanten',
+            self::SubrentalReminder => 'Fremdanmietung: Rückgabe an den Lieferanten fällig',
         };
     }
 }

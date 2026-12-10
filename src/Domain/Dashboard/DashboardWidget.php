@@ -30,6 +30,7 @@ enum DashboardWidget: string
     case OpenRma = 'open_rma';
     case DamagesToAssess = 'damages_to_assess';
     case DepositsToRefund = 'deposits_to_refund';
+    case SubrentalReturnsDue = 'subrental_returns_due';
     case IncomeExpense = 'income_expense';
 
     public function label(): string
@@ -45,6 +46,7 @@ enum DashboardWidget: string
             self::OpenRma => 'Offene RMA-Vorgänge',
             self::DamagesToAssess => 'Schäden zu bewerten',
             self::DepositsToRefund => 'Kautionen zu erstatten',
+            self::SubrentalReturnsDue => 'Rückgaben an Lieferanten',
             self::IncomeExpense => 'Einnahmen & Ausgaben (dieser Monat)',
         };
     }
@@ -62,6 +64,7 @@ enum DashboardWidget: string
             self::ReceiptInbox => 'Anzahl noch nicht zugeordneter Belege im Posteingang.',
             self::OpenRma => 'RMA-Vorgänge, die noch nicht als "Abgeschlossen" markiert sind.',
             self::DamagesToAssess => 'Gemeldete Schäden, für die Haftung und Kosten noch festzulegen sind.',
+            self::SubrentalReturnsDue => 'Fremdangemietetes Material, dessen Rückgabefrist beim Lieferanten bald erreicht oder bereits überschritten ist.',
             self::DepositsToRefund => 'Kautionen von Veranstaltungen, deren Material vollständig zurück ist, die aber noch nicht erstattet oder verrechnet sind.',
             self::IncomeExpense => 'Einnahmen, Ausgaben und Saldo des aktuellen Kalendermonats.',
         };
@@ -81,6 +84,7 @@ enum DashboardWidget: string
             self::OpenRma => Permission::Artikelverwaltung,
             self::DamagesToAssess,
             self::DepositsToRefund => Permission::KautionenSchaeden,
+            self::SubrentalReturnsDue => Permission::Fremdanmietungen,
             self::IncomeExpense => Permission::Administration,
         };
     }
@@ -99,6 +103,7 @@ enum DashboardWidget: string
             self::OpenRma,
             self::DamagesToAssess,
             self::DepositsToRefund,
+            self::SubrentalReturnsDue,
             self::IncomeExpense,
         ];
     }

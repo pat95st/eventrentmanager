@@ -88,10 +88,12 @@ $isContactsGroupActive = in_array($activeNav, $contactsGroupKeys, true);
 // "Einkauf" fasst Belege (Beleg-Posteingang) und Bestellungen unter einem
 // gemeinsamen Oberpunkt zusammen — beide gehören zum Wareneinkauf bei
 // Lieferanten und waren bisher gleichrangige, einzelne Menüpunkte.
-$procurementGroupKeys = ['receipts', 'receipt_inbox', 'purchase_orders'];
+$procurementGroupKeys = ['receipts', 'receipt_inbox', 'purchase_orders', 'subrentals'];
 $procurementChildren = [
     ['key' => 'receipts', 'label' => t('nav.receipts'), 'href' => '/belege'],
     ['key' => 'purchase_orders', 'label' => t('nav.purchase_orders'), 'href' => '/bestellungen'],
+    // Subrentals (migration 195): own permission, filtered below
+    ['key' => 'subrentals', 'label' => t('nav.subrentals'), 'href' => '/fremdanmietungen'],
 ];
 $isProcurementGroupActive = in_array($activeNav, $procurementGroupKeys, true) || $activeNav === 'receipt_inbox';
 
@@ -159,7 +161,14 @@ $canTechnicianRentals = !$canRentals && \App\Domain\Technician\TechnicianAccess:
 // (Kunden ODER Lieferanten) berechtigt ist; "Einkauf"/"Dokumente" teilen
 // sich jeweils ein einziges Recht mit allen ihren Kindpunkten (siehe oben).
 $canContacts = $canCustomers || $canArticles;
-$canProcurement = $canArticles;
+$canSubrentals = $currentUser?->has(Permission::Fremdanmietungen) ?? false;
+$canProcurement = $canArticles || $canSubrentals;
+// Users with only the subrental permission see just that entry.
+$procurementChildren = array_values(array_filter(
+    $procurementChildren,
+    static fn (array $child): bool => $child['key'] === 'subrentals' ? $canSubrentals : $canArticles,
+));
+$procurementHref = $procurementChildren[0]['href'] ?? '/belege';
 $canDocuments = $canRentals;
 // Global search (Ctrl+K): button in the header plus the dialog in
 // partials/global_search.php, for everyone who may search at least one area.
@@ -530,7 +539,7 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
         <div class="group relative">
           <a
             data-tour="nav-procurement"
-            href="/belege"
+            href="<?= e($procurementHref) ?>"
             class="relative flex items-center gap-1 rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $isProcurementGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
           >
             <?= e(t('nav.procurement')) ?>
@@ -837,7 +846,7 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
       <div data-mobile-group>
         <div class="flex items-center gap-1">
           <a
-            href="/belege"
+            href="<?= e($procurementHref) ?>"
             class="relative block min-w-0 flex-1 rounded-md px-3 py-2.5 text-sm font-medium <?= $isProcurementGroupActive ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
           ><?= e(t('nav.procurement')) ?>
             <?php if (\App\Infrastructure\Http\ReceiptInboxBadge::pendingCount() > 0): ?>

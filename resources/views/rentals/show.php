@@ -237,6 +237,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
 <?php /* Warnings first: overlaps/exclusivity, then spare fuses to pack */ ?>
 <?php require __DIR__ . '/_schedule_notes.php'; /* Exklusiv / Betriebsurlaub (Migration 130) */ ?>
 <?php require __DIR__ . '/_spare_fuses.php'; /* Ersatzsicherungen (Migration 129) */ ?>
+<?php require __DIR__ . '/_subrental_notes.php'; /* Subrentals: deadlines, direct billing, shortages (migration 195) */ ?>
 
 <?php /* Core of the event: what goes out */ ?>
 <div class="mb-6 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -367,6 +368,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
 <?php if (isset($partnerRequests)): /* Partner instances (migration 160) */ ?>
 <?= \App\Infrastructure\Http\View::render('partners/_rental-box', ['rental' => $rental, 'partnerRequests' => $partnerRequests]) ?>
 <?php endif; ?>
+<?php require __DIR__ . '/_subrentals.php'; /* Subrentals and calculation (migration 195) */ ?>
 
 <?php /* Getting there: appointments, then venue map */ ?>
 <div class="mb-6 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">

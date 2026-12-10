@@ -632,6 +632,18 @@ $receiptInboxMessageRepository = new MariadbReceiptInboxMessageRepository($pdo);
 $receiptInboxAttachmentRepository = new MariadbReceiptInboxAttachmentRepository($pdo);
 $pushSettingsRepository = new MariadbPushSettingsRepository($pdo);
 $pushSubscriptionRepository = new MariadbPushSubscriptionRepository($pdo);
+
+// Subrentals (migration 195): material rented from third-party suppliers.
+$subrentalRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalRepository($pdo);
+$subrentalIssueRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalIssueRepository($pdo);
+$subrentalSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalSettingsRepository($pdo);
+$subrentalCapacity = new \App\Application\Subrental\SubrentalCapacity($subrentalRepository);
+$subrentalReadModel = new \App\Application\Subrental\Query\SubrentalReadModel($subrentalRepository, $subrentalIssueRepository, $supplierRepository, $rentalRepository, $articleRepository, $manufacturerRepository);
+$subrentalIssueService = new \App\Application\Subrental\SubrentalIssueService($subrentalCapacity, $subrentalIssueRepository, $rentalItemRepository, $rentalIssuedItemRepository);
+$subrentalRentalNotes = new \App\Application\Subrental\SubrentalRentalNotes($subrentalRepository, $supplierRepository, $subrentalReadModel);
+$rentalShortageService = new \App\Application\Subrental\RentalShortageService($rentalRepository, $rentalItemRepository, $inventoryNumberRepository, $articleRepository, $manufacturerRepository, $subrentalCapacity);
+$subrentalOrderPdfGenerator = new \App\Infrastructure\Pdf\SubrentalOrderPdfGenerator($fileStorage);
+\App\Infrastructure\Http\SubrentalLookup::set($subrentalRepository, $subrentalIssueRepository, $subrentalReadModel, $subrentalRentalNotes, $subrentalIssueService);
 $messagingSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbMessagingSettingsRepository($pdo);
 $messageTemplateRepository = new \App\Infrastructure\Persistence\Pdo\MariadbMessageTemplateRepository($pdo);
 $messagingTemplateRenderer = new \App\Application\Messaging\MessagingTemplateRenderer($messageTemplateRepository);
@@ -818,7 +830,7 @@ foreach ([\App\Application\Cable\Command\SaveCableType::class, \App\Application\
 $digitalProtocolSettingsHandler = new \App\Application\DigitalStagebox\Command\DigitalProtocolSettingsHandler($digitalStageboxRepository, $mixingConsoleRepository);
 $commandBus->register(\App\Application\DigitalStagebox\Command\SaveDigitalProtocol::class, $digitalProtocolSettingsHandler);
 $commandBus->register(\App\Application\DigitalStagebox\Command\DeleteDigitalProtocol::class, $digitalProtocolSettingsHandler);
-$commandBus->register(\App\Application\Article\Command\DeleteArticle::class, new DeleteArticleHandler($articleRepository, $fileStorage, $caseContentItemRepository, $rentalItemRepository, $articleChannelListingRepository, $articleChannelPublisherRegistry, $articleBundleComponentRepository, $articleSetRepository));
+$commandBus->register(\App\Application\Article\Command\DeleteArticle::class, new DeleteArticleHandler($articleRepository, $fileStorage, $caseContentItemRepository, $rentalItemRepository, $articleChannelListingRepository, $articleChannelPublisherRegistry, $articleBundleComponentRepository, $articleSetRepository, $subrentalRepository));
 $commandBus->register(\App\Application\Article\Command\SetArticleActive::class, new \App\Application\Article\Command\SetArticleActiveHandler($articleRepository));
 $commandBus->register(\App\Application\Article\Command\AddArticleImage::class, new AddArticleImageHandler($articleRepository, $fileStorage, $uploadedImageOptimizer));
 $commandBus->register(\App\Application\Article\Command\DeleteArticleImage::class, new DeleteArticleImageHandler($articleRepository, $fileStorage));
@@ -956,7 +968,7 @@ $commandBus->register(\App\Application\CaseItem\Command\DeleteCaseContentItem::c
 
 $commandBus->register(\App\Application\Supplier\Command\CreateSupplier::class, new CreateSupplierHandler($supplierRepository));
 $commandBus->register(\App\Application\Supplier\Command\UpdateSupplier::class, new UpdateSupplierHandler($supplierRepository));
-$commandBus->register(\App\Application\Supplier\Command\DeleteSupplier::class, new DeleteSupplierHandler($supplierRepository));
+$commandBus->register(\App\Application\Supplier\Command\DeleteSupplier::class, new DeleteSupplierHandler($supplierRepository, $subrentalRepository));
 
 $commandBus->register(\App\Application\Vehicle\Command\CreateVehicle::class, new \App\Application\Vehicle\Command\CreateVehicleHandler($vehicleRepository, $userRepository));
 $commandBus->register(\App\Application\Vehicle\Command\UpdateVehicle::class, new \App\Application\Vehicle\Command\UpdateVehicleHandler($vehicleRepository, $userRepository));
@@ -1790,10 +1802,58 @@ $queryBus->register(\App\Application\Rental\Query\ListRentalsForArticle::class, 
     $customerRepository,
     $rentalIssuedItemRepository,
 ));
+// Subrentals (migration 195): commands and queries.
+$getSubrentalHandler = new \App\Application\Subrental\Query\GetSubrentalHandler($subrentalRepository, $subrentalIssueRepository, $subrentalReadModel, $receiptRepository);
+$commandBus->register(\App\Application\Subrental\Command\CreateSubrental::class, new \App\Application\Subrental\Command\CreateSubrentalHandler(
+    $subrentalRepository,
+    $supplierRepository,
+    $rentalRepository,
+    $articleRepository,
+    new \App\Infrastructure\Subrental\SequenceSubrentalNumberGenerator($pdo, $documentNumberSequence),
+));
+$commandBus->register(\App\Application\Subrental\Command\UpdateSubrental::class, new \App\Application\Subrental\Command\UpdateSubrentalHandler($subrentalRepository, $subrentalIssueRepository, $supplierRepository, $rentalRepository, $articleRepository));
+$commandBus->register(\App\Application\Subrental\Command\DeleteSubrental::class, new \App\Application\Subrental\Command\DeleteSubrentalHandler($subrentalRepository));
+$commandBus->register(\App\Application\Subrental\Command\MarkSubrentalOrdered::class, new \App\Application\Subrental\Command\MarkSubrentalOrderedHandler($subrentalRepository));
+$commandBus->register(\App\Application\Subrental\Command\CancelSubrental::class, new \App\Application\Subrental\Command\CancelSubrentalHandler($subrentalRepository, $subrentalIssueRepository));
+$commandBus->register(\App\Application\Subrental\Command\ReceiveSubrentalItem::class, new \App\Application\Subrental\Command\ReceiveSubrentalItemHandler($subrentalRepository));
+$commandBus->register(\App\Application\Subrental\Command\MarkSubrentalReceived::class, new \App\Application\Subrental\Command\MarkSubrentalReceivedHandler($subrentalRepository));
+$commandBus->register(\App\Application\Subrental\Command\ReturnSubrentalItemToSupplier::class, new \App\Application\Subrental\Command\ReturnSubrentalItemToSupplierHandler($subrentalRepository, $subrentalIssueRepository));
+$commandBus->register(\App\Application\Subrental\Command\MarkSubrentalReturned::class, new \App\Application\Subrental\Command\MarkSubrentalReturnedHandler($subrentalRepository, $subrentalIssueRepository));
+$commandBus->register(\App\Application\Subrental\Command\CompleteSubrental::class, new \App\Application\Subrental\Command\CompleteSubrentalHandler($subrentalRepository));
+$commandBus->register(\App\Application\Subrental\Command\LinkSubrentalReceipt::class, new \App\Application\Subrental\Command\LinkSubrentalReceiptHandler($subrentalRepository, $receiptRepository));
+$commandBus->register(\App\Application\Subrental\Command\IssueSubrentalMaterial::class, new \App\Application\Subrental\Command\IssueSubrentalMaterialHandler($rentalRepository, $subrentalIssueRepository, $subrentalIssueService));
+$commandBus->register(\App\Application\Subrental\Command\ReturnSubrentalMaterial::class, new \App\Application\Subrental\Command\ReturnSubrentalMaterialHandler($rentalRepository, $subrentalIssueRepository, $subrentalIssueService));
+$commandBus->register(\App\Application\Subrental\Command\UndoSubrentalIssue::class, new \App\Application\Subrental\Command\UndoSubrentalIssueHandler($subrentalIssueRepository));
+$commandBus->register(\App\Application\Subrental\Command\UpdateSubrentalSettings::class, new \App\Application\Subrental\Command\UpdateSubrentalSettingsHandler($subrentalSettingsRepository));
+$commandBus->register(\App\Application\Subrental\Command\EmailSubrentalOrder::class, new \App\Application\Subrental\Command\EmailSubrentalOrderHandler($getSubrentalHandler, $customerRepository, $companySettingsRepository, $subrentalOrderPdfGenerator, $mailer));
+$queryBus->register(\App\Application\Subrental\Query\ListSubrentals::class, new \App\Application\Subrental\Query\ListSubrentalsHandler($subrentalRepository, $subrentalReadModel));
+$queryBus->register(\App\Application\Subrental\Query\GetSubrental::class, $getSubrentalHandler);
+$queryBus->register(\App\Application\Subrental\Query\ListSubrentalsForRental::class, new \App\Application\Subrental\Query\ListSubrentalsForRentalHandler($subrentalRepository, $subrentalReadModel));
+$queryBus->register(\App\Application\Subrental\Query\ListSubrentalsForSupplier::class, new \App\Application\Subrental\Query\ListSubrentalsForSupplierHandler($subrentalRepository, $subrentalReadModel));
+$queryBus->register(\App\Application\Subrental\Query\GetRentalCalculation::class, new \App\Application\Subrental\Query\GetRentalCalculationHandler(
+    $subrentalRepository,
+    $subrentalReadModel,
+    new \App\Infrastructure\Subrental\PdoRentalRevenueReadModel($pdo, $getInvoiceHandler, $getOfferHandler, $invoiceSettingsRepository, $invoiceCorrectionRepository),
+));
+$queryBus->register(\App\Application\Subrental\Query\GetSubrentalReport::class, new \App\Application\Subrental\Query\GetSubrentalReportHandler($subrentalRepository, $subrentalReadModel, $articleRepository, $categoryRepository));
+$queryBus->register(\App\Application\Subrental\Query\ListSubrentalReturnsDue::class, new \App\Application\Subrental\Query\ListSubrentalReturnsDueHandler($subrentalRepository, $subrentalSettingsRepository, $subrentalReadModel));
+// Used by bin/send-subrental-reminders.php.
+$subrentalReminderSender = new \App\Application\Subrental\SubrentalReminderSender(
+    $subrentalRepository,
+    $subrentalSettingsRepository,
+    $supplierRepository,
+    $userRepository,
+    $mailer,
+    $pushSettingsRepository,
+    $pushSubscriptionRepository,
+    $localInstance,
+);
+
 $queryBus->register(\App\Application\Rental\Query\GetArticleAvailability::class, new GetArticleAvailabilityHandler(
     $inventoryNumberRepository,
     $rentalItemRepository,
     $rentalRepository,
+    $subrentalCapacity,
 ));
 $queryBus->register(\App\Application\Rental\Query\ListRentalsForVenue::class, new ListRentalsForVenueHandler(
     $rentalRepository,
@@ -1926,6 +1986,7 @@ $rackController = new \App\Infrastructure\Http\Controllers\RackController($comma
 $caseController = new CaseController($commandBus, $queryBus, $fileStorage, new \App\Infrastructure\Pdf\CasePackingListPdfGenerator($fileStorage, $richTextPdfRenderer, $articleAccessoryRepository));
 $supplierController = new SupplierController($commandBus, $queryBus);
 $purchaseOrderController = new \App\Infrastructure\Http\Controllers\PurchaseOrderController($commandBus, $queryBus, $supplierRepository);
+$subrentalController = new \App\Infrastructure\Http\Controllers\SubrentalController($commandBus, $queryBus, $supplierRepository, $rentalRepository, $customerRepository, $manufacturerRepository, $categoryRepository, $subrentalSettingsRepository, $subrentalOrderPdfGenerator, $rentalShortageService, $articleRepository);
 $salesController = new \App\Infrastructure\Http\Controllers\SalesController($queryBus);
 $vehicleController = new \App\Infrastructure\Http\Controllers\VehicleController($commandBus, $queryBus, $vehicleSettingsRepository, $userRepository);
 $vehicleSettingsController = new \App\Infrastructure\Http\Controllers\VehicleSettingsController($commandBus, $vehicleSettingsRepository);
@@ -2015,7 +2076,7 @@ $queryBus->register(\App\Application\Search\Query\GlobalSearch::class, new \App\
 ));
 $backupSettingsController = new \App\Infrastructure\Http\Controllers\BackupSettingsController($commandBus, $backupTempDirectory, $queryBus);
 
-$rentalController = new RentalController($commandBus, $queryBus, $inventoryNumberRepository, $rentalIssuedItemRepository, $venueRepository, $warehouseRepository, $packingListPdfGenerator, $rentalCustomerChecklistTokenRepository, $rentalCustomerChecklistUrlBuilder, $voucherRedemptionRepository, $legalSettingsRepository, $rentalRepository, $rentalBundleRepository, $bundleComponentResolver, $rentalBundlePlanner, setBookings: $rentalSetBookingRepository, racks: $rackRepository, powerDistributors: $powerDistributorRepository, venuePowerConnections: $venuePowerConnectionRepository, schedule: $rentalScheduleRules, rentalTechnicians: $rentalTechnicianRepository, plannedTrips: $plannedTripService, logbookEntries: $logbookEntryRepository, inspectionGate: $rentalInspectionGate);
+$rentalController = new RentalController($commandBus, $queryBus, $inventoryNumberRepository, $rentalIssuedItemRepository, $venueRepository, $warehouseRepository, $packingListPdfGenerator, $rentalCustomerChecklistTokenRepository, $rentalCustomerChecklistUrlBuilder, $voucherRedemptionRepository, $legalSettingsRepository, $rentalRepository, $rentalBundleRepository, $bundleComponentResolver, $rentalBundlePlanner, setBookings: $rentalSetBookingRepository, racks: $rackRepository, powerDistributors: $powerDistributorRepository, venuePowerConnections: $venuePowerConnectionRepository, schedule: $rentalScheduleRules, rentalTechnicians: $rentalTechnicianRepository, plannedTrips: $plannedTripService, logbookEntries: $logbookEntryRepository, inspectionGate: $rentalInspectionGate, shortages: $rentalShortageService);
 $minuteProgramController = new \App\Infrastructure\Http\Controllers\MinuteProgramController($commandBus, $queryBus, $minuteProgramShareLinkRepository, audioFiles: $rentalAudioFileRepository, trades: $minuteProgramTradeResolver);
 $eventAudioController = new \App\Infrastructure\Http\Controllers\EventAudioController($commandBus, $rentalRepository, $rentalAudioFileRepository, $rentalAudioSettingsRepository, $audioPlayerRepository, $audioSettingsRepository, $organizerLoginRepository, $playbackRequestRepository, $fileStorage, $scheduledPlaybackRepository, $scheduledPlaybackDispatcher, $audioPairingCodeRepository);
 $eventAudioLiveController = new \App\Infrastructure\Http\Controllers\EventAudioLiveController($commandBus, $rentalRepository, $rentalAudioFileRepository, $rentalAudioSettingsRepository, $audioPlayerRepository, $audioSettingsRepository, $organizerLoginRepository, $playbackRequestRepository, $rentalTechnicianRepository, $minuteProgramRepository, $scheduledPlaybackRepository, $scheduledPlaybackDispatcher, $fileStorage, new \App\Infrastructure\Integration\Translation\ConfiguredTranslator($audioSettingsRepository, $aiAdImageSettingsRepository), $eventMessageRepository);
@@ -2556,6 +2617,37 @@ $router->post('/bestellungen/{id}/loeschen', $auth->guard(Permission::Artikelver
 $router->post('/bestellungen/{id}/bestellt', $auth->guard(Permission::Artikelverwaltung, [$purchaseOrderController, 'markOrdered']));
 $router->post('/bestellungen/{id}/storniert', $auth->guard(Permission::Artikelverwaltung, [$purchaseOrderController, 'markCancelled']));
 $router->post('/bestellungen/{id}/wareneingang', $auth->guard(Permission::Artikelverwaltung, [$purchaseOrderController, 'receiveItem']));
+
+// Subrentals (migration 195). Static paths before '/fremdanmietungen/{id}'.
+// Receiving material and returning it to the supplier also works with
+// AusgabeRuecknahme (warehouse staff), everything else needs Fremdanmietungen.
+$subrentalOrWarehouse = [Permission::Fremdanmietungen, Permission::AusgabeRuecknahme];
+$router->get('/fremdanmietungen', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'index']));
+$router->get('/fremdanmietungen/neu', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'create']));
+$router->get('/fremdanmietungen/auswertung', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'report']));
+$router->get('/fremdanmietungen/auswertung.csv', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'reportCsv']));
+$router->post('/fremdanmietungen/artikel', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'quickCreateArticle']));
+$router->post('/fremdanmietungen', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'store']));
+$router->get('/fremdanmietungen/{id}', $auth->guard($subrentalOrWarehouse, [$subrentalController, 'show']));
+$router->get('/fremdanmietungen/{id}/bearbeiten', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'edit']));
+$router->get('/fremdanmietungen/{id}/pdf', $auth->guard($subrentalOrWarehouse, [$subrentalController, 'pdf']));
+$router->post('/fremdanmietungen/{id}', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'update']));
+$router->post('/fremdanmietungen/{id}/loeschen', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'destroy']));
+$router->post('/fremdanmietungen/{id}/bestellt', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'markOrdered']));
+$router->post('/fremdanmietungen/{id}/storniert', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'cancel']));
+$router->post('/fremdanmietungen/{id}/abgeschlossen', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'complete']));
+$router->post('/fremdanmietungen/{id}/beleg', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'linkReceipt']));
+$router->post('/fremdanmietungen/{id}/senden', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'email']));
+$router->post('/fremdanmietungen/{id}/erhalten', $auth->guard($subrentalOrWarehouse, [$subrentalController, 'markReceived']));
+$router->post('/fremdanmietungen/{id}/zurueckgegeben', $auth->guard($subrentalOrWarehouse, [$subrentalController, 'markReturned']));
+$router->post('/fremdanmietungen/{id}/positionen/erhalten', $auth->guard($subrentalOrWarehouse, [$subrentalController, 'receiveItem']));
+$router->post('/fremdanmietungen/{id}/positionen/zurueckgegeben', $auth->guard($subrentalOrWarehouse, [$subrentalController, 'returnItem']));
+$router->get('/einstellungen/fremdanmietungen', $auth->guard(Permission::Administration, [$subrentalController, 'settings']));
+$router->post('/einstellungen/fremdanmietungen', $auth->guard(Permission::Administration, [$subrentalController, 'saveSettings']));
+// Foreign material on the issue/return checklists of an event.
+$router->post('/veranstaltungen/{id}/fremdmaterial/ausgabe', $auth->guard([Permission::AusgabeRuecknahme, Permission::Techniker], [$rentalController, 'issueSubrentalMaterial']));
+$router->post('/veranstaltungen/{id}/fremdmaterial/rueckgabe', $auth->guard([Permission::AusgabeRuecknahme, Permission::Techniker], [$rentalController, 'returnSubrentalMaterial']));
+$router->post('/fremdmaterial-ausgaben/{id}/loeschen', $auth->guard(Permission::AusgabeRuecknahme, [$rentalController, 'undoSubrentalIssue']));
 $router->get('/verkaeufe', $auth->guard(Permission::Artikelverwaltung, [$salesController, 'index']));
 
 $router->get('/fahrzeuge', $auth->guard([Permission::AusgabeRuecknahme, Permission::FahrtenbuchVerwalten], [$vehicleController, 'index']));

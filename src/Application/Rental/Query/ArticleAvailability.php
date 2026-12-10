@@ -10,17 +10,34 @@ namespace App\Application\Rental\Query;
  */
 final class ArticleAvailability
 {
-    /** @param array<string, int> $reservedByDay 'Y-m-d' => Summe der an diesem Tag verplanten Menge */
+    /**
+     * @param array<string, int> $reservedByDay 'Y-m-d' => Summe der an diesem Tag verplanten Menge
+     * @param array<string, int> $foreignByDay 'Y-m-d' => subrented (foreign) quantity on that day (migration 195);
+     *        $totalInventory stays the own stock (partner pool and API keep using only the own stock)
+     */
     public function __construct(
         public readonly int $totalInventory,
         public readonly array $reservedByDay,
+        public readonly array $foreignByDay = [],
     ) {
+    }
+
+    public function foreignForDay(string $day): int
+    {
+        return $this->foreignByDay[$day] ?? 0;
+    }
+
+    /** Own stock plus foreign quantity on that day. */
+    public function capacityForDay(string $day): int
+    {
+        return $this->totalInventory + $this->foreignForDay($day);
     }
 
     /** 0 = frei, 1 = teilweise vermietet, 2 = ausgebucht, 3 = keine Inventurnummern vorhanden. */
     public function statusForDay(string $day): int
     {
-        if ($this->totalInventory === 0) {
+        $capacity = $this->capacityForDay($day);
+        if ($capacity === 0) {
             return 3;
         }
 
@@ -30,6 +47,6 @@ final class ArticleAvailability
             return 0;
         }
 
-        return $reserved >= $this->totalInventory ? 2 : 1;
+        return $reserved >= $capacity ? 2 : 1;
     }
 }

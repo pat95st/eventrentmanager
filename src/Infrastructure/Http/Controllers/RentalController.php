@@ -104,7 +104,147 @@ final class RentalController
         private readonly ?\App\Domain\Logbook\LogbookEntryRepositoryInterface $logbookEntries = null,
         // Inspections at issue (migration 190)
         private readonly ?\App\Application\Inspection\RentalInspectionGate $inspectionGate = null,
+        // Subrentals (migration 195): shortage assistant and overbooking warnings.
+        private readonly ?\App\Application\Subrental\RentalShortageService $shortages = null,
     ) {
+    }
+
+    /**
+     * Data of the subrental boxes on the event page (migration 195): linked
+     * subrentals, shortages, deadline warnings, direct billed material and
+     * (administrators only) the calculation.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function subrentalBox(\App\Domain\Rental\Rental $rental): ?array
+    {
+        if ($this->shortages === null || !\App\Infrastructure\Http\SubrentalLookup::isAvailable()) {
+            return null;
+        }
+        $user = CurrentUser::get();
+        $canManage = $user?->has(\App\Domain\User\Permission::Fremdanmietungen) ?? false;
+        $isAdmin = $user?->has(\App\Domain\User\Permission::Administration) ?? false;
+
+        return [
+            'entries' => $this->queries->ask(new \App\Application\Subrental\Query\ListSubrentalsForRental($rental->id)),
+            'shortages' => $this->shortages->shortagesForRental($rental),
+            'warnings' => \App\Infrastructure\Http\SubrentalLookup::deadlineWarnings($rental),
+            'directBilled' => \App\Infrastructure\Http\SubrentalLookup::directBilledMaterial($rental->id),
+            'calculation' => $isAdmin ? $this->queries->ask(new \App\Application\Subrental\Query\GetRentalCalculation($rental->id)) : null,
+            'canManage' => $canManage,
+        ];
+    }
+
+    /**
+     * Overbooking is allowed (migration 195), but after adding or changing a
+     * position the user gets a clear warning if the article is short in the
+     * event period, even counting subrented material.
+     *
+     * @param string[]|null $articleIds articles to check; null = all of the event.
+     *                                  Bundles/sets resolve to components, then all are checked.
+     */
+    private function warnAboutShortages(string $rentalId, ?array $articleIds = null): void
+    {
+        if ($this->shortages === null) {
+            return;
+        }
+        $rental = $this->rentals->findById($rentalId);
+        if ($rental === null) {
+            return;
+        }
+        $all = $this->shortages->forRental($rental);
+        if ($articleIds !== null) {
+            $planned = array_map(static fn ($s) => $s->articleId, $all);
+            if (array_intersect($articleIds, $planned) !== [] && array_diff($articleIds, $planned) === []) {
+                $all = array_filter($all, static fn ($s) => in_array($s->articleId, $articleIds, true));
+            }
+        }
+        $messages = [];
+        foreach ($all as $shortage) {
+            if ($shortage->isShort()) {
+                $messages[] = sprintf(
+                    '%s: %d eingeplant, im Zeitraum verfügbar %d (eigener Bestand %d%s, anderweitig verplant %d), es fehlen %d.',
+                    $shortage->articleName,
+                    $shortage->planned,
+                    max(0, $shortage->available),
+                    $shortage->own,
+                    $shortage->foreign > 0 ? ', fremd ' . $shortage->foreign : '',
+                    $shortage->reservedByOthers,
+                    $shortage->shortage(),
+                );
+            }
+        }
+        if ($messages !== []) {
+            Flash::appendError('Überbuchung: ' . implode(' ', $messages) . ' Fehlmengen lassen sich auf der Veranstaltung per Fremdanmietung decken.');
+        }
+    }
+
+    /** Issues foreign (subrented) material of one article on the issue checklist. */
+    public function issueSubrentalMaterial(Request $request): void
+    {
+        $rentalId = $request->param('id');
+        if (!$this->technicianMayAccess($rentalId)) {
+            return;
+        }
+        try {
+            $this->commands->dispatch(new \App\Application\Subrental\Command\IssueSubrentalMaterial(
+                $rentalId,
+                $request->input('article_id', '') ?? '',
+                $request->input('quantity', '') ?? '',
+                $request->input('subrental_item_id', '') ?? '',
+            ));
+            Flash::success('Das Fremdmaterial wurde ausgegeben.');
+        } catch (ValidationException $e) {
+            Flash::error(implode(' ', $e->errors()));
+        } catch (ConflictException $e) {
+            Flash::error($e->getMessage());
+        } catch (NotFoundException $e) {
+            Response::notFound($e->getMessage());
+
+            return;
+        }
+        Response::redirect('/veranstaltungen/' . $rentalId . '/ausgabe');
+    }
+
+    /** Takes back foreign material of one article on the return checklist. */
+    public function returnSubrentalMaterial(Request $request): void
+    {
+        $rentalId = $request->param('id');
+        if (!$this->technicianMayAccess($rentalId)) {
+            return;
+        }
+        try {
+            $this->commands->dispatch(new \App\Application\Subrental\Command\ReturnSubrentalMaterial(
+                $rentalId,
+                $request->input('article_id', '') ?? '',
+                $request->input('quantity', '') ?? '',
+            ));
+            Flash::success('Die Rücknahme des Fremdmaterials wurde gebucht.');
+        } catch (ValidationException $e) {
+            Flash::error(implode(' ', $e->errors()));
+        } catch (ConflictException $e) {
+            Flash::error($e->getMessage());
+        } catch (NotFoundException $e) {
+            Response::notFound($e->getMessage());
+
+            return;
+        }
+        Response::redirect('/veranstaltungen/' . $rentalId . '/rueckgabe');
+    }
+
+    /** Undoes an issue of foreign material (only while nothing was taken back). */
+    public function undoSubrentalIssue(Request $request): void
+    {
+        try {
+            $rentalId = (string) $this->commands->dispatch(new \App\Application\Subrental\Command\UndoSubrentalIssue($request->param('id')));
+            Flash::success('Die Ausgabe des Fremdmaterials wurde zurückgenommen.');
+            Response::redirect('/veranstaltungen/' . $rentalId . '/ausgabe');
+        } catch (ConflictException $e) {
+            Flash::error($e->getMessage());
+            Response::redirect('/veranstaltungen');
+        } catch (NotFoundException $e) {
+            Response::notFound($e->getMessage());
+        }
     }
 
     /**
@@ -494,6 +634,8 @@ final class RentalController
             'blockingConflicts' => $this->schedule?->blockingConflicts($detail->rental) ?? [],
             // Partner instances (migration 160)
             'partnerRequests' => $this->queries->ask(new \App\Application\Federation\Query\ListPartnerRequestsForRental($id)),
+            // Subrentals (migration 195)
+            'subrentalBox' => $this->subrentalBox($detail->rental),
         ], activeNav: 'rentals', title: t('rentals.page_title.detail', ['event' => $detail->rental->eventName]));
     }
 
@@ -873,6 +1015,7 @@ final class RentalController
         try {
             $this->commands->dispatch(new AddRentalItem($rentalId, $articleId, $quantity));
             Flash::success(t('rentals.flash.item_added_full'));
+            $this->warnAboutShortages($rentalId, [$articleId]);
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
         } catch (NotFoundException $e) {
@@ -895,6 +1038,7 @@ final class RentalController
         $rows = $request->post['items'] ?? [];
         $added = 0;
         $errors = [];
+        $addedArticleIds = [];
         foreach (is_array($rows) ? $rows : [] as $row) {
             if (!is_array($row) || trim((string) ($row['article_id'] ?? '')) === '') {
                 continue;
@@ -902,6 +1046,7 @@ final class RentalController
             try {
                 $this->commands->dispatch(new AddRentalItem($rentalId, (string) $row['article_id'], (string) ($row['quantity'] ?? '1')));
                 $added++;
+                $addedArticleIds[] = (string) $row['article_id'];
             } catch (ValidationException $e) {
                 $errors[] = implode(' ', $e->errors());
             } catch (NotFoundException $e) {
@@ -918,6 +1063,9 @@ final class RentalController
         }
         if ($errors !== []) {
             Flash::error(implode(' ', array_unique($errors)));
+        }
+        if ($addedArticleIds !== []) {
+            $this->warnAboutShortages($rentalId, $addedArticleIds);
         }
 
         Response::redirect('/veranstaltungen/' . $rentalId);
@@ -1003,6 +1151,9 @@ final class RentalController
         try {
             $this->commands->dispatch(new UpdateRentalItem($itemId, $quantity));
             Flash::success(t('rentals.flash.item_quantity_updated'));
+            if ($rentalId !== '') {
+                $this->warnAboutShortages($rentalId);
+            }
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
         } catch (NotFoundException $e) {

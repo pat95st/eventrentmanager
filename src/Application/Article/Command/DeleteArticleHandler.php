@@ -26,6 +26,8 @@ final class DeleteArticleHandler implements CommandHandlerInterface
         private readonly ArticleChannelPublisherRegistry $channelPublishers,
         private readonly ?\App\Domain\Article\ArticleBundleComponentRepositoryInterface $bundleComponents = null,
         private readonly ?\App\Domain\ArticleSet\ArticleSetRepositoryInterface $articleSets = null,
+        // Subrentals (migration 195)
+        private readonly ?\App\Domain\Subrental\SubrentalRepositoryInterface $subrentals = null,
     ) {
     }
 
@@ -55,6 +57,10 @@ final class DeleteArticleHandler implements CommandHandlerInterface
         // Sets (Migration 113)
         if ($this->articleSets?->isArticleUsed($command->id) ?? false) {
             throw new ConflictException('Dieser Artikel ist in einem Set oder Set-Upgrade enthalten. Bitte ihn zuerst dort entfernen.');
+        }
+
+        if ($this->subrentals?->isArticleUsed($command->id) ?? false) {
+            throw new ConflictException('Dieser Artikel wurde bereits fremd angemietet und wird in Fremdanmietungen verwendet. Er kann daher nicht gelöscht werden.');
         }
 
         // Inventurnummern, RMAs, RMA-Dokumente und article_channel_listings hängen

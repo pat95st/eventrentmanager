@@ -83,15 +83,8 @@ final class RentalSetPlanner
             $demand[$articleId] = ($demand[$articleId] ?? 0) + $lineQuantity;
         }
 
-        foreach ($demand as $articleId => $additional) {
-            $existing = $rentalId !== '' ? ($this->rentalItems->findByRentalAndArticle($rentalId, $articleId)?->quantity ?? 0) : 0;
-            $available = count($this->inventoryNumbers->findActiveByArticle($articleId));
-            if ($existing + ($alsoPlanned[$articleId] ?? 0) + $additional > $available) {
-                throw new ValidationException([
-                    'quantity' => "Für einen Artikel des Sets „{$set->name}“ existieren nur {$available} Inventarnummer(n) — die geplante Menge übersteigt diese Anzahl.",
-                ]);
-            }
-        }
+        // Subrentals (migration 195): planning more than the own stock is allowed
+        // (overbooking); the controller warns and offers to subrent the shortage.
 
         return $demand;
     }

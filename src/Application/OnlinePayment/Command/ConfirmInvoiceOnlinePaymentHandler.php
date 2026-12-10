@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\OnlinePayment\Command;
 
+use App\Application\Audit\AuditContext;
 use App\Application\Command\CommandHandlerInterface;
 use App\Application\Command\CommandInterface;
 use App\Application\OnlinePayment\PaymentGatewayException;
@@ -80,7 +81,13 @@ final class ConfirmInvoiceOnlinePaymentHandler implements CommandHandlerInterfac
 
             $payment->markCompleted($now);
             $this->payments->save($payment);
-            $this->markInvoicePaid($payment->invoiceId, $now);
+            AuditContext::withDetails([
+                'payment_source' => 'online_payment',
+                'provider' => $payment->provider->value,
+                'provider_reference' => $payment->providerReference,
+                'amount' => $payment->amount,
+                'currency' => $payment->currency,
+            ], fn () => $this->markInvoicePaid($payment->invoiceId, $now));
 
             return $payment;
         }

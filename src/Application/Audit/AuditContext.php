@@ -29,6 +29,8 @@ final class AuditContext
     private static ?string $impersonatorUserId = null;
     private static ?string $impersonatorName = null;
     private static ?string $correlationId = null;
+    /** @var array<string, mixed> */
+    private static array $details = [];
 
     public static function forWebUser(User $user, ?User $impersonator = null): void
     {
@@ -81,6 +83,33 @@ final class AuditContext
         self::$impersonatorUserId = null;
         self::$impersonatorName = null;
         self::$correlationId = null;
+        self::$details = [];
+    }
+
+    /**
+     * Runs $operation with extra details that are added to the context of
+     * every entry it writes, e.g. the bank transaction that paid an invoice.
+     *
+     * @template T
+     * @param array<string, mixed> $details
+     * @param callable(): T $operation
+     * @return T
+     */
+    public static function withDetails(array $details, callable $operation): mixed
+    {
+        $previous = self::$details;
+        self::$details = $details + $previous;
+        try {
+            return $operation();
+        } finally {
+            self::$details = $previous;
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public static function details(): array
+    {
+        return self::$details;
     }
 
     /** Starts a new group of rows, e.g. for each item of a batch job. */

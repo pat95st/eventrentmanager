@@ -175,3 +175,12 @@ $selectedCustomerIdSet = array_flip($selectedCustomerIds);
 })();
 </script>
 <?php endif; ?>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+if (($editingId ?? null) !== null) {
+    $auditEntityType = \App\Domain\Audit\AuditEntityType::VOUCHER;
+    $auditEntityId = $editingId;
+    require __DIR__ . '/../partials/audit_history.php';
+}
+?>

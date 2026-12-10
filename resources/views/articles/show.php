@@ -2069,3 +2069,10 @@ $sectionClose = '</div></details>';
 </script>
 <script src="/assets/js/network-fields.js"></script>
 <?php require __DIR__ . '/../_image_gallery_modal.php'; /* Lightbox for article and ad images */ ?>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+$auditEntityType = \App\Domain\Audit\AuditEntityType::ARTICLE;
+$auditEntityId = $detail->article->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

@@ -606,3 +606,10 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
     <?php endif; ?>
 </div>
 <?php \App\Infrastructure\Http\renderArticlePickerModal(); /* Artikel-Auswahl-Modal */ ?>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+$auditEntityType = \App\Domain\Audit\AuditEntityType::RENTAL;
+$auditEntityId = $detail->rental->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

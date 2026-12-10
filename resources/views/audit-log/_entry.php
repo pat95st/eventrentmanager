@@ -11,7 +11,7 @@ use App\Domain\Audit\AuditEntityType;
 use function App\Infrastructure\Http\e;
 
 $entryUrl = AuditEntityType::url($entry->entityType, $entry->entityId);
-$entryName = AuditEntityType::label($entry->entityType) . ($entry->entityLabel !== null ? ' ' . $entry->entityLabel : '');
+$entryName = AuditEntityType::label($entry->entityType) . ($entry->entityLabel !== null ? ' ' . $entry->entityLabel : ($entry->entityType === AuditEntityType::SETTINGS ? ' ' . $entry->entityId : ''));
 ?>
 <div class="text-sm">
     <span class="text-slate-500 dark:text-slate-400"><?= e($entry->occurredAt->format('d.m.Y H:i:s')) ?></span>

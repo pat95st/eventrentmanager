@@ -3,7 +3,7 @@
  * "Verlauf" of a record (audit log, migration 195): who changed what and
  * when, grouped per request, newest first. Collapsed by default.
  *
- * @var list<\App\Application\Audit\Query\AuditGroup> $auditHistory
+ * @var list<\App\Application\Audit\Query\AuditGroup>|null $auditHistory loaded via AuditHistoryLoader when not given
  * @var string|null $auditEntityType for the link to the global log (only with the permission)
  * @var string|null $auditEntityId
  */
@@ -16,6 +16,9 @@ use function App\Infrastructure\Http\e;
 
 $auditEntityType ??= null;
 $auditEntityId ??= null;
+$auditHistory ??= $auditEntityType !== null && $auditEntityId !== null
+    ? \App\Infrastructure\Http\AuditHistoryLoader::load($auditEntityType, $auditEntityId)
+    : [];
 $auditMayOpenLog = CurrentUser::get()?->has(Permission::Aenderungsprotokoll) ?? false;
 ?>
 <details id="verlauf" class="mt-6 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">

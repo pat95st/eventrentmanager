@@ -23,7 +23,7 @@ $filterLink = static fn (array $params): string => '/aenderungsprotokoll?' . htt
     <div>
         <h1 class="text-xl font-semibold text-slate-900 dark:text-slate-100">Änderungsprotokoll</h1>
         <p class="mt-1 max-w-3xl text-sm text-slate-500 dark:text-slate-400">
-            Wer hat wann was geändert – an Rechnungen, Rechnungskorrekturen, Fahrten, Benutzern und weiteren protokollierten Daten.
+            Wer hat wann was geändert – an Belegen, Preisen, Stammdaten, Benutzern und Einstellungen.
             Einträge können nicht geändert oder gelöscht werden; eine Hash-Kette macht nachträgliche Eingriffe in der Datenbank erkennbar.
             Aufbewahrung: 10 Jahre.
         </p>

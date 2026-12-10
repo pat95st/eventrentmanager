@@ -242,3 +242,10 @@ require __DIR__ . '/../partials/travel_cost_panel.php';
     </div>
 </div>
 <?php endif; ?>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+$auditEntityType = \App\Domain\Audit\AuditEntityType::ORDER_CONFIRMATION;
+$auditEntityId = $detail->orderConfirmation->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

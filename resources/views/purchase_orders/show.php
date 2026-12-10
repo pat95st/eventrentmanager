@@ -113,3 +113,10 @@ $status = $order->status;
         </div>
     <?php endif; ?>
 </div>
+
+<?php
+// "Verlauf": audit log of this record (migration 195).
+$auditEntityType = \App\Domain\Audit\AuditEntityType::PURCHASE_ORDER;
+$auditEntityId = $detail->order->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

@@ -24,6 +24,8 @@ interface AuditReferenceResolverInterface
     public const INVOICE = 'invoice';
     public const VEHICLE = 'vehicle';
     public const ARTICLE_SET = 'article_set';
+    public const SUPPLIER = 'supplier';
+    public const SALE = 'sale';
 
     /**
      * @param list<string> $ids

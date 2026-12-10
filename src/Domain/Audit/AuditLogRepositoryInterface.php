@@ -59,6 +59,17 @@ interface AuditLogRepositoryInterface
      */
     public function purgeBefore(DateTimeImmutable $cutoff, AuditRecord $anchor): int;
 
+    /**
+     * Blacks out the stored values of all entries of one record and the
+     * names of the given ids wherever other entries refer to them (see
+     * AuditRedaction). Sets redacted_at; the hashes stay unchanged. Returns
+     * the seq of every redacted row.
+     *
+     * @param list<string> $referencedIds
+     * @return list<int>
+     */
+    public function redact(string $entityType, string $entityId, array $referencedIds): array;
+
     public function saveCheck(AuditCheckResult $result): void;
 
     public function latestCheck(): ?AuditCheckResult;

@@ -11,6 +11,7 @@ use App\Domain\Audit\AuditFilter;
 use App\Domain\Audit\AuditHash;
 use App\Domain\Audit\AuditLogRepositoryInterface;
 use App\Domain\Audit\AuditRecord;
+use App\Domain\Audit\AuditRedaction;
 use DateTimeImmutable;
 use PDO;
 
@@ -199,6 +200,51 @@ final class MariadbAuditLogRepository implements AuditLogRepositoryInterface
         });
 
         return $deleted;
+    }
+
+    public function redact(string $entityType, string $entityId, array $referencedIds): array
+    {
+        $redacted = [];
+        $this->inTransaction(function () use ($entityType, $entityId, $referencedIds, &$redacted): void {
+            [, $prevHash] = $this->lockHead();
+            $this->sealPendingLocked($prevHash);
+            $conditions = ['(entity_type = :type AND entity_id = :id)'];
+            $params = ['type' => $entityType, 'id' => $entityId];
+            foreach (array_values($referencedIds) as $i => $refId) {
+                $conditions[] = 'refs LIKE :ref' . $i;
+                $params['ref' . $i] = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], json_encode($refId)) . '%';
+            }
+            $select = $this->pdo->prepare('SELECT seq, entity_type, entity_id, changes, refs, context FROM audit_log WHERE ' . implode(' OR ', $conditions) . ' ORDER BY seq');
+            $select->execute($params);
+            $update = $this->pdo->prepare('UPDATE audit_log SET changes = :changes, refs = :refs, context = :context, redacted_at = :now WHERE seq = :seq');
+            $now = (new DateTimeImmutable())->format('Y-m-d H:i:s');
+            foreach ($select->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $own = $row['entity_type'] === $entityType && $row['entity_id'] === $entityId;
+                $refs = $row['refs'] !== null ? (array) json_decode((string) $row['refs'], true) : [];
+                $newRefs = AuditRedaction::refs($refs, $referencedIds);
+                if (!$own && $newRefs === $refs) {
+                    continue; // LIKE matched something else than a reference key
+                }
+                $changes = (array) json_decode((string) $row['changes'], true);
+                $context = $row['context'] !== null ? (array) json_decode((string) $row['context'], true) : null;
+                $update->execute([
+                    'changes' => self::json($own ? AuditRedaction::all($changes) : $changes),
+                    'refs' => $row['refs'] !== null ? self::json($own ? AuditRedaction::all($refs) : $newRefs) : null,
+                    'context' => $context !== null ? self::json($own ? AuditRedaction::all($context) : $context) : null,
+                    'now' => $now,
+                    'seq' => $row['seq'],
+                ]);
+                $redacted[] = (int) $row['seq'];
+            }
+        });
+
+        return $redacted;
+    }
+
+    /** @param array<mixed> $data */
+    private static function json(array $data): string
+    {
+        return (string) json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     }
 
     public function saveCheck(AuditCheckResult $result): void

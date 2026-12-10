@@ -25,6 +25,7 @@ final class GetArticleAvailabilityHandler implements QueryHandlerInterface
         private readonly InventoryNumberRepositoryInterface $inventoryNumbers,
         private readonly RentalItemRepositoryInterface $rentalItems,
         private readonly RentalRepositoryInterface $rentals,
+        private readonly ?\App\Application\Subrental\SubrentalCapacity $subrentalCapacity = null,
     ) {
     }
 
@@ -59,6 +60,9 @@ final class GetArticleAvailabilityHandler implements QueryHandlerInterface
             }
         }
 
-        return new ArticleAvailability($total, $reservedByDay);
+        // Subrentals (migration 199): foreign quantity per day, shown separately.
+        $foreignByDay = $this->subrentalCapacity?->foreignByDay($query->articleId, $from, $to) ?? [];
+
+        return new ArticleAvailability($total, $reservedByDay, $foreignByDay);
     }
 }

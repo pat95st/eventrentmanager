@@ -948,7 +948,9 @@ $sectionClose = '</div></details>';
                 <?php endif; ?>
             </div>
 
-            <?php if ($detail->inventoryNumbers === []): ?>
+            <?php if ($detail->inventoryNumbers === [] && \App\Infrastructure\Http\SubrentalLookup::isSubrentedArticle($article->id)): /* subrentals (migration 199) */ ?>
+                <p class="text-sm text-slate-500 dark:text-slate-400"><?= e(t('subrentals.article.no_own_stock')) ?></p>
+            <?php elseif ($detail->inventoryNumbers === []): ?>
                 <p class="text-sm text-slate-500 dark:text-slate-400"><?= e(t('articles.show.inventory_numbers_none')) ?></p>
             <?php else: ?>
               <div id="inventory-list">
@@ -1298,7 +1300,8 @@ $sectionClose = '</div></details>';
                                 <td class="h-11 w-[14.28%] border border-slate-200 p-0.5 align-middle dark:border-slate-800 <?= $isWeekend ? 'bg-slate-50/60 dark:bg-slate-950/40' : 'bg-white dark:bg-slate-900' ?> <?= $inCurrentMonth ? '' : 'opacity-50' ?>">
                                     <div class="flex flex-col items-center gap-0.5">
                                         <span class="text-[10px] <?= $isToday ? 'font-semibold text-brand-700 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400' ?>"><?= (int) $day->format('j') ?></span>
-                                        <span title="<?= e($meta['label']) ?>" class="flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold ring-1 ring-inset <?= $meta['classes'] ?>"><?= $meta['icon'] ?></span>
+                                        <?php $foreignOnDay = $availability->foreignForDay($dayKey); ?>
+                                        <span title="<?= e($meta['label'] . ($foreignOnDay > 0 ? ' · ' . t('subrentals.availability.foreign_hint', ['count' => (string) $foreignOnDay]) : '')) ?>" class="<?= $foreignOnDay > 0 ? 'outline outline-1 outline-offset-1 outline-sky-400 ' : '' ?>flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold ring-1 ring-inset <?= $meta['classes'] ?>"><?= $meta['icon'] ?></span>
                                     </div>
                                 </td>
                             <?php endforeach; ?>
@@ -1309,6 +1312,12 @@ $sectionClose = '</div></details>';
             </div>
 
             <div class="mt-3 flex flex-col gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <?php if ($availability->foreignByDay !== []): ?>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="h-4 w-4 rounded-full outline outline-1 outline-offset-1 outline-sky-400"></span>
+                        <?= e(t('subrentals.availability.legend')) ?>
+                    </span>
+                <?php endif; ?>
                 <?php foreach ($availabilityStatusMeta as $meta): ?>
                     <span class="inline-flex items-center gap-1.5">
                         <span class="flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold ring-1 ring-inset <?= $meta['classes'] ?>"><?= $meta['icon'] ?></span>

@@ -29,6 +29,13 @@ final class Flash
         $_SESSION['flash_error'] = $message;
     }
 
+    /** Adds a sentence to an error message set earlier in this request. */
+    public static function appendError(string $message): void
+    {
+        self::ensureSession();
+        $_SESSION['flash_error'] = trim(($_SESSION['flash_error'] ?? '') . ' ' . $message);
+    }
+
     public static function consumeSuccess(): ?string
     {
         self::ensureSession();

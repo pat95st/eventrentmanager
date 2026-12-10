@@ -41,6 +41,10 @@ enum Permission: string
     // Damages and deposits (migration 192): assess and bill damages, retire
     // units. Reporting a damage only needs "Ausgabe und Rücknahme".
     case KautionenSchaeden = 'kautionen_schaeden';
+    // Subrentals (migration 199): manage subrentals and see the subrental
+    // report. Receiving material and returning it to the supplier also
+    // works with "Ausgabe und Rücknahme".
+    case Fremdanmietungen = 'fremdanmietungen';
     // Audit log (migration 195): global page with filters, export and the
     // hash chain check, e.g. for bookkeeping or the tax advisor without
     // administration rights. The "Verlauf" of a single record is visible to
@@ -60,6 +64,7 @@ enum Permission: string
             self::Fahrer => 'Fahrer',
             self::FahrtenbuchVerwalten => 'Fahrtenbuch verwalten',
             self::KautionenSchaeden => 'Kautionen und Schäden',
+            self::Fremdanmietungen => 'Fremdanmietungen',
             self::Aenderungsprotokoll => 'Änderungsprotokoll einsehen',
         };
     }
@@ -67,6 +72,6 @@ enum Permission: string
     /** @return Permission[] Alle Rechte in fester Anzeigereihenfolge. */
     public static function all(): array
     {
-        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten, self::KautionenSchaeden, self::Aenderungsprotokoll];
+        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten, self::KautionenSchaeden, self::Fremdanmietungen, self::Aenderungsprotokoll];
     }
 }

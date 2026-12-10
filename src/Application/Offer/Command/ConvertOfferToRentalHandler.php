@@ -96,14 +96,8 @@ final class ConvertOfferToRentalHandler implements CommandHandlerInterface
             $individualQuantities[$item->articleId] = ($individualQuantities[$item->articleId] ?? 0) + $item->quantity;
         }
 
-        foreach ($individualQuantities as $articleId => $quantity) {
-            $availableInventoryNumbers = count($this->inventoryNumbers->findActiveByArticle($articleId));
-            if ($quantity > $availableInventoryNumbers) {
-                throw new ValidationException([
-                    'items' => "Für einen Artikel existieren nur {$availableInventoryNumbers} Inventarnummer(n) — die Menge im Angebot übersteigt diese Anzahl.",
-                ]);
-            }
-        }
+        // Subrentals (migration 199): planning more than the own stock is allowed
+        // (overbooking); the controller warns and offers to subrent the shortage.
 
         // Bestandteil-Bedarf aller Bundles zusammen mit den Einzelpositionen
         // prüfen, bevor irgendetwas gespeichert wird.

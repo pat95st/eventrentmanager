@@ -73,15 +73,9 @@ final class AddRentalItemHandler implements CommandHandlerInterface
             return $this->bundlePlanner->add($command->rentalId, $article, (int) $quantity);
         }
 
+        // Subrentals (migration 199): planning more than the own stock is allowed
+        // (overbooking); the controller warns and offers to subrent the shortage.
         $existing = $this->items->findByRentalAndArticle($command->rentalId, $command->articleId);
-        $prospectiveQuantity = ($existing?->quantity ?? 0) + $quantity;
-        $availableInventoryNumbers = count($this->inventoryNumbers->findActiveByArticle($command->articleId));
-
-        if ($prospectiveQuantity > $availableInventoryNumbers) {
-            throw new ValidationException([
-                'quantity' => "Für diesen Artikel existieren nur {$availableInventoryNumbers} Inventarnummer(n) — die geplante Menge kann diese Anzahl nicht übersteigen.",
-            ]);
-        }
 
         $now = new DateTimeImmutable();
 

@@ -146,6 +146,7 @@ final class DashboardController
             DashboardWidget::OpenRma => $this->openRma(),
             DashboardWidget::DamagesToAssess => $this->damagesToAssess(),
             DashboardWidget::DepositsToRefund => $this->depositsToRefund(),
+            DashboardWidget::SubrentalReturnsDue => $this->subrentalReturnsDue(),
             DashboardWidget::IncomeExpense => $this->incomeExpense(),
         };
     }
@@ -357,6 +358,25 @@ final class DashboardController
         }
 
         return ['count' => count($overviews), 'items' => $items, 'href' => '/kautionen?status=to_refund'];
+    }
+
+    /** Subrentals (migration 199): returns to suppliers due soon or overdue. */
+    private function subrentalReturnsDue(): array
+    {
+        $entries = $this->queries->ask(new \App\Application\Subrental\Query\ListSubrentalReturnsDue());
+        $now = new DateTimeImmutable();
+        $items = [];
+        foreach (array_slice($entries, 0, self::MAX_ITEMS_PER_WIDGET) as $entry) {
+            $overdue = $entry->subrental->isReturnOverdue($now);
+            $items[] = [
+                'label' => $entry->subrental->subrentalNumber . ' · ' . $entry->supplierName(),
+                'sub' => ($overdue ? 'Überfällig seit ' : 'Rückgabe bis ') . $entry->subrental->returnDueAt->format('d.m.Y H:i')
+                    . ($entry->rental !== null ? ' · ' . $entry->rental->eventName : ''),
+                'href' => '/fremdanmietungen/' . $entry->subrental->id,
+            ];
+        }
+
+        return ['count' => count($entries), 'items' => $items, 'href' => '/fremdanmietungen?faellig=1'];
     }
 
     private function incomeExpense(): array

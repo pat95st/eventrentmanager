@@ -117,6 +117,18 @@ $rows = $detail->orderedRows();
     </div>
 </div>
 
+<?php $directBilled = \App\Infrastructure\Http\SubrentalLookup::directBilledMaterial($offer->convertedRentalId ?? $offer->sourceRentalId); /* Subrentals (migration 199) */ ?>
+<?php if ($directBilled !== []): ?>
+    <div class="mb-6 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700">
+        <p class="font-medium"><?= e(t('subrentals.direct_billing.offer_warning')) ?></p>
+        <ul class="mt-1 list-disc pl-5">
+            <?php foreach ($directBilled as $group): ?>
+                <li><?= e($group['supplier']) ?>: <?= e(implode(', ', $group['lines'])) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
+
 <?php if ($offer->convertedRentalId !== null): ?>
     <div class="mb-6 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300">
         <?= t('offers.show.converted_notice', ['link' => '<a href="/veranstaltungen/' . e($offer->convertedRentalId) . '" class="underline font-medium">' . e(t('offers.show.converted_link')) . '</a>']) ?>

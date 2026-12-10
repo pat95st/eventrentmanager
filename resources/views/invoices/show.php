@@ -6,6 +6,7 @@
 /** @var \App\Domain\Dunning\DunningLevel[] $dunningLevels */
 /** @var \App\Domain\Rental\Rental|null $linkedRental */
 /** @var \App\Domain\Customer\CustomerContact|null $selectedContact */
+/** @var list<\App\Application\Audit\Query\AuditGroup> $auditHistory */
 
 use App\Application\Invoice\Query\InvoiceRow;
 
@@ -452,3 +453,10 @@ require __DIR__ . '/../partials/travel_cost_panel.php';
     </div>
 </div>
 <?php endif; ?>
+
+<?php
+$auditHistory ??= [];
+$auditEntityType = \App\Domain\Audit\AuditEntityType::INVOICE;
+$auditEntityId = $invoice->id;
+require __DIR__ . '/../partials/audit_history.php';
+?>

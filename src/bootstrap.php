@@ -393,6 +393,10 @@ if (!is_file($databaseConfigPath)) {
 $databaseConfig = FlatYamlConfig::load($databaseConfigPath);
 
 $pdo = Connection::fromConfig($databaseConfig);
+// Audit log (Änderungsprotokoll, migration 195): append-only, hash-chained;
+// written by the auditing repository decorators and business event handlers.
+$auditLogRepository = new \App\Infrastructure\Persistence\Pdo\MariadbAuditLogRepository($pdo);
+$auditLogger = new \App\Application\Audit\AuditLogger($auditLogRepository, new \App\Infrastructure\Persistence\Pdo\PdoAuditReferenceResolver($pdo));
 $fileStorage = new LocalFileStorage(__DIR__ . '/../storage/uploads');
 // Image optimization with ImageMagick (Settings › Bildoptimierung, migration 191).
 $imageOptimizationSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbImageOptimizationSettingsRepository($pdo);
@@ -578,7 +582,7 @@ $labelPrinterRepository = new MariadbLabelPrinterRepository($pdo);
 $labelPrinterDrivers = new LabelPrinterDriverRegistry();
 $printerTransport = new TcpPrinterTransport();
 $offerRepository = new MariadbOfferRepository($pdo);
-$invoiceRepository = new MariadbInvoiceRepository($pdo);
+$invoiceRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceRepository(new MariadbInvoiceRepository($pdo), $auditLogger);
 
 // Damages (migration 192), see App\Domain\Damage\Damage.
 $damageRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageRepository($pdo);
@@ -614,7 +618,7 @@ $documentFooter = new \App\Infrastructure\Pdf\DocumentFooter($companySettingsRep
 $paymentMethodRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPaymentMethodRepository($pdo);
 $dunningNoticeRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDunningNoticeRepository($pdo);
 $dunningSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDunningSettingsRepository($pdo);
-$invoiceCorrectionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInvoiceCorrectionRepository($pdo);
+$invoiceCorrectionRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceCorrectionRepository(new \App\Infrastructure\Persistence\Pdo\MariadbInvoiceCorrectionRepository($pdo), $auditLogger);
 // Währungsangabe auf Dokumenten ("EUR" oder "€"), Einstellungen › PDF-Design (Migration 110).
 $pdfAmountFormatter = new \App\Infrastructure\Pdf\PdfAmountFormatter($pdfDesignSettingsRepository);
 // Starttexte je Dokumenttyp (Migration 113)
@@ -960,7 +964,7 @@ $commandBus->register(\App\Application\Supplier\Command\DeleteSupplier::class, n
 
 $commandBus->register(\App\Application\Vehicle\Command\CreateVehicle::class, new \App\Application\Vehicle\Command\CreateVehicleHandler($vehicleRepository, $userRepository));
 $commandBus->register(\App\Application\Vehicle\Command\UpdateVehicle::class, new \App\Application\Vehicle\Command\UpdateVehicleHandler($vehicleRepository, $userRepository));
-$commandBus->register(\App\Application\Vehicle\Command\DeleteVehicle::class, new \App\Application\Vehicle\Command\DeleteVehicleHandler($vehicleRepository, $logbookEntryRepository = new \App\Infrastructure\Persistence\Pdo\MariadbLogbookEntryRepository($pdo)));
+$commandBus->register(\App\Application\Vehicle\Command\DeleteVehicle::class, new \App\Application\Vehicle\Command\DeleteVehicleHandler($vehicleRepository, $logbookEntryRepository = new \App\Infrastructure\Persistence\Pdo\MariadbLogbookEntryRepository($pdo, $auditLogger, $auditLogRepository)));
 $commandBus->register(\App\Application\Vehicle\Command\SaveVehicleLogbookSettings::class, new \App\Application\Vehicle\Command\SaveVehicleLogbookSettingsHandler($vehicleRepository));
 $commandBus->register(\App\Application\Vehicle\Command\SaveVehicleSettings::class, new \App\Application\Vehicle\Command\SaveVehicleSettingsHandler($vehicleSettingsRepository));
 $commandBus->register(\App\Application\Vehicle\Command\AssignRentalVehicleLoad::class, new \App\Application\Vehicle\Command\AssignRentalVehicleLoadHandler($rentalIssuedItemRepository, $vehicleRepository, $rentalVehicleLoadRepository));
@@ -1195,8 +1199,8 @@ $commandBus->register(\App\Application\Auth\Command\RevokeSession::class, new \A
 $commandBus->register(\App\Application\Auth\Command\RevokeOtherSessions::class, new \App\Application\Auth\Command\RevokeOtherSessionsHandler($userSessionRepository));
 $commandBus->register(\App\Application\Auth\Command\AdminRevokeSession::class, new \App\Application\Auth\Command\AdminRevokeSessionHandler($userSessionRepository));
 $commandBus->register(\App\Application\Auth\Command\AdminRevokeAllSessions::class, new \App\Application\Auth\Command\AdminRevokeAllSessionsHandler($userSessionRepository, $trustedDeviceRepository));
-$commandBus->register(\App\Application\Auth\Command\StartImpersonation::class, new \App\Application\Auth\Command\StartImpersonationHandler($userRepository, $impersonationRepository));
-$commandBus->register(\App\Application\Auth\Command\StopImpersonation::class, new \App\Application\Auth\Command\StopImpersonationHandler($impersonationRepository));
+$commandBus->register(\App\Application\Auth\Command\StartImpersonation::class, new \App\Application\Auth\Command\StartImpersonationHandler($userRepository, $impersonationRepository, $auditLogger));
+$commandBus->register(\App\Application\Auth\Command\StopImpersonation::class, new \App\Application\Auth\Command\StopImpersonationHandler($impersonationRepository, $auditLogger));
 
 $commandBus->register(\App\Application\Settings\Command\UpdateSmtpSettings::class, new UpdateSmtpSettingsHandler($smtpSettingsRepository));
 $commandBus->register(\App\Application\Settings\Command\SendTestMail::class, new SendTestMailHandler($mailer));
@@ -1370,6 +1374,7 @@ $commandBus->register(\App\Application\Invoice\Command\EmailInvoicePdf::class, n
     $emailTemplateRenderer,
     $documentStoragePusher,
     $invoicePaymentLinkProvider,
+    audit: $auditLogger,
 ));
 
 $commandBus->register(\App\Application\Invoice\Command\SendInvoiceSentViaMessaging::class, new \App\Application\Invoice\Command\SendInvoiceSentViaMessagingHandler(
@@ -1378,6 +1383,7 @@ $commandBus->register(\App\Application\Invoice\Command\SendInvoiceSentViaMessagi
     $messagingSettingsRepository,
     $messagingTemplateRenderer,
     $messageSender,
+    $auditLogger,
 ));
 $commandBus->register(\App\Application\Invoice\Command\SendInvoiceDueReminderViaMessaging::class, new \App\Application\Invoice\Command\SendInvoiceDueReminderViaMessagingHandler(
     $getInvoiceHandler,
@@ -1879,7 +1885,7 @@ $queryBus->register(\App\Application\DocumentStorage\Query\ListStorageAssignment
 $queryBus->register(\App\Application\DocumentStorage\Query\ListStorageUploadLog::class, new \App\Application\DocumentStorage\Query\ListStorageUploadLogHandler($documentStorageUploadLogRepository));
 
 // --- Controller --------------------------------------------------------
-$dashboardController = new DashboardController($queryBus, $rentalRepository, $invoiceRepository, $customerRepository);
+$dashboardController = new DashboardController($queryBus, $rentalRepository, $invoiceRepository, $customerRepository, $auditLogRepository);
 // Umsatzziele je Jahr und Abschreibungen (Migration 146)
 $revenueGoalRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRevenueGoalRepository($pdo);
 $depreciationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepreciationRepository($pdo);
@@ -2004,7 +2010,24 @@ $customerChecklistController = new \App\Infrastructure\Http\Controllers\Customer
 
 // --- Backup-Export/-Import -----------------------------------------------
 $commandBus->register(\App\Application\Backup\Command\ExportBackup::class, new \App\Application\Backup\Command\ExportBackupHandler($backupArchiveBuilder));
-$commandBus->register(\App\Application\Backup\Command\ImportBackup::class, new \App\Application\Backup\Command\ImportBackupHandler($backupArchiveImporter));
+// --- Audit log (Änderungsprotokoll, migration 195) -------------------------
+$auditLogExporter = new \App\Infrastructure\Audit\AuditLogExporter($auditLogRepository);
+$auditChainVerifier = new \App\Application\Audit\AuditChainVerifier($auditLogRepository);
+// Daily job: bin/audit-log.php (seal, purge after 10 years, verify, notify).
+$auditMaintenance = new \App\Application\Audit\AuditMaintenance(new \App\Application\Audit\AuditPurger($auditLogRepository), $auditChainVerifier, $userRepository, $mailer);
+$commandBus->register(\App\Application\Audit\Command\VerifyAuditLog::class, new \App\Application\Audit\Command\VerifyAuditLogHandler($auditChainVerifier));
+$commandBus->register(\App\Application\Audit\Command\ExportAuditLog::class, new \App\Application\Audit\Command\ExportAuditLogHandler($auditLogExporter, $auditLogger, $companySettingsRepository, $backupTempDirectory));
+$queryBus->register(\App\Application\Audit\Query\GetAuditHistory::class, new \App\Application\Audit\Query\GetAuditHistoryHandler($auditLogRepository));
+$queryBus->register(\App\Application\Audit\Query\ListAuditLog::class, new \App\Application\Audit\Query\ListAuditLogHandler($auditLogRepository));
+$auditLogController = new \App\Infrastructure\Http\Controllers\AuditLogController($queryBus, $commandBus);
+
+$commandBus->register(\App\Application\Backup\Command\ImportBackup::class, new \App\Application\Backup\Command\ImportBackupHandler(
+    $backupArchiveImporter,
+    $auditLogExporter,
+    $auditLogger,
+    // Archive of the current audit log before a restore; not under storage/uploads, which the import replaces.
+    __DIR__ . '/../storage/audit-log-archive',
+));
 $commandBus->register(\App\Application\Backup\Command\UpdateBackupSettings::class, new \App\Application\Backup\Command\UpdateBackupSettingsHandler($backupSettingsRepository, $documentStorageTargetRepository));
 $commandBus->register(\App\Application\Backup\Command\RunAutomaticBackup::class, new \App\Application\Backup\Command\RunAutomaticBackupHandler($backupSettingsRepository, $documentStorageTargetRepository, $documentStorageClientFactory, $backupArchiveBuilder, $backupRunRepository));
 $queryBus->register(\App\Application\Backup\Query\GetBackupSettings::class, new \App\Application\Backup\Query\GetBackupSettingsHandler($backupSettingsRepository));
@@ -3009,6 +3032,10 @@ $router->get('/benutzer/{id}/sitzungen', $auth->guard(Permission::Administration
 $router->post('/benutzer/{id}/sitzungen/{sessionId}/beenden', $auth->guard(Permission::Administration, [$userController, 'revokeSession']));
 $router->post('/benutzer/{id}/sitzungen/alle-beenden', $auth->guard(Permission::Administration, [$userController, 'revokeAllSessions']));
 $router->get('/benutzer/impersonationen', $auth->guard(Permission::Administration, [$userController, 'listImpersonations']));
+// Audit log (migration 195): global page, export and hash chain check.
+$router->get('/aenderungsprotokoll', $auth->guard(Permission::Aenderungsprotokoll, [$auditLogController, 'index']));
+$router->post('/aenderungsprotokoll/export', $auth->guard(Permission::Aenderungsprotokoll, [$auditLogController, 'export']));
+$router->post('/aenderungsprotokoll/pruefen', $auth->guard(Permission::Aenderungsprotokoll, [$auditLogController, 'verify']));
 $router->post('/benutzer/{id}/impersonieren', $auth->guard(Permission::Administration, [$userController, 'startImpersonation']));
 // Bewusst OHNE Permission::Administration: während einer laufenden
 // Impersonation hat der aktuell wirksame Benutzer (der Zielbenutzer)

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Mcp;
 
+use App\Application\Audit\AuditContext;
 use App\Domain\Api\ApiToken;
+use App\Domain\Audit\AuditChannel;
 use App\Domain\Settings\ApiSettings;
 use App\Domain\Settings\ApiSettingsRepositoryInterface;
 use App\Infrastructure\Http\Api\ApiKernel;
@@ -216,6 +218,8 @@ final class McpServer
         }
 
         try {
+            // Changes made by the tool are recorded as channel "MCP" (audit log, migration 195).
+            AuditContext::forApiToken($token, AuditChannel::Mcp);
             $result = $tool->call($arguments, new McpToolContext($token, self::origin($server)));
         } catch (McpToolError $e) {
             $log($e->logStatus, 'error: ' . self::shorten($e->getMessage(), 120));

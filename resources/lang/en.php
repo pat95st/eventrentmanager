@@ -1965,6 +1965,7 @@ return [
     'profile.display.theme_dark' => 'Dark',
     'profile.display.flash.saved' => 'Display settings have been saved.',
     'nav.dashboard_settings' => 'Dashboard',
+    'nav.audit_log' => 'Audit log',
     'profile.dashboard.title' => 'Dashboard',
     'profile.dashboard.subtitle' => 'Arrange the sections of your home page. The arrangement applies only to you.',
     'profile.dashboard.save' => 'Save arrangement',

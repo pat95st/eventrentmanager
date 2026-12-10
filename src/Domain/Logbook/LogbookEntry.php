@@ -66,7 +66,7 @@ final class LogbookEntry
             && $this->category === LogbookCategory::Event;
     }
 
-    /** Field values for the audit trail (logbook_entry_changes). */
+    /** Field values for the audit trail (audit_log, entity_type logbook_entry). */
     public function auditValues(): array
     {
         return [

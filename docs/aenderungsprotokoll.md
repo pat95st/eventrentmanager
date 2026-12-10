@@ -1,0 +1,140 @@
+# Änderungsprotokoll (Verfahrensdokumentation)
+
+Dieses Dokument beschreibt, wie die Anwendung Änderungen an steuerlich
+relevanten Daten protokolliert. Es ist Teil der Verfahrensdokumentation im
+Sinne der GoBD (Nachvollziehbarkeit, Unveränderbarkeit, Aufbewahrung,
+Datenzugriff). Stand: Migration 195.
+
+## Was protokolliert wird
+
+Jede Änderung wird als eigener Eintrag in der Tabelle `audit_log`
+gespeichert, mit dem alten und dem neuen Wert jedes geänderten Feldes.
+
+| Objekttyp (`entity_type`) | Erfasst |
+|---|---|
+| `invoice` | Rechnungen inkl. Entwürfe: Kopfdaten, Mietpositionen (`items[n]`), Arbeitszeiten (`labor_items[n]`), Freitext-Positionen (`free_text_items[n]`), Abschnittstexte (`section_texts[n]`); Finalisieren, Bezahlt, Storniert, Löschen; Versand per E-Mail (Empfänger, Anhänge) und per Messenger |
+| `invoice_correction` | Rechnungskorrekturen inkl. Zeilen (`lines[n]`): Anlegen, Ausstellen, Verrechnen, Ändern, Löschen, Versand per E-Mail |
+| `logbook_entry` | Fahrtenbuch (bisher eigene Tabelle `logbook_entry_changes`, mit Migration 195 übernommen) |
+| `user` | Beginn und Ende von „Als Benutzer anmelden“ |
+| `audit_log` | Export des Protokolls, Bereinigung nach Ablauf der Aufbewahrungsfrist |
+| `backup` | Einspielen einer Sicherung |
+
+Ausbaustufe 2 ergänzt Angebote und Auftragsbestätigungen, Bestellungen,
+Zahlungszuordnungen (Bankimport, Online-Zahlungen), Gutscheine, Verkäufe,
+mietpreisrelevante Felder von Veranstaltungen, Preise und Stammdaten,
+Benutzer, Berechtigungen, API-Tokens und Systemeinstellungen sowie den
+DATEV-Export als Ereignis.
+
+Nicht protokolliert werden reine Lesezugriffe (Ausnahmen: Versand von
+Belegen und Export des Protokolls) sowie operative Daten wie Lagerbestand
+und Disposition.
+
+### Aufbau eines Eintrags
+
+- **Zeitpunkt** (`occurred_at`), **Objekt** (`entity_type`, `entity_id`,
+  `entity_label` = z. B. Rechnungsnummer) und **Aktion** (`action`:
+  `created`, `updated`, `deleted`, `finalized`, `paid`, `cancelled`,
+  `issued`, `settled`, `emailed`, `messaged`, `impersonation_started`,
+  `impersonation_ended`, `exported`, `backup_restored`, `purged`, …).
+- **Änderungen** (`changes`, JSON): `{"feld": [alt, neu]}` mit technischen
+  Feldnamen (Spaltennamen der Datenbank). Positionen werden nach ihrer
+  Reihenfolge verglichen: `items[2].quantity` ist die Menge der zweiten
+  Position, `items[3]: [null, {…}]` eine neu hinzugekommene Position.
+  Ein Speichern ohne inhaltliche Änderung erzeugt keinen Eintrag.
+- **Namen referenzierter Datensätze** (`refs`, JSON): zu IDs wie
+  `customer_id` oder `article_id` wird der Name zum Zeitpunkt der Änderung
+  festgehalten, damit der Eintrag auch nach dem Umbenennen oder Löschen des
+  Datensatzes lesbar bleibt.
+- **Details** (`context`, JSON), z. B. Empfänger einer E-Mail.
+- **Wer**: Benutzer-ID und Name zum Zeitpunkt der Änderung; bei „Als
+  Benutzer anmelden“ zusätzlich der tatsächlich handelnde Administrator
+  (`impersonator_user_id`, `impersonator_name`).
+- **Kanal** (`channel`): `web`, `api` (mit Token-Name), `mcp` (mit
+  Token-Name), `federation` (Partner-Instanz) oder `system` (Cronjob,
+  Kommandozeile, mit Skriptname). IP-Adressen und Browserkennungen werden
+  nicht gespeichert.
+- **Vorgang** (`correlation_id`): alle Einträge einer Anfrage bzw. eines
+  Hintergrundlaufs tragen dieselbe ID. Die Übersicht fasst sie zu einer
+  aufklappbaren Zeile zusammen.
+
+### Vertrauliche Werte
+
+- Passwörter, Schlüssel, Tokens und ähnliche Geheimnisse werden nie
+  gespeichert, sondern nur als `***` („geändert“) vermerkt.
+- IBANs werden maskiert gespeichert, nur Ländercode und die letzten vier
+  Stellen bleiben sichtbar: `DE** **** **** **** **30 00`.
+
+## Unveränderbarkeit
+
+- Die Anwendung schreibt Einträge nur fort (append-only); es gibt keine
+  Funktion zum Ändern oder Löschen einzelner Einträge. Einträge haben keine
+  Fremdschlüssel und bleiben beim Löschen des Datensatzes erhalten.
+- Jeder Eintrag ist über eine **Hash-Kette** (SHA-256) mit seinem Vorgänger
+  verbunden: `payload_hash` sichert die JSON-Inhalte (`changes`, `refs`,
+  `context`), `hash` sichert zusätzlich alle übrigen Felder und den Hash
+  des Vorgängers (`prev_hash`). Der Kopf der Kette (letzte Nummer und
+  letzter Hash) steht in `audit_log_head`. Das Fortschreiben sperrt diese
+  Zeile, sodass die Reihenfolge auch bei gleichzeitigen Änderungen
+  eindeutig ist. Läuft die Änderung in einer Datenbank-Transaktion, wird
+  der Eintrag in derselben Transaktion geschrieben.
+- Schlägt das Schreiben des Protokolleintrags fehl, schlägt auch die
+  Änderung fehl.
+- Die **Prüfung** rechnet alle Hashes nach und erkennt veränderte Inhalte
+  oder Angaben, entfernte Einträge (auch am Anfang und am Ende der Kette)
+  und nicht versiegelte Einträge. Sie läuft
+  - täglich per Cronjob `bin/audit-log.php` (siehe README, Abschnitt
+    Setup) und
+  - auf Knopfdruck unter Änderungsprotokoll → „Hash-Kette prüfen“.
+
+  Jedes Ergebnis wird in `audit_log_checks` gespeichert. Schlägt die
+  Prüfung fehl, erscheint ein Warnhinweis auf dem Dashboard, und alle
+  aktiven Benutzer mit dem Recht „Änderungsprotokoll einsehen“ erhalten
+  eine E-Mail (sofern SMTP eingerichtet ist).
+- Die mit Migration 195 aus dem Fahrtenbuch übernommenen Einträge werden
+  beim ersten Schreiben oder Prüfen in ihrer ursprünglichen Reihenfolge
+  versiegelt.
+
+## Aufbewahrung und Bereinigung
+
+Einträge werden **10 Jahre** aufbewahrt. `bin/audit-log.php` löscht
+Einträge, die älter als 10 Jahre sind (Stichtag: heute vor 10 Jahren, 0:00
+Uhr). Vor dem Löschen schreibt es einen **Ankereintrag** (`entity_type`
+`audit_log`, Aktion `purged`) mit Stichtag, Anzahl, letzter gelöschter
+Nummer und deren Hash. Die Prüfung setzt die Kette ab dem neuesten Anker
+fort; die Bereinigung selbst ist damit Teil der Kette.
+
+## Einspielen einer Sicherung
+
+Beim Einspielen einer Sicherung wird die Datenbank, also auch das
+Protokoll, ersetzt. Deshalb wird vorher das vollständige Protokoll als ZIP
+(gleiches Format wie der Export) unter
+`storage/audit-log-archive/aenderungsprotokoll-vor-wiederherstellung-<Datum>.zip`
+abgelegt. Nach dem Einspielen wird das Ereignis `backup_restored` mit dem
+Namen der Archivdatei protokolliert. Das Archiv ist mit der übrigen
+Datensicherung des Servers aufzubewahren.
+
+## Einsicht und Datenzugriff
+
+- **Verlauf** auf der Detailseite (Rechnung, Rechnungskorrektur): sichtbar
+  für alle, die den Datensatz sehen dürfen.
+- **Übersicht** unter Benutzermenü → Änderungsprotokoll mit Filtern
+  (Zeitraum, Benutzer, Objekttyp, Objekt-ID, Aktion, Vorgang): nur mit dem
+  Recht „Änderungsprotokoll einsehen“; Administratoren haben es
+  automatisch.
+- **Export** („Exportieren (GDPdU)“, gleiches Recht): ZIP mit
+  `audit_log.csv` (UTF-8 mit BOM, Semikolon, CRLF, eine Zeile je Eintrag,
+  JSON-Spalten unverändert) und `index.xml` nach der
+  Beschreibungsstandard-DTD `gdpdu-01-08-2002.dtd`, zur Übergabe an die
+  Prüfsoftware der Finanzverwaltung (Z3-Zugriff). Es gelten die gesetzten
+  Filter. Der Export wird selbst protokolliert (Anzahl der Einträge,
+  SHA-256 der CSV-Datei, Filter).
+
+REST-API und MCP bieten keinen Lesezugriff auf das Protokoll.
+
+## Datenschutz
+
+Personenbezogene Daten im Protokoll unterliegen der gesetzlichen
+Aufbewahrungspflicht und werden nach 10 Jahren gelöscht. Für Kunden ohne
+aufbewahrungspflichtige Belege schwärzt Ausbaustufe 2 beim Löschen die
+Werte ihrer Einträge (`redacted_at`). Die Hash-Kette bleibt dabei prüfbar:
+für geschwärzte Einträge wird nur der Inhaltshash nicht nachgerechnet.

@@ -25,6 +25,7 @@ final class StartImpersonationHandler implements CommandHandlerInterface
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly ImpersonationRepositoryInterface $impersonations,
+        private readonly ?\App\Application\Audit\AuditLogger $audit = null,
     ) {
     }
 
@@ -62,6 +63,18 @@ final class StartImpersonationHandler implements CommandHandlerInterface
         );
 
         $this->impersonations->save($impersonation);
+
+        $admin = $this->users->findById($command->adminUserId);
+        $this->audit?->record(
+            \App\Domain\Audit\AuditEntityType::USER,
+            $target->id,
+            $target->displayName(),
+            \App\Domain\Audit\AuditAction::IMPERSONATION_STARTED,
+            [],
+            ['impersonation_id' => $impersonation->id, 'admin_user_id' => $command->adminUserId],
+            ['admin_user_id' => \App\Application\Audit\AuditReferenceResolverInterface::USER],
+            new \App\Application\Audit\AuditActor($command->adminUserId, $admin?->displayName()),
+        );
 
         return ['id' => $impersonation->id];
     }

@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Persistence\Pdo;
 
+use App\Application\Audit\AuditActor;
+use App\Application\Audit\AuditContext;
+use App\Application\Audit\AuditLogger;
+use App\Application\Audit\AuditReferenceResolverInterface;
+use App\Domain\Audit\AuditEntityType;
+use App\Domain\Audit\AuditEntry;
+use App\Domain\Audit\AuditLogRepositoryInterface;
 use App\Domain\Logbook\LogbookCategory;
 use App\Domain\Logbook\LogbookEntry;
 use App\Domain\Logbook\LogbookEntryChange;
@@ -26,8 +33,21 @@ final class MariadbLogbookEntryRepository implements LogbookEntryRepositoryInter
         'created_by_user_id', 'created_at', 'updated_at', 'deleted_at', 'deleted_by_user_id',
     ];
 
-    public function __construct(private readonly PDO $pdo)
-    {
+    /** Trip changes are stored in the central audit log (migration 195, formerly logbook_entry_changes). */
+    private const AUDIT_REFERENCES = [
+        'driver_user_id' => AuditReferenceResolverInterface::USER,
+        'created_by_user_id' => AuditReferenceResolverInterface::USER,
+        'deleted_by_user_id' => AuditReferenceResolverInterface::USER,
+        'vehicle_id' => AuditReferenceResolverInterface::VEHICLE,
+        'trailer_id' => AuditReferenceResolverInterface::VEHICLE,
+        'rental_id' => AuditReferenceResolverInterface::RENTAL,
+    ];
+
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly AuditLogger $audit,
+        private readonly AuditLogRepositoryInterface $auditLog,
+    ) {
     }
 
     public function save(LogbookEntry $entry): void
@@ -106,34 +126,35 @@ final class MariadbLogbookEntryRepository implements LogbookEntryRepositoryInter
 
     public function addChange(LogbookEntryChange $change): void
     {
-        $this->pdo->prepare(
-            'INSERT INTO logbook_entry_changes (id, entry_id, user_id, actor_name, action, changes, created_at)
-             VALUES (:id, :entry_id, :user_id, :actor_name, :action, :changes, :created_at)'
-        )->execute([
-            'id' => $change->id,
-            'entry_id' => $change->entryId,
-            'user_id' => $change->userId,
-            'actor_name' => $change->actorName,
-            'action' => $change->action,
-            'changes' => json_encode($change->changes, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-            'created_at' => $change->createdAt->format('Y-m-d H:i:s'),
-        ]);
+        // The actor of the change is explicit (external drivers via the QR
+        // page have no account); the session user is kept, together with
+        // a possible impersonating administrator, when it is the same person.
+        $actor = $change->userId !== null && $change->userId === AuditContext::userId()
+            ? null
+            : new AuditActor($change->userId, $change->actorName);
+        $this->audit->record(
+            AuditEntityType::LOGBOOK_ENTRY,
+            $change->entryId,
+            null,
+            $change->action,
+            $change->changes,
+            [],
+            self::AUDIT_REFERENCES,
+            $actor,
+        );
     }
 
     public function findChanges(string $entryId): array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM logbook_entry_changes WHERE entry_id = :id ORDER BY created_at ASC, id ASC');
-        $stmt->execute(['id' => $entryId]);
-
-        return array_map(static fn (array $row) => new LogbookEntryChange(
-            $row['id'],
-            $row['entry_id'],
-            $row['user_id'],
-            $row['actor_name'],
-            $row['action'],
-            (array) json_decode((string) $row['changes'], true),
-            new DateTimeImmutable($row['created_at']),
-        ), $stmt->fetchAll(PDO::FETCH_ASSOC));
+        return array_map(static fn (AuditEntry $entry) => new LogbookEntryChange(
+            $entry->id,
+            (string) $entry->entityId,
+            $entry->userId,
+            $entry->userName,
+            $entry->action,
+            $entry->changes,
+            $entry->occurredAt,
+        ), $this->auditLog->findByEntity(AuditEntityType::LOGBOOK_ENTRY, $entryId));
     }
 
     /** @return array{0: string, 1: array<string, mixed>} */

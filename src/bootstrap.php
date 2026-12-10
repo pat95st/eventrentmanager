@@ -571,6 +571,8 @@ $legalSettingsRepository = new MariadbLegalSettingsRepository($pdo);
 $offerPdfSettingsRepository = new MariadbOfferPdfSettingsRepository($pdo);
 $pdfDesignSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPdfDesignSettingsRepository($pdo);
 $pdfLayoutSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPdfLayoutSettingsRepository($pdo);
+// Configurable document footer, Einstellungen › PDF-Layout (migration 195).
+$documentFooterSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDocumentFooterSettingsRepository($pdo);
 $emailTemplateRepository = new MariadbEmailTemplateRepository($pdo);
 $emailTemplateRenderer = new EmailTemplateRenderer($emailTemplateRepository, $companySettingsRepository, $fileStorage);
 $mailer = new SmtpMailer($smtpSettingsRepository);
@@ -610,7 +612,7 @@ $documentNumberingSettingsRepository = new MariadbDocumentNumberingSettingsRepos
 $documentNumberSequence = new DocumentNumberSequence($pdo, $documentNumberingSettingsRepository);
 $dunningLevelRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDunningLevelRepository($pdo);
 $bankAccountRepository = new \App\Infrastructure\Persistence\Pdo\MariadbBankAccountRepository($pdo);
-$documentFooter = new \App\Infrastructure\Pdf\DocumentFooter($companySettingsRepository, $invoiceSettingsRepository, $bankAccountRepository);
+$documentFooter = new \App\Infrastructure\Pdf\DocumentFooter($companySettingsRepository, $invoiceSettingsRepository, $bankAccountRepository, $documentFooterSettingsRepository);
 $paymentMethodRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPaymentMethodRepository($pdo);
 $dunningNoticeRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDunningNoticeRepository($pdo);
 $dunningSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDunningSettingsRepository($pdo);
@@ -698,6 +700,7 @@ $queryBus->register(\App\Application\ArticleSet\Query\ListArticleSets::class, ne
 
 $queryBus->register(\App\Application\Settings\Query\GetPdfLayoutSettings::class, new \App\Application\Settings\Query\GetPdfLayoutSettingsHandler($pdfLayoutSettingsRepository));
 $commandBus->register(\App\Application\Settings\Command\UpdatePdfLayoutSettings::class, new \App\Application\Settings\Command\UpdatePdfLayoutSettingsHandler($pdfLayoutSettingsRepository));
+$commandBus->register(\App\Application\Settings\Command\UpdateDocumentFooterSettings::class, new \App\Application\Settings\Command\UpdateDocumentFooterSettingsHandler($documentFooterSettingsRepository));
 
 $commandBus->register(\App\Application\Category\Command\CreateCategory::class, new CreateCategoryHandler($categoryRepository));
 $commandBus->register(\App\Application\Category\Command\UpdateCategory::class, new UpdateCategoryHandler($categoryRepository));
@@ -2148,7 +2151,7 @@ $emailTemplateSettingsController = new EmailTemplateSettingsController($commandB
 $legalSettingsController = new LegalSettingsController($commandBus, $queryBus);
 $offerPdfTemplateSettingsController = new OfferPdfTemplateSettingsController($commandBus, $queryBus);
 $pdfDesignSettingsController = new \App\Infrastructure\Http\Controllers\PdfDesignSettingsController($commandBus, $queryBus);
-$pdfLayoutSettingsController = new \App\Infrastructure\Http\Controllers\PdfLayoutSettingsController($commandBus, $queryBus);
+$pdfLayoutSettingsController = new \App\Infrastructure\Http\Controllers\PdfLayoutSettingsController($commandBus, $queryBus, $documentFooterSettingsRepository, $documentFooter);
 $rentalReminderSettingsController = new \App\Infrastructure\Http\Controllers\RentalReminderSettingsController($commandBus, $queryBus);
 $invoiceDueReminderSettingsController = new \App\Infrastructure\Http\Controllers\InvoiceDueReminderSettingsController($commandBus, $queryBus);
 $overageSettingsController = new \App\Infrastructure\Http\Controllers\OverageSettingsController($commandBus, $queryBus);
@@ -3296,6 +3299,7 @@ $router->post('/einstellungen/pdf-design', $auth->guard(Permission::Administrati
 
 $router->get('/einstellungen/pdf-layout', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'edit']));
 $router->post('/einstellungen/pdf-layout', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'update']));
+$router->post('/einstellungen/pdf-layout/fusszeile', $auth->guard(Permission::Administration, [$pdfLayoutSettingsController, 'updateFooter']));
 
 $router->get('/einstellungen/erinnerungen', $auth->guard(Permission::Administration, [$rentalReminderSettingsController, 'edit']));
 $router->post('/einstellungen/erinnerungen', $auth->guard(Permission::Administration, [$rentalReminderSettingsController, 'update']));

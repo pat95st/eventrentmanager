@@ -147,8 +147,13 @@ $formatBytes = static function (int $bytes): string {
                 .replace('{failed}', totals.failed).replace('{saved}', formatBytes(totals.saved));
         }
 
-        button.addEventListener('click', function () {
-            if (!window.confirm(texts.confirm)) { return; }
+        button.addEventListener('click', function (event) {
+            window.confirmGate('settings.image_optimization.run', event, texts.confirm).then(function (ok) {
+                if (ok) { run(); }
+            });
+        });
+
+        function run() {
             var totals = { done: 0, total: 0, optimized: 0, skipped: 0, failed: 0, saved: 0 };
             button.disabled = true;
             includeOptimized.disabled = true;
@@ -203,6 +208,6 @@ $formatBytes = static function (int $bytes): string {
             }
 
             next(0);
-        });
+        }
     });
 </script>

@@ -1240,11 +1240,17 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
                 infoChanged();
             });
         });
-        document.getElementById('info-load-default').addEventListener('click', function () {
-            if (infoText.value.trim() === '' || window.confirm(<?= json_encode(t('settings.pdf_layout.info.load_default_confirm')) ?>)) {
+        document.getElementById('info-load-default').addEventListener('click', function (event) {
+            function load() {
                 infoText.value = config.info.defaultLines.join('\n');
                 infoChanged();
             }
+            if (infoText.value.trim() === '') {
+                load();
+                return;
+            }
+            window.confirmGate('settings.pdf_layout.info.load_default', event, <?= json_encode(t('settings.pdf_layout.info.load_default_confirm')) ?>, 'danger')
+                .then(function (ok) { if (ok) { load(); } });
         });
     }
 
@@ -1269,15 +1275,19 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
     });
     copyPanel.querySelectorAll('[data-copy-form]').forEach(function (form) {
         form.addEventListener('submit', function (event) {
+            event.preventDefault();
             if (form.querySelectorAll('input[name="targets[]"]').length > 1 && !form.querySelector('input[name="targets[]"]:checked')) {
-                event.preventDefault();
                 return;
             }
-            if (!window.confirm(form.getAttribute('data-copy-form'))) {
-                event.preventDefault();
-                return;
-            }
-            dirty = false; // the confirmation already mentions unsaved changes
+            var submit = form.querySelector('button[type="submit"]');
+            window.confirmGate('settings.pdf_layout.copy', event, form.getAttribute('data-copy-form'), 'danger', { okLabel: submit ? submit.textContent.trim() : '' })
+                .then(function (ok) {
+                    if (!ok) {
+                        return;
+                    }
+                    dirty = false; // the confirmation already mentions unsaved changes
+                    form.submit();
+                });
         });
     });
 

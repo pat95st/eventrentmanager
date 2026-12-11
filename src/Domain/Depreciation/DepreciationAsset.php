@@ -21,7 +21,7 @@ final class DepreciationAsset
         public readonly ?string $purchasePrice, // eigener Preis der Inventarnummer, sonst der des Artikels
         public readonly ?DateTimeImmutable $acquisitionDate,
         public readonly ?DateTimeImmutable $soldAt,
-        // Migration 201: every retirement is a disposal, too (e.g. written off as lost in an inventory count).
+        // Migration 202: every retirement is a disposal, too (e.g. written off as lost in an inventory count).
         public readonly ?DateTimeImmutable $retiredAt = null,
         public readonly ?RetirementType $retirementType = null,
     ) {

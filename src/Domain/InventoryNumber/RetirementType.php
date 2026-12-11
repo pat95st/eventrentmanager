@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\InventoryNumber;
 
 /**
- * Kind of disposal when a unit is retired (migration 201). Every retirement
+ * Kind of disposal when a unit is retired (migration 202). Every retirement
  * counts as a disposal in the depreciation (AfA); the type is shown in the
  * depreciation report and the inventory count log.
  */

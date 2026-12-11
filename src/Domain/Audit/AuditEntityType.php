@@ -35,7 +35,7 @@ final class AuditEntityType
     public const API_TOKEN = 'api_token';
     // Settings tables; entity_id is the table name (e.g. smtp_settings).
     public const SETTINGS = 'settings';
-    // Inventory counts and retirements of units (migration 201).
+    // Inventory counts and retirements of units (migration 202).
     public const INVENTORY_COUNT = 'inventory_count';
     public const INVENTORY_NUMBER = 'inventory_number';
 

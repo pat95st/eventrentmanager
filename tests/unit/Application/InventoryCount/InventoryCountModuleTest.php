@@ -39,7 +39,7 @@ use Tests\Support\Fakes\InMemoryAuditLogRepository;
 use Tests\Support\Fakes\InMemoryInventoryCountRepository;
 use Tests\Support\Fakes\InMemoryRentalIssuedItemRepository;
 
-/** Inventory counts (migration 201): start, scan, close, write off, relocate, reinstate. */
+/** Inventory counts (migration 202): start, scan, close, write off, relocate, reinstate. */
 final class InventoryCountModuleTest extends Unit
 {
     private InMemoryInventoryCountRepository $counts;

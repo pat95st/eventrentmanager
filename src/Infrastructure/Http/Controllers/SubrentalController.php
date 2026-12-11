@@ -70,6 +70,8 @@ final class SubrentalController
         private readonly SubrentalOrderPdfGenerator $pdfGenerator,
         private readonly RentalShortageService $shortages,
         private readonly ArticleRepositoryInterface $articles,
+        // Overbooking overview: last prices of the chosen supplier.
+        private readonly ?\App\Domain\Subrental\SubrentalRepositoryInterface $subrentals = null,
     ) {
     }
 
@@ -148,13 +150,15 @@ final class SubrentalController
                 $old['return_due_date'] = $old['rent_until'];
                 if ($request->query('fehlmengen') === '1') {
                     $items = [];
-                    foreach ($this->shortages->shortagesForRental($rental) as $shortage) {
+                    $shortages = $this->shortages->shortagesForRental($rental);
+                    $lastPrices = $supplierId !== null ? $this->lastPrices($supplierId, array_map(static fn ($s) => $s->articleId, $shortages)) : [];
+                    foreach ($shortages as $shortage) {
                         $items[] = [
                             'article_id' => $shortage->articleId,
                             'description' => '',
                             'quantity' => (string) $shortage->shortage(),
-                            'pricing_mode' => SubrentalPricingMode::Flat->value,
-                            'unit_price' => '',
+                            'pricing_mode' => $lastPrices[$shortage->articleId]['pricing_mode'] ?? SubrentalPricingMode::Flat->value,
+                            'unit_price' => $lastPrices[$shortage->articleId]['unit_price'] ?? '',
                             'supplier_serials' => '',
                         ];
                     }
@@ -166,6 +170,31 @@ final class SubrentalController
         }
 
         $this->renderForm(null, [], $old);
+    }
+
+    /**
+     * Price and pricing mode of the latest subrental of each article at the
+     * supplier (prefill when subrenting shortages from the overbooking overview).
+     *
+     * @param string[] $articleIds
+     * @return array<string, array{unit_price: string, pricing_mode: string}>
+     */
+    private function lastPrices(string $supplierId, array $articleIds): array
+    {
+        if ($this->subrentals === null || $articleIds === []) {
+            return [];
+        }
+        $result = [];
+        foreach ($this->subrentals->findLatestPositionsForArticles($articleIds, 20) as $articleId => $positions) {
+            foreach ($positions as [$subrental, $item]) {
+                if ($subrental->supplierId === $supplierId) {
+                    $result[$articleId] = ['unit_price' => $item->unitPrice, 'pricing_mode' => $item->pricingMode->value];
+                    break;
+                }
+            }
+        }
+
+        return $result;
     }
 
     public function store(Request $request): void

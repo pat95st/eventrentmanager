@@ -26,6 +26,7 @@ $baseQuery = ['from' => $pool->from, 'to' => $pool->to, 'q' => $search, 'rental'
     <p class="text-sm text-slate-500 dark:text-slate-400">
         Verfügbarkeit im gewählten Zeitraum, Preise je Einsatztag<?= $pool->discountPercent > 0 ? ' inkl. vereinbartem Rabatt von ' . e(Discount::format($pool->discountPercent)) : '' ?>.
         <?php if ($rental !== null): ?>Für Veranstaltung <a class="underline" href="/veranstaltungen/<?= e($rental->id) ?>"><?= e($rental->eventName) ?></a>.<?php endif; ?>
+        <?php if (!empty($old['local_article'])): ?>Das angefragte Material wird nach der Zusage dem überbuchten eigenen Artikel zugeordnet und zählt dann als Bestand.<?php endif; ?>
     </p>
 </div>
 
@@ -54,6 +55,9 @@ $baseQuery = ['from' => $pool->from, 'to' => $pool->to, 'q' => $search, 'rental'
     <input type="hidden" name="to" value="<?= e($pool->to) ?>">
     <input type="hidden" name="q" value="<?= e($search) ?>">
     <?php if ($rental !== null): ?><input type="hidden" name="rental_id" value="<?= e($rental->id) ?>"><?php endif; ?>
+    <?php foreach (is_array($old['local_article'] ?? null) ? $old['local_article'] : [] as $partnerArticleId => $ownArticleId): ?>
+        <input type="hidden" name="local_article[<?= e((string) $partnerArticleId) ?>]" value="<?= e((string) $ownArticleId) ?>">
+    <?php endforeach; ?>
 
     <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <table class="min-w-full divide-y divide-slate-100 text-sm dark:divide-slate-800">

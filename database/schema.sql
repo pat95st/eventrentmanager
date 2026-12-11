@@ -6429,7 +6429,29 @@ WHERE FIND_IN_SET('artikelverwaltung', permissions) > 0 AND FIND_IN_SET('fremdan
 ALTER TABLE invoices
     ADD COLUMN order_date DATE NULL DEFAULT NULL AFTER due_date;
 
--- --- 201_inventory_counts.sql ---
+-- --- 201_partner_request_item_links.sql ---
+-- Overbooking overview: links the articles of an outgoing partner material
+-- request (article ids of the partner installation) to our own articles.
+-- Kept in a table of its own because partner_requests.items is exchanged
+-- with the partner and overwritten on every status sync. Once the request
+-- is accepted, the linked quantities count towards the availability of our
+-- article on every day of the request period (like subrentals).
+
+CREATE TABLE partner_request_item_links (
+    id                 CHAR(36)    NOT NULL PRIMARY KEY,
+    partner_request_id CHAR(36)    NOT NULL,
+    partner_article_id VARCHAR(36) NOT NULL,
+    article_id         CHAR(36)    NOT NULL,
+    created_at         DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_partner_request_item_links UNIQUE (partner_request_id, partner_article_id),
+    CONSTRAINT fk_partner_request_item_links_request
+        FOREIGN KEY (partner_request_id) REFERENCES partner_requests (id) ON DELETE CASCADE,
+    CONSTRAINT fk_partner_request_item_links_article
+        FOREIGN KEY (article_id) REFERENCES articles (id) ON DELETE CASCADE,
+    INDEX idx_partner_request_item_links_article (article_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- --- 202_inventory_counts.sql ---
 -- Inventory counts ("Inventur"): count the units of a warehouse with a
 -- barcode scanner (phone camera or hand scanner, see
 -- App\Domain\InventoryCount) and reconcile target and actual stock.
@@ -6772,4 +6794,5 @@ INSERT INTO schema_migrations (migration, applied_at) VALUES
     ('198_pdf_layout_info_block_and_visibility.sql', NOW()),
     ('199_subrentals.sql', NOW()),
     ('200_invoice_order_date.sql', NOW()),
-    ('201_inventory_counts.sql', NOW());
+    ('201_partner_request_item_links.sql', NOW()),
+    ('202_inventory_counts.sql', NOW());

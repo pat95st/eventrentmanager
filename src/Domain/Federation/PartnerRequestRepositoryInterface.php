@@ -19,4 +19,12 @@ interface PartnerRequestRepositoryInterface
     public function findByRental(string $rentalId): array;
 
     public function countPendingIncoming(): int;
+
+    /**
+     * Outgoing material requests that are pending or accepted and whose
+     * period overlaps $from..$until (overbooking overview, migration 201).
+     *
+     * @return PartnerRequest[]
+     */
+    public function findOpenOutgoingMaterialOverlapping(\DateTimeImmutable $from, \DateTimeImmutable $until): array;
 }

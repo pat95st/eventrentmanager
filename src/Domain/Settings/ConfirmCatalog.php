@@ -36,6 +36,7 @@ final class ConfirmCatalog
         'rentals.series.end' => ['Veranstaltungen', 'Serie beenden', true],
         'rentals.planned_trips.restore' => ['Veranstaltungen', 'Hin- und Rückfahrt einer Veranstaltung neu anlegen', false],
         'rentals.tour.make' => ['Veranstaltungen', 'Veranstaltung als Tour planen', false],
+        'overbooking.swap' => ['Veranstaltungen', 'Überbuchung: Material auf eine Alternative umbuchen', false],
         'rentals.tour.revert' => ['Veranstaltungen', 'Tour-Planung entfernen', false],
         'rentals.tour.stop.delete' => ['Veranstaltungen', 'Tourstop oder Zwischenstopp einer Tour löschen', false],
         'rentals.technician.decline' => ['Veranstaltungen', 'Als Techniker für eine Veranstaltung absagen', false],

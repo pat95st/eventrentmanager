@@ -14,7 +14,7 @@ use App\Domain\Exception\ValidationException;
 use Codeception\Test\Unit;
 use DateTimeImmutable;
 
-/** Target/actual reconciliation of an inventory count (migration 201). */
+/** Target/actual reconciliation of an inventory count (migration 202). */
 final class InventoryReconciliationTest extends Unit
 {
     public function testCategorizesScannedExpectedAndUnknown(): void

@@ -30,7 +30,7 @@ final class AuditAction
     // Anchor written before entries older than the retention period are deleted.
     public const PURGED = 'purged';
     public const REDACTED = 'redacted';
-    // Inventory counts and retirements (migration 201).
+    // Inventory counts and retirements (migration 202).
     public const CLOSED = 'closed';
     public const ABORTED = 'aborted';
     public const RETIRED = 'retired';

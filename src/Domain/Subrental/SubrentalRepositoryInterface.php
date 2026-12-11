@@ -54,6 +54,16 @@ interface SubrentalRepositoryInterface
 
     public function findItemById(string $id): ?SubrentalItem;
 
+    /**
+     * Latest article positions of not cancelled subrentals that ordered the
+     * article (overbooking overview: supplier suggestions), newest rental
+     * period first, at most $limitPerArticle per article.
+     *
+     * @param string[] $articleIds
+     * @return array<string, list<array{0: Subrental, 1: SubrentalItem}>> article id => positions
+     */
+    public function findLatestPositionsForArticles(array $articleIds, int $limitPerArticle): array;
+
     /** Whether any subrental position references the article (blocks deleting it). */
     public function isArticleUsed(string $articleId): bool;
 

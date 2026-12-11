@@ -29,6 +29,19 @@ final class DashboardTile
         public readonly string $kind,
         public readonly ?DashboardWidget $widget = null,
         public readonly ?StatisticKey $statistic = null,
+        /** @var Permission[] each of these also unlocks the tile */
+        public readonly array $alternativePermissions = [],
     ) {
+    }
+
+    public function isPermittedFor(\App\Domain\User\User $user): bool
+    {
+        foreach ([$this->requiredPermission, ...$this->alternativePermissions] as $permission) {
+            if ($user->has($permission)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

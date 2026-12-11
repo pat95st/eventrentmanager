@@ -8,7 +8,7 @@ use App\Domain\Exception\ValidationException;
 use DateTimeImmutable;
 
 /**
- * One inventory count ("Inventurlauf") of a warehouse (migration 201).
+ * One inventory count ("Inventurlauf") of a warehouse (migration 202).
  *
  * While open, units are scanned (InventoryCountScan) and the target/actual
  * reconciliation is computed live. Closing freezes the reconciliation as

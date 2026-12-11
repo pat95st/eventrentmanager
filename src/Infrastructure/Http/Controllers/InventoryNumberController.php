@@ -75,7 +75,7 @@ final class InventoryNumberController
             'customers' => $customers,
             'saleErrors' => [],
             'depreciation' => $this->queries->ask(new \App\Application\Depreciation\GetInventoryNumberDepreciation($id)),
-            // Migration 201: home warehouse of the unit
+            // Migration 202: home warehouse of the unit
             'warehouseName' => $context->inventoryNumber->warehouseId !== null
                 ? $this->queries->ask(new \App\Application\Warehouse\Query\GetWarehouse($context->inventoryNumber->warehouseId))->name
                 : null,

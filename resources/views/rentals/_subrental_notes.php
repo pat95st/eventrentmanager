@@ -53,9 +53,12 @@ $shortages = $subrentalBox['shortages'];
                     <?php endforeach; ?>
                 </ul>
             </div>
-            <?php if ($subrentalBox['canManage']): ?>
-                <a href="/fremdanmietungen/neu?veranstaltung=<?= e($rental->id) ?>&amp;fehlmengen=1" class="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700">Fehlmengen fremd anmieten</a>
-            <?php endif; ?>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="/ueberbuchungen?<?= e(http_build_query(['von' => $rental->occupiedFrom()->format('Y-m-d'), 'bis' => $rental->occupiedUntil()->format('Y-m-d')])) ?>#rental-<?= e(rawurlencode($rental->id)) ?>" class="rounded-md border border-orange-300 px-3 py-1.5 text-sm font-medium text-orange-800 hover:bg-orange-100 dark:border-orange-800 dark:text-orange-300 dark:hover:bg-orange-950/50">Lösungen vorschlagen</a>
+                <?php if ($subrentalBox['canManage']): ?>
+                    <a href="/fremdanmietungen/neu?veranstaltung=<?= e($rental->id) ?>&amp;fehlmengen=1" class="rounded-md bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-700">Fehlmengen fremd anmieten</a>
+                <?php endif; ?>
+            </div>
         </div>
     </div>
 <?php endif; ?>

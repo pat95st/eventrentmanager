@@ -7,7 +7,7 @@ namespace Tests\Acceptance;
 use Tests\Support\AcceptanceTester;
 
 /**
- * Inventory counts (migration 201) end to end: start a count for a
+ * Inventory counts (migration 202) end to end: start a count for a
  * warehouse, send scans like the PWA does (JSON batch, idempotent), close,
  * write off the missing unit as lost and see the disposal in the
  * depreciation report.

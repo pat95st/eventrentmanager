@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\InventoryCount;
 
-/** Lifecycle of an inventory count (migration 201): offen -> abgeschlossen | abgebrochen. */
+/** Lifecycle of an inventory count (migration 202): offen -> abgeschlossen | abgebrochen. */
 enum InventoryCountStatus: string
 {
     case Offen = 'offen';

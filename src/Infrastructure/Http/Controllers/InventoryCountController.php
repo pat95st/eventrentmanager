@@ -35,7 +35,7 @@ use App\Infrastructure\Http\Response;
 use App\Infrastructure\Http\View;
 
 /**
- * Inventory counts (migration 201): start a count per warehouse, scan on
+ * Inventory counts (migration 202): start a count per warehouse, scan on
  * the phone (PWA, camera or hand scanner, offline queue), reconcile, close
  * and act on the result (write off as lost, relocate, reinstate).
  */

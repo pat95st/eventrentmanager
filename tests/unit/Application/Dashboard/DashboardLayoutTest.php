@@ -43,9 +43,12 @@ final class DashboardLayoutTest extends Unit
         $warehouse = $this->user('lager', Permission::Artikelverwaltung);
 
         $this->assertSame(
-            ['main' => [], 'side' => ['open_purchase_orders', 'receipt_inbox', 'open_rma'], 'bottom' => ['stat:top-artikel', 'stat:bestand', 'stat:elektropruefungen']],
+            ['main' => [], 'side' => ['open_purchase_orders', 'receipt_inbox', 'open_rma', 'overbookings'], 'bottom' => ['stat:top-artikel', 'stat:bestand', 'stat:elektropruefungen']],
             DashboardTileCatalog::layoutFor($warehouse)->zones(),
         );
+        // The overbooking tile is unlocked by any of three permissions.
+        $this->assertContains('overbookings', DashboardTileCatalog::layoutFor($this->user('planung', Permission::AusgabeRuecknahme))->keys());
+        $this->assertContains('overbookings', DashboardTileCatalog::layoutFor($this->user('fremd', Permission::Fremdanmietungen))->keys());
         $this->assertTrue(DashboardTileCatalog::layoutFor($this->user('kunden', Permission::Kundenverwaltung))->isEmpty());
         $this->assertSame(array_keys(DashboardTileCatalog::all()), DashboardTileCatalog::layoutFor($this->user('admin', Permission::Administration))->keys());
     }
@@ -120,7 +123,7 @@ final class DashboardLayoutTest extends Unit
         $this->handler->handle(new ResetDashboardLayout('lager'));
 
         $this->assertNull($user->dashboardLayout);
-        $this->assertCount(6, DashboardTileCatalog::layoutFor($user)->keys());
+        $this->assertCount(7, DashboardTileCatalog::layoutFor($user)->keys());
     }
 
     public function testTemplatesAreValidatedAndMayContainAnyTile(): void

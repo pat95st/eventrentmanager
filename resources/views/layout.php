@@ -70,7 +70,7 @@ $articlesChildren = [
     ['key' => 'firmware', 'label' => t('nav.firmware'), 'href' => '/firmware'],
     ['key' => 'notice_documents', 'label' => t('nav.notice_documents'), 'href' => '/hinweisdokumente'],
     ['key' => 'warehouses', 'label' => t('nav.warehouses'), 'href' => '/lagerorte'],
-    // Inventory counts (migration 201): own permission, filtered below
+    // Inventory counts (migration 202): own permission, filtered below
     ['key' => 'inventory_counts', 'label' => t('nav.inventory_counts'), 'href' => '/inventuren'],
 ];
 $isArticlesGroupActive = in_array($activeNav, $articlesGroupKeys, true);
@@ -90,12 +90,14 @@ $isContactsGroupActive = in_array($activeNav, $contactsGroupKeys, true);
 // "Einkauf" fasst Belege (Beleg-Posteingang) und Bestellungen unter einem
 // gemeinsamen Oberpunkt zusammen — beide gehören zum Wareneinkauf bei
 // Lieferanten und waren bisher gleichrangige, einzelne Menüpunkte.
-$procurementGroupKeys = ['receipts', 'receipt_inbox', 'purchase_orders', 'subrentals'];
+$procurementGroupKeys = ['receipts', 'receipt_inbox', 'purchase_orders', 'subrentals', 'overbookings'];
 $procurementChildren = [
     ['key' => 'receipts', 'label' => t('nav.receipts'), 'href' => '/belege'],
     ['key' => 'purchase_orders', 'label' => t('nav.purchase_orders'), 'href' => '/bestellungen'],
     // Subrentals (migration 199): own permission, filtered below
     ['key' => 'subrentals', 'label' => t('nav.subrentals'), 'href' => '/fremdanmietungen'],
+    // Overbooking overview: subrentals, article management or event planning
+    ['key' => 'overbookings', 'label' => t('nav.overbookings'), 'href' => '/ueberbuchungen'],
 ];
 $isProcurementGroupActive = in_array($activeNav, $procurementGroupKeys, true) || $activeNav === 'receipt_inbox';
 
@@ -159,7 +161,7 @@ $canAuditLog = $currentUser?->has(Permission::Aenderungsprotokoll) ?? false;
 // Eigener Menüpunkt "Prüfungen" für Benutzer mit diesem Recht, aber ohne
 // Artikelverwaltung (sonst steht er im Menü "Artikel").
 $canInspections = $currentUser !== null && !$canArticles && $currentUser->has(Permission::Pruefungen);
-// Inventory counts (migration 201): entry in the "Artikel" menu, or a menu
+// Inventory counts (migration 202): entry in the "Artikel" menu, or a menu
 // item of its own for users with this permission but without Artikelverwaltung.
 $canInventoryCounts = $currentUser?->has(Permission::Inventur) ?? false;
 if (!$canInventoryCounts) {
@@ -173,11 +175,16 @@ $canTechnicianRentals = !$canRentals && \App\Domain\Technician\TechnicianAccess:
 // sich jeweils ein einziges Recht mit allen ihren Kindpunkten (siehe oben).
 $canContacts = $canCustomers || $canArticles;
 $canSubrentals = $currentUser?->has(Permission::Fremdanmietungen) ?? false;
-$canProcurement = $canArticles || $canSubrentals;
+$canOverbookings = $canSubrentals || $canArticles || $canRentals;
+$canProcurement = $canArticles || $canSubrentals || $canOverbookings;
 // Users with only the subrental permission see just that entry.
 $procurementChildren = array_values(array_filter(
     $procurementChildren,
-    static fn (array $child): bool => $child['key'] === 'subrentals' ? $canSubrentals : $canArticles,
+    static fn (array $child): bool => match ($child['key']) {
+        'subrentals' => $canSubrentals,
+        'overbookings' => $canOverbookings,
+        default => $canArticles,
+    },
 ));
 $procurementHref = $procurementChildren[0]['href'] ?? '/belege';
 $canDocuments = $canRentals;

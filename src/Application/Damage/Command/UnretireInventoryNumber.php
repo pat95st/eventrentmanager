@@ -11,7 +11,7 @@ final class UnretireInventoryNumber implements CommandInterface
 {
     public function __construct(
         public readonly string $inventoryNumberId,
-        // Migration 201: set when reinstated from an inventory count ("wieder aufgetaucht").
+        // Migration 202: set when reinstated from an inventory count ("wieder aufgetaucht").
         public readonly ?string $inventoryCountId = null,
     ) {
     }

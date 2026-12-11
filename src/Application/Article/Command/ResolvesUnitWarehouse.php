@@ -7,7 +7,7 @@ namespace App\Application\Article\Command;
 use App\Domain\Exception\ValidationException;
 use App\Domain\Warehouse\WarehouseRepositoryInterface;
 
-/** Validates the home warehouse of a unit (migration 201). */
+/** Validates the home warehouse of a unit (migration 202). */
 trait ResolvesUnitWarehouse
 {
     private function resolveWarehouseId(?string $warehouseId, ?WarehouseRepositoryInterface $warehouses): ?string

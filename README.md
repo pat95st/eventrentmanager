@@ -118,6 +118,14 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   legt eine passende Fremdanmietung an. Warnungen bei Rückgabefristen
   (Dashboard-Kachel, Veranstaltung, E-Mail/Push per Cronjob) und eine
   Auswertung häufig fremd angemieteter Artikel mit Kaufvergleich (CSV).
+- **Überbuchungen** (Menü „Einkauf“ → „Überbuchungen“, sichtbar mit
+  „Fremdanmietungen“, „Artikelverwaltung“ oder „Ausgabe & Rücknahme“, dazu
+  eine Dashboard-Kachel): alle Veranstaltungen, bei denen Material an einem
+  Tag des belegten Zeitraums nicht reicht, mit Lösungsvorschlägen (freie
+  Alternativen per Klick umbuchen, Verfügbarkeit bei Partnern abfragen und
+  anfragen, bei bisherigen Lieferanten fremd anmieten). Zugesagtes
+  Partner-Material, das eigenen Artikeln zugeordnet ist (Migration 201),
+  zählt wie eine Fremdanmietung zum Bestand. Details: `docs/ueberbuchungen.md`.
 - **Kundenverwaltung** (eigener Menüpunkt „Kunden“): Art (Privat/Geschäftlich),
   Firmenname (nur bei Geschäftlich, dann Pflichtfeld), Vorname, Nachname,
   Straße/Hausnummer, Adresszusatz, PLZ, Ort, Telefon, E-Mail-Adresse.

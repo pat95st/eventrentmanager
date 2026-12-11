@@ -3211,6 +3211,7 @@ return [
 
     // Subrentals (migration 199)
     'nav.subrentals' => 'Fremdanmietungen',
+    'nav.overbookings' => 'Überbuchungen',
     'subrentals.article.no_own_stock' => 'Kein eigener Bestand: Dieser Artikel wird fremd angemietet, Inventurnummern sind optional.',
     'subrentals.availability.foreign_hint' => 'davon {count} fremd',
     'subrentals.availability.legend' => 'Blauer Rahmen: inklusive fremd angemietetem Material',

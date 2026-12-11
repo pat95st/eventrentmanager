@@ -109,6 +109,19 @@ final class MariadbPartnerRequestRepository implements PartnerRequestRepositoryI
         return (int) $this->pdo->query("SELECT COUNT(*) FROM partner_requests WHERE direction = 'incoming' AND status = 'pending'")->fetchColumn();
     }
 
+    public function findOpenOutgoingMaterialOverlapping(DateTimeImmutable $from, DateTimeImmutable $until): array
+    {
+        $statement = $this->pdo->prepare(
+            "SELECT * FROM partner_requests
+             WHERE direction = 'outgoing' AND kind = 'material' AND status IN ('pending', 'accepted')
+               AND start_date <= :until AND end_date >= :from
+             ORDER BY start_date ASC, created_at ASC",
+        );
+        $statement->execute(['from' => $from->format('Y-m-d'), 'until' => $until->format('Y-m-d')]);
+
+        return array_map(fn (array $row) => $this->hydrate($row), $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     public function discountPercentForRental(string $rentalId): ?float
     {
         $statement = $this->pdo->prepare(

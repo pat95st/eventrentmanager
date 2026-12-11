@@ -1,5 +1,5 @@
 /*!
- * inventory-scan.js — scan page of an inventory count (migration 201,
+ * inventory-scan.js — scan page of an inventory count (migration 202,
  * resources/views/inventory-counts/scan.php).
  *
  * - Codes come from a hand scanner (keyboard input + Enter into the

@@ -18,7 +18,7 @@ final class AddInventoryNumber implements CommandInterface
         public readonly ?string $installedFirmwareVersionId = null,
         // Migration 155: network[<interface key>][network_id|ipv4|ipv6|mac]; null = not part of the form.
         public readonly ?array $networkInterfaces = null,
-        // Migration 201: home warehouse (target location for inventory counts); null = none.
+        // Migration 202: home warehouse (target location for inventory counts); null = none.
         public readonly ?string $warehouseId = null,
     ) {
     }

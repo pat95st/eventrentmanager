@@ -631,7 +631,7 @@ final class ArticleController
         }
 
         echo View::page('articles/show', [
-            // Migration 201: home warehouse of the units (select in the add/edit forms).
+            // Migration 202: home warehouse of the units (select in the add/edit forms).
             'warehouses' => $this->queries->ask(new \App\Application\Warehouse\Query\ListWarehouses())->items,
             'detail' => $detail,
             'articleInspectionTypeNames' => $this->inspectionTypeNames([$detail->article->id])[$detail->article->id] ?? [],

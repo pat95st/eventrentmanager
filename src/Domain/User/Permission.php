@@ -50,7 +50,7 @@ enum Permission: string
     // administration rights. The "Verlauf" of a single record is visible to
     // everyone who may open that record.
     case Aenderungsprotokoll = 'aenderungsprotokoll';
-    // Inventory counts (migration 201): start counts, scan, close and
+    // Inventory counts (migration 202): start counts, scan, close and
     // relocate units. Writing off missing units additionally needs the
     // retirement rights ("Artikelverwaltung" or "Kautionen und Schäden").
     case Inventur = 'inventur';

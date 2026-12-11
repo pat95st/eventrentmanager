@@ -212,6 +212,94 @@ final class PartnerFederationTest extends Unit
         self::assertNotNull($incoming->syncError, 'provider is told to check the created event');
     }
 
+    public function testRequestedPartnerArticlesCanBeLinkedToOwnArticlesAndCountOnceAccepted(): void
+    {
+        $articles = $this->createStub(\App\Domain\Article\ArticleRepositoryInterface::class);
+        $own = self::ownArticle('own-1', 'Lautsprecher');
+        $articles->method('findById')->willReturnCallback(static fn (string $id) => $id === 'own-1' ? $own : null);
+        $articles->method('search')->willReturn([$own]);
+        $this->beta = new FederationTestInstance('Beta Events', 'https://beta.example', $this->network, $articles);
+        [, $betaPartner] = $this->befriend(autoAccept: false, discount: '0');
+        $this->alpha->gateway->addArticle('a-1', 'Lautsprecher', 40.0, 4);
+
+        // Asked from the overbooking overview: the own article is known.
+        $requestId = $this->beta->dispatch(new SendPartnerMaterialRequest($betaPartner->id, null, 'Stadtfest', '2026-12-01', '2026-12-03', '', '', ['a-1' => '3'], localArticleIds: ['a-1' => 'own-1', 'other' => 'own-1']));
+        self::assertSame(['a-1' => 'own-1'], $this->beta->itemLinks->findByRequest($requestId));
+
+        $coverage = new \App\Application\Federation\PartnerMaterialCoverage($this->beta->requests, $this->beta->itemLinks);
+        $from = new \DateTimeImmutable('2026-11-30');
+        $until = new \DateTimeImmutable('2026-12-02');
+        self::assertSame([], $coverage->coveredByDayForArticles(['own-1'], $from, $until), 'Pending requests do not count.');
+        self::assertSame(['own-1' => [['requestId' => $requestId, 'partnerName' => 'Partner', 'quantity' => 3]]], $coverage->pendingForArticles(['own-1'], $from, $until));
+
+        $this->alpha->dispatch(new AcceptIncomingPartnerRequest($this->alpha->requests->only()->id, [], [], ''));
+        self::assertSame(['own-1' => ['2026-12-01' => 3, '2026-12-02' => 3]], $coverage->coveredByDayForArticles(['own-1'], $from, $until));
+        self::assertSame([], $coverage->pendingForArticles(['own-1'], $from, $until));
+
+        $detail = $this->beta->ask(new \App\Application\Federation\Query\GetPartnerRequest($requestId));
+        self::assertSame(['articleId' => 'own-1', 'label' => 'Lautsprecher', 'suggested' => false], $detail->links['a-1']);
+
+        // Removing the link ends the coverage.
+        $this->beta->dispatch(new \App\Application\Federation\Command\LinkPartnerRequestItems($requestId, ['a-1' => '']));
+        self::assertSame([], $coverage->coveredByDayForArticles(['own-1'], $from, $until));
+        // Without a saved link an article with the same name is suggested.
+        $detail = $this->beta->ask(new \App\Application\Federation\Query\GetPartnerRequest($requestId));
+        self::assertTrue($detail->links['a-1']['suggested']);
+
+        $this->expectException(ValidationException::class);
+        $this->alpha->dispatch(new \App\Application\Federation\Command\LinkPartnerRequestItems($this->alpha->requests->only()->id, ['a-1' => 'own-1']));
+    }
+
+    public function testPoolSearchKeepsOnlyFreeHitsAndReportsUnreachablePartners(): void
+    {
+        $this->befriend(autoAccept: false, discount: '10');
+        $this->alpha->gateway->addArticle('a-1', 'Lautsprecher klein', 40.0, 4);
+        $this->alpha->gateway->addArticle('a-2', 'Lautsprecher groß', 60.0, 0);
+        $search = new \App\Application\Federation\PartnerPoolSearch($this->beta->partners, $this->network);
+        $from = new \DateTimeImmutable('2026-12-01');
+        $to = new \DateTimeImmutable('2026-12-03');
+
+        $result = $search->search($from, $to, ['own-1' => 'Lautsprecher']);
+        self::assertCount(1, $result);
+        self::assertNull($result[0]['error']);
+        self::assertSame('Alpha Veranstaltungstechnik', $result[0]['partnerName']);
+        self::assertSame(['a-1'], array_column($result[0]['hits']['own-1'], 'id'), 'Hits without free quantity are dropped.');
+        self::assertSame(36.0, $result[0]['hits']['own-1'][0]['dailyPrice']);
+
+        $this->network->offline[] = 'https://alpha.example';
+        $result = $search->search($from, $to, ['own-1' => 'Lautsprecher', 'own-2' => 'Mischpult']);
+        self::assertNotNull($result[0]['error']);
+        self::assertSame([], $result[0]['hits']);
+    }
+
+    private static function ownArticle(string $id, string $name): \App\Domain\Article\Article
+    {
+        $now = new \DateTimeImmutable();
+
+        return new \App\Domain\Article\Article(
+            id: $id,
+            name: $name,
+            manufacturerId: null,
+            prefix: null,
+            categoryId: null,
+            description: null,
+            weightValue: null,
+            weightUnit: null,
+            dimensions: null,
+            is19Inch: false,
+            heightUnits: null,
+            installDepthCm: null,
+            purchasePrice: null,
+            protectionClass: null,
+            hasFirmware: false,
+            isBillable: true,
+            isActive: true,
+            dailyRentalPrice: null,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+    }
+
     public function testTechnicianRequestRoundTrip(): void
     {
         [$alphaPartner, $betaPartner] = $this->befriend(autoAccept: true, discount: '0');

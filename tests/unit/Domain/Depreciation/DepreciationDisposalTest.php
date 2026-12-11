@@ -14,7 +14,7 @@ use App\Domain\InventoryNumber\RetirementType;
 use Codeception\Test\Unit;
 use DateTimeImmutable;
 
-/** Migration 201: every retirement (e.g. written off as lost) is a disposal in the depreciation, not only sales. */
+/** Migration 202: every retirement (e.g. written off as lost) is a disposal in the depreciation, not only sales. */
 final class DepreciationDisposalTest extends Unit
 {
     public function testDisposalDateIsTheEarlierOfSaleAndRetirement(): void

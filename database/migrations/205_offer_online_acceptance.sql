@@ -14,8 +14,8 @@
 --   rental_customer_checklist_tokens so the link can be shown again.
 -- * offer_customer_responses: accept/decline/change request as evidence,
 --   incl. name, terms version, IP address and a snapshot of the offer.
--- * offer_acceptance_settings: default for new offers and the internal
---   notification address.
+-- * offer_acceptance_settings: default for new offers, the internal
+--   notification address and whether offer PDFs carry an acceptance QR code.
 -- * order_confirmation_labor_items / order_confirmation_sale_items: an order
 --   confirmation now carries all item types of the offer, so it confirms the
 --   same total the customer accepted.
@@ -81,6 +81,7 @@ CREATE TABLE offer_acceptance_settings (
     id                                TINYINT      NOT NULL PRIMARY KEY DEFAULT 1,
     default_online_acceptance_enabled TINYINT(1)   NOT NULL DEFAULT 1,
     notification_email                VARCHAR(255) NULL,
+    pdf_qr_code_enabled               TINYINT(1)   NOT NULL DEFAULT 1,
     updated_at                        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_offer_acceptance_settings_singleton CHECK (id = 1)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

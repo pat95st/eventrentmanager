@@ -34,6 +34,8 @@ $selectedType = $val('type', $customer?->type->value) ?: CustomerType::Privat->v
     <?php endif; ?>
 </div>
 
+<?php if ($customer !== null) { require __DIR__ . '/_customer_portal_panel.php'; } ?>
+
 <form
     method="post"
     action="<?= $editingId !== null ? '/kunden/' . e($editingId) : '/kunden' ?>"

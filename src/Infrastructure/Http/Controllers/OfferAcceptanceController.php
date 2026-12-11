@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Http\Controllers;
 
 use App\Application\Command\CommandBus;
+use App\Application\CustomerPortal\CustomerPortalLogin;
 use App\Application\Offer\OnlineAcceptance\AcceptOfferOnline;
 use App\Application\Offer\OnlineAcceptance\GetOfferAcceptancePage;
 use App\Application\Offer\OnlineAcceptance\OfferAcceptancePage;
@@ -21,6 +22,7 @@ use App\Domain\Exception\NotFoundException;
 use App\Domain\Exception\ValidationException;
 use App\Domain\Offer\OfferCustomerResponseKind;
 use App\Domain\Settings\PdfLayout\PdfDocumentType;
+use App\Infrastructure\Http\Auth\CustomerPortalCookie;
 use App\Infrastructure\Http\Request;
 use App\Infrastructure\Http\Response;
 use App\Infrastructure\Http\View;
@@ -42,6 +44,7 @@ final class OfferAcceptanceController
         private readonly CommandBus $commands,
         private readonly OfferPdfGenerator $offerPdfGenerator,
         private readonly OrderConfirmationPdfGenerator $orderConfirmationPdfGenerator,
+        private readonly ?CustomerPortalLogin $portalLogin = null,
     ) {
     }
 
@@ -67,6 +70,7 @@ final class OfferAcceptanceController
                 termsVersionId: $this->nullIfEmpty($request->input('terms_version_id')),
                 ipAddress: self::clientIp(),
                 userAgent: self::userAgent(),
+                customerCopyAddress: $this->portalCopyAddress($token),
             ));
         } catch (ValidationException $e) {
             $this->rerender($token, $e->errors(), $request->post, 'accept');
@@ -204,6 +208,28 @@ final class OfferAcceptanceController
             'openForm' => $openForm,
             'notice' => $notice,
         ]);
+    }
+
+    /**
+     * Address of the signed-in portal user, if they belong to the offer's customer.
+     * The confirmation mail is copied there when it differs from the offer contact.
+     */
+    private function portalCopyAddress(string $token): ?string
+    {
+        if ($this->portalLogin === null) {
+            return null;
+        }
+        $session = $this->portalLogin->session(CustomerPortalCookie::read());
+        if ($session === null) {
+            return null;
+        }
+        try {
+            $page = $this->queries->ask(new GetOfferAcceptancePage($token));
+        } catch (NotFoundException) {
+            return null;
+        }
+
+        return $page->detail->offer->customerId === $session->customerId ? $session->email : null;
     }
 
     private function page(string $token): ?OfferAcceptancePage

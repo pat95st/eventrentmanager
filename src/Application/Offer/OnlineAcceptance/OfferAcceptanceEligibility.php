@@ -34,6 +34,20 @@ final class OfferAcceptanceEligibility
     }
 
     /**
+     * Whether a link exists for staff (offer page, PDF QR code): drafts
+     * included, because the offer is usually prepared before it is sent;
+     * customers can open it only once the offer is sent.
+     */
+    public static function canHaveLink(Offer $offer): bool
+    {
+        return $offer->onlineAcceptanceEnabled
+            && $offer->customerId !== null
+            && $offer->startDate !== null
+            && $offer->endDate !== null
+            && in_array($offer->status, [OfferStatus::Draft, OfferStatus::Sent, OfferStatus::Accepted], true);
+    }
+
+    /**
      * Whether the public link is handed out (offer email, internal page).
      * Draft offers are never visible to customers, so the link only exists
      * once the offer is marked as sent.

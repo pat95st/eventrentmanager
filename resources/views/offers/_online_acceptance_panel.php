@@ -43,27 +43,35 @@ $kindClasses = [
         <div class="mt-3">
             <?php if ($status->url !== null): ?>
                 <div class="flex flex-wrap items-center gap-2">
-                    <input type="text" readonly value="<?= e($status->url) ?>" onclick="this.select()"
+                    <input type="text" readonly value="<?= e($status->url) ?>" onclick="this.select()" data-online-acceptance-url
                            class="min-w-0 flex-1 rounded-md border border-slate-300 bg-slate-50 px-2 py-1.5 font-mono text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    <button type="button" class="<?= $button ?>" data-copy-text="<?= e($status->url) ?>"
-                            onclick="navigator.clipboard && navigator.clipboard.writeText(this.dataset.copyText).then(() => { this.textContent = <?= e(json_encode(t('offers.online_acceptance.copied'), JSON_THROW_ON_ERROR)) ?>; })"><?= e(t('offers.online_acceptance.copy')) ?></button>
+                    <button type="button" class="<?= $button ?>" data-copy-text="<?= e($status->url) ?>" data-copied-label="<?= e(t('offers.online_acceptance.copied')) ?>"
+                            onclick="(function (b) {
+                                var done = function () { b.textContent = b.dataset.copiedLabel; };
+                                var fallback = function () {
+                                    var input = b.parentNode.querySelector('[data-online-acceptance-url]');
+                                    input.focus(); input.select();
+                                    try { if (document.execCommand('copy')) { done(); } } catch (e) {}
+                                };
+                                if (navigator.clipboard && window.isSecureContext) {
+                                    navigator.clipboard.writeText(b.dataset.copyText).then(done, fallback);
+                                } else {
+                                    fallback();
+                                }
+                            })(this)"><?= e(t('offers.online_acceptance.copy')) ?></button>
                     <a href="<?= e($status->url) ?>" target="_blank" rel="noopener" class="<?= $button ?>"><?= e(t('offers.online_acceptance.open')) ?></a>
                     <form method="post" action="/angebote/<?= e($offer->id) ?>/online-annahme/link/erneuern" data-confirm-key="offers.online_acceptance_regenerate" data-confirm="<?= e(t('offers.online_acceptance.confirm_regenerate')) ?>">
                         <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                         <button type="submit" class="<?= $button ?>"><?= e(t('offers.online_acceptance.regenerate')) ?></button>
                     </form>
                 </div>
-                <?php if ($status->blockedReason !== null): ?>
+                <?php if ($status->isDraft): ?>
+                    <p class="mt-2 text-xs text-amber-700 dark:text-amber-400"><?= e(t('offers.online_acceptance.draft_hint')) ?></p>
+                <?php elseif ($status->blockedReason !== null): ?>
                     <p class="mt-2 text-xs text-slate-500 dark:text-slate-400"><?= e(t('offers.online_acceptance.customer_sees', ['reason' => $status->blockedReason])) ?></p>
                 <?php endif; ?>
             <?php elseif (!$status->baseUrlConfigured): ?>
                 <p class="text-xs text-amber-700 dark:text-amber-400"><?= e(t('offers.online_acceptance.no_base_url')) ?></p>
-            <?php elseif ($status->canOfferLink): ?>
-                <form method="post" action="/angebote/<?= e($offer->id) ?>/online-annahme/link">
-                    <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
-                    <button type="submit" class="<?= $button ?>"><?= e(t('offers.online_acceptance.create_link')) ?></button>
-                    <span class="ml-2 text-xs text-slate-500 dark:text-slate-400"><?= e(t('offers.online_acceptance.create_link_hint')) ?></span>
-                </form>
             <?php else: ?>
                 <p class="text-xs text-slate-500 dark:text-slate-400"><?= e(t('offers.online_acceptance.link_not_yet')) ?></p>
             <?php endif; ?>

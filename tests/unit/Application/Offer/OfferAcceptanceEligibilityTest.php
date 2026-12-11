@@ -68,6 +68,17 @@ final class OfferAcceptanceEligibilityTest extends Unit
         );
     }
 
+    public function testDraftsHaveALinkForStaffButDeclinedOffersDoNot(): void
+    {
+        self::assertTrue(OfferAcceptanceEligibility::canHaveLink($this->offer(OfferStatus::Draft)));
+        self::assertTrue(OfferAcceptanceEligibility::canHaveLink($this->offer(OfferStatus::Accepted)));
+        self::assertFalse(OfferAcceptanceEligibility::canHaveLink($this->offer(OfferStatus::Declined)));
+
+        $withoutCustomer = $this->offer(OfferStatus::Draft);
+        $withoutCustomer->customerId = null;
+        self::assertFalse(OfferAcceptanceEligibility::canHaveLink($withoutCustomer));
+    }
+
     private function offer(OfferStatus $status = OfferStatus::Sent): Offer
     {
         return new Offer(

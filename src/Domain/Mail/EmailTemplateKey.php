@@ -35,6 +35,9 @@ enum EmailTemplateKey: string
     // Online-Annahme von Angeboten (Migration 205)
     case OrderConfirmationAccepted = 'order_confirmation_accepted';
     case OfferCustomerResponse = 'offer_customer_response';
+    // Kundenportal (Migration 206)
+    case CustomerPortalLogin = 'customer_portal_login';
+    case InquiryReceived = 'inquiry_received';
 
     public function label(): string
     {
@@ -57,6 +60,8 @@ enum EmailTemplateKey: string
             self::StorageFolderSharePassword => 'Ordner-Freigabe: Passwort',
             self::OrderConfirmationAccepted => 'Auftragsbestätigung nach Online-Annahme',
             self::OfferCustomerResponse => 'Intern: Rückmeldung eines Kunden zu einem Angebot',
+            self::CustomerPortalLogin => 'Anmeldelink zum Kundenportal',
+            self::InquiryReceived => 'Intern: Neue Anfrage',
         };
     }
 
@@ -81,6 +86,8 @@ enum EmailTemplateKey: string
             self::StorageFolderSharePassword => 'Wird nur verschickt, wenn der Benutzer nach dem Erzeugen eines Freigabe-Passworts ausdrücklich „per E-Mail senden“ wählt.',
             self::OrderConfirmationAccepted => 'Wird an den Kunden verschickt, sobald er ein Angebot online angenommen hat. Enthält die Auftragsbestätigung als PDF.',
             self::OfferCustomerResponse => 'Wird an die interne Adresse aus Einstellungen › Online-Annahme verschickt, wenn ein Kunde ein Angebot online annimmt, ablehnt oder eine Änderung wünscht.',
+            self::CustomerPortalLogin => 'Wird verschickt, wenn ein Kunde im Kundenportal einen Anmeldelink anfordert.',
+            self::InquiryReceived => 'Wird an die interne Adresse aus Einstellungen › Online-Annahme verschickt, sobald über das Kundenportal oder das Anfrageformular eine neue Anfrage eingeht.',
         };
     }
 
@@ -110,6 +117,8 @@ enum EmailTemplateKey: string
                 'note_html' => 'Vom Versender frei eingegebene Anmerkung als HTML-Absatz, oder leer',
                 'accept_link' => 'Link zur Online-Ansicht und -Annahme des Angebots, oder leer, falls die Online-Annahme für dieses Angebot nicht möglich ist',
                 'accept_link_html' => 'Absatz mit dem Link zur Online-Annahme, oder leer, falls die Online-Annahme für dieses Angebot nicht möglich ist',
+                'portal_link' => 'Link zum Kundenportal, oder leer, falls das Kundenportal ausgeschaltet ist',
+                'portal_link_html' => 'Absatz mit dem Link zum Kundenportal, oder leer, falls das Kundenportal ausgeschaltet ist',
             ],
             self::PackingListPdf => [
                 'event_name' => 'Name der Veranstaltung',
@@ -126,6 +135,8 @@ enum EmailTemplateKey: string
                 'due_date' => 'Fälligkeitsdatum, formatiert (TT.MM.JJJJ)',
                 'note_html' => 'Vom Versender frei eingegebene Anmerkung als HTML-Absatz, oder leer',
                 'payment_link_html' => 'Absatz mit dem Link zur Online-Zahlung (PayPal/SumUp), oder leer, falls Online-Zahlung nicht eingerichtet ist',
+                'portal_link' => 'Link zum Kundenportal, oder leer, falls das Kundenportal ausgeschaltet ist',
+                'portal_link_html' => 'Absatz mit dem Link zum Kundenportal, oder leer, falls das Kundenportal ausgeschaltet ist',
             ],
             self::DunningNotice => [
                 'customer_name' => 'Name des Kunden (leer, falls kein Kunde verknüpft ist)',
@@ -194,6 +205,8 @@ enum EmailTemplateKey: string
                 'location_line' => 'Zeile "Ort: ..." inkl. Zeilenumbruch, oder leer, falls kein Ort hinterlegt ist',
                 'date_range' => 'Zeitraum der Veranstaltung, formatiert (TT.MM.JJJJ - TT.MM.JJJJ)',
                 'link' => 'Link zur Online-Ansicht des Angebots',
+                'portal_link' => 'Link zum Kundenportal, oder leer, falls das Kundenportal ausgeschaltet ist',
+                'portal_link_html' => 'Absatz mit dem Link zum Kundenportal, oder leer, falls das Kundenportal ausgeschaltet ist',
             ],
             self::OfferCustomerResponse => [
                 'offer_number' => 'Nummer des Angebots',
@@ -203,6 +216,20 @@ enum EmailTemplateKey: string
                 'message_html' => 'Begründung bzw. Änderungswunsch des Kunden als HTML-Absatz, oder leer',
                 'order_confirmation_line' => 'Zeile "Auftragsbestätigung: ..." inkl. Zeilenumbruch, oder leer',
                 'link' => 'Link zum Angebot in der App (Login erforderlich)',
+            ],
+            self::CustomerPortalLogin => [
+                'link' => 'Der Anmeldelink (einmal nutzbar)',
+                'customer_name' => 'Name des Kunden',
+                'company_name' => 'Name Ihrer Firma',
+                'valid_minutes' => 'Gültigkeitsdauer des Links in Minuten',
+            ],
+            self::InquiryReceived => [
+                'name' => 'Name bzw. Firma des Anfragenden',
+                'source' => 'Herkunft ("Kundenportal" oder "Anfrageformular")',
+                'details_html' => 'Eckdaten der Anfrage (Zeitraum, Ort, Art, Kontakt) als HTML',
+                'items_html' => 'Liste der gewünschten Artikel als HTML, oder leer',
+                'message_html' => 'Nachricht des Anfragenden als HTML-Absatz, oder leer',
+                'link' => 'Link zur Anfrage in der App (Login erforderlich)',
             ],
         };
     }
@@ -228,6 +255,8 @@ enum EmailTemplateKey: string
             self::StorageFolderSharePassword => 'Passwort für Ihren Ordner {{folder_name}}',
             self::OrderConfirmationAccepted => 'Ihre Auftragsbestätigung {{order_confirmation_number}}',
             self::OfferCustomerResponse => 'Angebot {{offer_number}}: {{response}} ({{customer_name}})',
+            self::CustomerPortalLogin => 'Ihr Anmeldelink zum Kundenportal',
+            self::InquiryReceived => 'Neue Anfrage: {{name}}',
         };
     }
 
@@ -237,9 +266,9 @@ enum EmailTemplateKey: string
             self::LoginOtp => "<p>Ihr Anmeldecode lautet: <strong>{{code}}</strong></p>\n<p>Der Code ist {{valid_minutes}} Minuten gültig. Falls Sie diesen Code nicht angefordert haben, ignorieren Sie diese E-Mail.</p>",
             self::PasswordSetupInvite => "<p>Hallo,</p>\n<p>für Sie wurde ein Benutzerkonto in der {{company_name}}-Verwaltung angelegt. Bitte legen Sie über folgenden Link Ihr Passwort fest:</p>\n<p><a href=\"{{link}}\">{{link}}</a></p>\n<p>Der Link ist {{valid_hours}} Stunden gültig.</p>",
             self::PasswordReset => "<p>Hallo,</p>\n<p>für Ihr Konto in der {{company_name}}-Verwaltung wurde ein neues Passwort angefordert. Über folgenden Link können Sie ein neues Passwort festlegen:</p>\n<p><a href=\"{{link}}\">{{link}}</a></p>\n<p>Der Link ist {{valid_hours}} Stunden gültig. Falls Sie diese Anfrage nicht gestellt haben, können Sie diese E-Mail ignorieren — es ändert sich nichts an Ihrem Konto.</p>",
-            self::OfferPdf => "<p>Guten Tag{{customer_name}},</p>\n<p>im Anhang finden Sie unser Angebot.</p>\n<p>{{location_line}}Zeitraum: {{date_range}}<br>{{valid_until_line}}</p>\n{{accept_link_html}}\n{{note_html}}\n<p>Mit freundlichen Grüßen</p>",
+            self::OfferPdf => "<p>Guten Tag{{customer_name}},</p>\n<p>im Anhang finden Sie unser Angebot.</p>\n<p>{{location_line}}Zeitraum: {{date_range}}<br>{{valid_until_line}}</p>\n{{accept_link_html}}\n{{portal_link_html}}\n{{note_html}}\n<p>Mit freundlichen Grüßen</p>",
             self::PackingListPdf => "<p>Guten Tag,</p>\n<p>im Anhang finden Sie die Packliste für folgende Veranstaltung:</p>\n<p>Veranstaltung: {{event_name}}<br>Kunde: {{customer_name}}<br>{{location_line}}Zeitraum: {{date_range}}</p>\n{{note_html}}\n<p>Mit freundlichen Grüßen</p>",
-            self::InvoicePdf => "<p>Guten Tag{{customer_name}},</p>\n<p>im Anhang finden Sie Ihre Rechnung {{invoice_number}} (inkl. XRechnung-XML zur elektronischen Weiterverarbeitung).</p>\n<p>{{location_line}}Leistungszeitraum: {{date_range}}<br>Fällig am: {{due_date}}</p>\n{{note_html}}\n{{payment_link_html}}\n<p>Mit freundlichen Grüßen</p>",
+            self::InvoicePdf => "<p>Guten Tag{{customer_name}},</p>\n<p>im Anhang finden Sie Ihre Rechnung {{invoice_number}} (inkl. XRechnung-XML zur elektronischen Weiterverarbeitung).</p>\n<p>{{location_line}}Leistungszeitraum: {{date_range}}<br>Fällig am: {{due_date}}</p>\n{{note_html}}\n{{payment_link_html}}\n{{portal_link_html}}\n<p>Mit freundlichen Grüßen</p>",
             self::DunningNotice => "<p>Guten Tag{{customer_name}},</p>\n<p>im Anhang finden Sie eine {{dunning_level_name}} zu unserer Rechnung {{invoice_number}}, die am {{due_date}} fällig war.</p>\n<p>Offener Gesamtbetrag: {{total_due}}</p>\n<p>Bitte begleichen Sie den Betrag umgehend. Sollte dies bereits geschehen sein, betrachten Sie diese E-Mail als gegenstandslos.</p>\n<p>Mit freundlichen Grüßen</p>",
             self::InvoiceCorrection => "<p>Guten Tag{{customer_name}},</p>\n<p>im Anhang finden Sie unsere {{document_title}} {{correction_number}} zur Rechnung {{invoice_number}} vom {{invoice_date}} (inkl. E-Rechnung als XML zur elektronischen Weiterverarbeitung).</p>\n<p>Grund: {{reason}}<br>Betrag: {{amount}}</p>\n<p>{{payment_line}}</p>\n{{note_html}}\n<p>Mit freundlichen Grüßen</p>",
             self::RentalPickupReminder => "<p>Guten Tag {{customer_name}},</p>\n<p>wir möchten Sie an die bevorstehende Abholung für folgende Veranstaltung erinnern:</p>\n<p>Veranstaltung: {{event_name}}<br>Abholtermin: {{pickup_at}}<br>{{warehouse_line}}</p>\n<p>Mit freundlichen Grüßen</p>",
@@ -250,8 +279,10 @@ enum EmailTemplateKey: string
             self::TechnicianAssigned => "<p>Hallo {{technician_name}},</p>\n<p>du bist für folgende Veranstaltung eingeplant:</p>\n<p>Veranstaltung: {{event_name}}<br>Zeitraum: {{date_range}}<br>{{schedule_line}}{{location_line}}Gewerke: {{trades}}</p>\n{{note_line}}\n<p>Alle Details findest du in der App:<br><a href=\"{{link}}\">{{link}}</a></p>\n<p>Die Termineinladung findest du im Anhang.</p>\n<p>Viele Grüße<br>{{company_name}}</p>",
             self::StorageFolderShare => "<p>Guten Tag {{customer_name}},</p>\n<p>wir haben einen Ordner für Sie freigegeben:</p>\n<p>Ordner: {{folder_name}}<br>Berechtigung: {{permission}}</p>\n<p><a href=\"{{link}}\">{{link}}</a></p>\n{{password_line}}\n<p>Mit freundlichen Grüßen</p>",
             self::StorageFolderSharePassword => "<p>Guten Tag {{customer_name}},</p>\n<p>das Passwort für den freigegebenen Ordner „{{folder_name}}“ lautet:</p>\n<p><strong>{{password}}</strong></p>\n<p>Den Link zum Ordner haben Sie in einer separaten E-Mail erhalten.</p>\n<p>Mit freundlichen Grüßen</p>",
-            self::OrderConfirmationAccepted => "<p>Guten Tag{{customer_name}},</p>\n<p>vielen Dank für Ihren Auftrag! {{signer_name}} hat unser Angebot {{offer_number}} online angenommen. Im Anhang finden Sie die Auftragsbestätigung {{order_confirmation_number}}.</p>\n<p>{{location_line}}Zeitraum: {{date_range}}</p>\n<p>Angebot und Auftragsbestätigung können Sie jederzeit hier abrufen:<br><a href=\"{{link}}\">{{link}}</a></p>\n<p>Mit freundlichen Grüßen</p>",
+            self::OrderConfirmationAccepted => "<p>Guten Tag{{customer_name}},</p>\n<p>vielen Dank für Ihren Auftrag! {{signer_name}} hat unser Angebot {{offer_number}} online angenommen. Im Anhang finden Sie die Auftragsbestätigung {{order_confirmation_number}}.</p>\n<p>{{location_line}}Zeitraum: {{date_range}}</p>\n<p>Angebot und Auftragsbestätigung können Sie jederzeit hier abrufen:<br><a href=\"{{link}}\">{{link}}</a></p>\n{{portal_link_html}}\n<p>Mit freundlichen Grüßen</p>",
             self::OfferCustomerResponse => "<p>Rückmeldung zu Angebot {{offer_number}}: <strong>{{response}}</strong></p>\n<p>Kunde: {{customer_name}}<br>{{signer_name_line}}{{order_confirmation_line}}</p>\n{{message_html}}\n<p><a href=\"{{link}}\">{{link}}</a></p>",
+            self::CustomerPortalLogin => "<p>Guten Tag,</p>\n<p>über folgenden Link melden Sie sich im Kundenportal von {{company_name}} an ({{customer_name}}):</p>\n<p><a href=\"{{link}}\">{{link}}</a></p>\n<p>Der Link ist {{valid_minutes}} Minuten gültig und kann nur einmal verwendet werden. Falls Sie keinen Anmeldelink angefordert haben, können Sie diese E-Mail ignorieren.</p>\n<p>Mit freundlichen Grüßen</p>",
+            self::InquiryReceived => "<p>Neue Anfrage über {{source}}: <strong>{{name}}</strong></p>\n{{details_html}}\n{{items_html}}\n{{message_html}}\n<p><a href=\"{{link}}\">{{link}}</a></p>",
         };
     }
 }

@@ -31,8 +31,13 @@ final class GetOfferOnlineAcceptanceStatusHandler implements QueryHandlerInterfa
             throw new NotFoundException("Angebot \"{$query->offerId}\" wurde nicht gefunden.");
         }
 
-        $token = $this->issuer->existing($offer->id);
         $configured = $this->urls->isConfigured();
+        $token = $this->issuer->existing($offer->id);
+        // The link is created on first view, so staff can copy it right away
+        // (also for drafts: the link starts working once the offer is sent).
+        if ($token === null && $configured && OfferAcceptanceEligibility::canHaveLink($offer)) {
+            $token = $this->issuer->issue($offer->id);
+        }
         $responses = $this->responses->findByOffer($offer->id);
 
         $versions = [];
@@ -53,6 +58,8 @@ final class GetOfferOnlineAcceptanceStatusHandler implements QueryHandlerInterfa
             canOfferLink: OfferAcceptanceEligibility::canOfferLink($offer),
             responses: $responses,
             termsVersions: $versions,
+            isDraft: $offer->status === \App\Domain\Offer\OfferStatus::Draft,
         );
     }
+
 }

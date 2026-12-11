@@ -98,6 +98,26 @@ final class InMemorySubrentalRepository implements SubrentalRepositoryInterface
         return $this->items[$id] ?? null;
     }
 
+    public function findLatestPositionsForArticles(array $articleIds, int $limitPerArticle): array
+    {
+        $result = [];
+        foreach (array_unique($articleIds) as $articleId) {
+            $rows = [];
+            foreach ($this->items as $item) {
+                $subrental = $this->subrentals[$item->subrentalId] ?? null;
+                if ($item->articleId === $articleId && $subrental !== null && $subrental->status !== \App\Domain\Subrental\SubrentalStatus::Cancelled) {
+                    $rows[] = [$subrental, $item];
+                }
+            }
+            usort($rows, static fn (array $a, array $b) => [$b[0]->rentFrom, $b[0]->createdAt] <=> [$a[0]->rentFrom, $a[0]->createdAt]);
+            if ($rows !== []) {
+                $result[$articleId] = array_slice($rows, 0, $limitPerArticle);
+            }
+        }
+
+        return $result;
+    }
+
     public function isArticleUsed(string $articleId): bool
     {
         foreach ($this->items as $item) {

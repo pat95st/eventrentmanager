@@ -644,11 +644,21 @@ $pushSubscriptionRepository = new MariadbPushSubscriptionRepository($pdo);
 $subrentalRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalRepository($pdo);
 $subrentalIssueRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalIssueRepository($pdo);
 $subrentalSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbSubrentalSettingsRepository($pdo);
-$subrentalCapacity = new \App\Application\Subrental\SubrentalCapacity($subrentalRepository);
+// Partner instances / federation (migration 160)
+$partnerInstanceRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerInstanceRepository($pdo);
+$partnerInvitationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerInvitationRepository($pdo);
+$partnerRequestRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerRequestRepository($pdo);
+// Migration 201: partner material linked to own articles counts towards the stock.
+$partnerRequestItemLinkRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerRequestItemLinkRepository($pdo);
+$partnerMaterialCoverage = new \App\Application\Federation\PartnerMaterialCoverage($partnerRequestRepository, $partnerRequestItemLinkRepository, $partnerInstanceRepository);
+$subrentalCapacity = new \App\Application\Subrental\SubrentalCapacity($subrentalRepository, $partnerMaterialCoverage);
 $subrentalReadModel = new \App\Application\Subrental\Query\SubrentalReadModel($subrentalRepository, $subrentalIssueRepository, $supplierRepository, $rentalRepository, $articleRepository, $manufacturerRepository);
 $subrentalIssueService = new \App\Application\Subrental\SubrentalIssueService($subrentalCapacity, $subrentalIssueRepository, $rentalItemRepository, $rentalIssuedItemRepository);
 $subrentalRentalNotes = new \App\Application\Subrental\SubrentalRentalNotes($subrentalRepository, $supplierRepository, $subrentalReadModel);
 $rentalShortageService = new \App\Application\Subrental\RentalShortageService($rentalRepository, $rentalItemRepository, $inventoryNumberRepository, $articleRepository, $manufacturerRepository, $subrentalCapacity);
+// Overbooking overview: short material of all events with suggestions.
+$articleAlternatives = new \App\Application\Overbooking\ArticleAlternatives($articleBundleComponentRepository);
+$overbookingOverviewService = new \App\Application\Overbooking\OverbookingOverviewService($rentalRepository, $rentalItemRepository, $inventoryNumberRepository, $articleRepository, $manufacturerRepository, $subrentalCapacity, $customerRepository, $articleAlternatives, $rentalIssuedItemRepository, $subrentalRepository, $supplierRepository, $partnerMaterialCoverage);
 $subrentalOrderPdfGenerator = new \App\Infrastructure\Pdf\SubrentalOrderPdfGenerator($fileStorage);
 \App\Infrastructure\Http\SubrentalLookup::set($subrentalRepository, $subrentalIssueRepository, $subrentalReadModel, $subrentalRentalNotes, $subrentalIssueService);
 $messagingSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingMessagingSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbMessagingSettingsRepository($pdo), $pdo, $auditLogger);
@@ -658,10 +668,6 @@ $messageSender = new \App\Infrastructure\Messaging\HttpMessageSender($messagingS
 // Techniker & Gewerke (Migration 134): $tradeRepository and
 // $rentalTechnicianRepository are created next to the minute programs.
 $technicianProfileRepository = new \App\Infrastructure\Persistence\Pdo\MariadbTechnicianProfileRepository($pdo);
-// Partner instances / federation (migration 160)
-$partnerInstanceRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerInstanceRepository($pdo);
-$partnerInvitationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerInvitationRepository($pdo);
-$partnerRequestRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPartnerRequestRepository($pdo);
 $technicianSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingTechnicianSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbTechnicianSettingsRepository($pdo), $pdo, $auditLogger);
 $documentStorageTargetRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDocumentStorageTargetRepository($pdo);
 $documentStorageAssignmentRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDocumentStorageAssignmentRepository($pdo);
@@ -693,6 +699,7 @@ $backupRunRepository = new \App\Infrastructure\Persistence\Pdo\MariadbBackupRunR
 
 // --- Command-Bus ---------------------------------------------------------
 $commandBus = new CommandBus();
+$commandBus->register(\App\Application\Overbooking\Command\SwapRentalArticle::class, new \App\Application\Overbooking\Command\SwapRentalArticleHandler($rentalRepository, $rentalItemRepository, $rentalIssuedItemRepository, $articleRepository, $articleAlternatives, $rentalBundleRepository, $rentalBundlePlanner, $articleBundleComponentRepository, $rentalSetBookingRepository));
 $commandBus->register(\App\Application\Settings\Command\UpdateDocumentIntroTexts::class, new \App\Application\Settings\Command\UpdateDocumentIntroTextsHandler($documentIntroTextRepository));
 $setPositionValidator = new \App\Application\ArticleSet\SetPositionValidator($articleSetRepository);
 // Sets (Migration 113)
@@ -879,7 +886,7 @@ $inspectionDigestSender = new \App\Application\Inspection\InspectionDigestSender
 $partnerRentalGateway = new \App\Application\Federation\DefaultPartnerRentalGateway($commandBus, $queryBus, $articleRepository, $manufacturerRepository, $categoryRepository, $inventoryNumberRepository, $rentalRepository, $customerRepository, $userRepository, $tradeRepository, $rentalTechnicianRepository);
 $incomingPartnerRequestAcceptor = new \App\Application\Federation\IncomingRequestAcceptor($partnerRequestRepository, $partnerInstanceRepository, $partnerRentalGateway);
 $inboundFederationService = new \App\Application\Federation\InboundFederationService($partnerInstanceRepository, $partnerInvitationRepository, $partnerRequestRepository, $partnerRentalGateway, $incomingPartnerRequestAcceptor, $localInstance);
-$partnerCommandHandler = new \App\Application\Federation\Command\PartnerCommandHandler($partnerInstanceRepository, $partnerInvitationRepository, $partnerRequestRepository, $federationClient, $localInstance, $partnerRentalGateway, $incomingPartnerRequestAcceptor);
+$partnerCommandHandler = new \App\Application\Federation\Command\PartnerCommandHandler($partnerInstanceRepository, $partnerInvitationRepository, $partnerRequestRepository, $federationClient, $localInstance, $partnerRentalGateway, $incomingPartnerRequestAcceptor, $partnerRequestItemLinkRepository, $articleRepository);
 $partnerCommands = [
     \App\Application\Federation\Command\CreatePartnerInvitation::class,
     \App\Application\Federation\Command\DeletePartnerInvitation::class,
@@ -900,11 +907,14 @@ $partnerCommands = [
     \App\Application\Federation\Command\CancelOutgoingPartnerRequest::class,
     \App\Application\Federation\Command\RefreshOutgoingPartnerRequest::class,
     \App\Application\Federation\Command\ResendPartnerRequestStatus::class,
+    \App\Application\Federation\Command\LinkPartnerRequestItems::class,
 ];
 foreach ($partnerCommands as $partnerCommand) {
     $commandBus->register($partnerCommand, $partnerCommandHandler);
 }
-$partnerQueryHandler = new \App\Application\Federation\Query\PartnerQueryHandler($partnerInstanceRepository, $partnerInvitationRepository, $partnerRequestRepository, $federationClient, $localInstance, $partnerRentalGateway, $incomingPartnerRequestAcceptor, $customerRepository);
+$partnerQueryHandler = new \App\Application\Federation\Query\PartnerQueryHandler($partnerInstanceRepository, $partnerInvitationRepository, $partnerRequestRepository, $federationClient, $localInstance, $partnerRentalGateway, $incomingPartnerRequestAcceptor, $customerRepository, $partnerRequestItemLinkRepository, $articleRepository, $manufacturerRepository);
+// Overbooking overview: live search in the partner pools with a short timeout.
+$partnerPoolSearch = new \App\Application\Federation\PartnerPoolSearch($partnerInstanceRepository, new \App\Infrastructure\Federation\HttpFederationClient(5));
 $partnerQueries = [
     \App\Application\Federation\Query\GetPartnerOverview::class,
     \App\Application\Federation\Query\GetPartner::class,
@@ -1950,7 +1960,7 @@ $queryBus->register(\App\Application\DocumentStorage\Query\ListStorageAssignment
 $queryBus->register(\App\Application\DocumentStorage\Query\ListStorageUploadLog::class, new \App\Application\DocumentStorage\Query\ListStorageUploadLogHandler($documentStorageUploadLogRepository));
 
 // --- Controller --------------------------------------------------------
-$dashboardController = new DashboardController($queryBus, $rentalRepository, $invoiceRepository, $customerRepository, $auditLogRepository);
+$dashboardController = new DashboardController($queryBus, $rentalRepository, $invoiceRepository, $customerRepository, $auditLogRepository, $overbookingOverviewService);
 // Umsatzziele je Jahr und Abschreibungen (Migration 146)
 $revenueGoalRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRevenueGoalRepository($pdo);
 $depreciationRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDepreciationRepository($pdo);
@@ -1997,7 +2007,8 @@ $rackController = new \App\Infrastructure\Http\Controllers\RackController($comma
 $caseController = new CaseController($commandBus, $queryBus, $fileStorage, new \App\Infrastructure\Pdf\CasePackingListPdfGenerator($fileStorage, $richTextPdfRenderer, $articleAccessoryRepository));
 $supplierController = new SupplierController($commandBus, $queryBus);
 $purchaseOrderController = new \App\Infrastructure\Http\Controllers\PurchaseOrderController($commandBus, $queryBus, $supplierRepository);
-$subrentalController = new \App\Infrastructure\Http\Controllers\SubrentalController($commandBus, $queryBus, $supplierRepository, $rentalRepository, $customerRepository, $manufacturerRepository, $categoryRepository, $subrentalSettingsRepository, $subrentalOrderPdfGenerator, $rentalShortageService, $articleRepository);
+$subrentalController = new \App\Infrastructure\Http\Controllers\SubrentalController($commandBus, $queryBus, $supplierRepository, $rentalRepository, $customerRepository, $manufacturerRepository, $categoryRepository, $subrentalSettingsRepository, $subrentalOrderPdfGenerator, $rentalShortageService, $articleRepository, $subrentalRepository);
+$overbookingController = new \App\Infrastructure\Http\Controllers\OverbookingController($commandBus, $overbookingOverviewService, $partnerPoolSearch, $articleRepository);
 $salesController = new \App\Infrastructure\Http\Controllers\SalesController($queryBus);
 $vehicleController = new \App\Infrastructure\Http\Controllers\VehicleController($commandBus, $queryBus, $vehicleSettingsRepository, $userRepository);
 $vehicleSettingsController = new \App\Infrastructure\Http\Controllers\VehicleSettingsController($commandBus, $vehicleSettingsRepository);
@@ -2651,6 +2662,10 @@ $router->post('/bestellungen/{id}/wareneingang', $auth->guard(Permission::Artike
 // Receiving material and returning it to the supplier also works with
 // AusgabeRuecknahme (warehouse staff), everything else needs Fremdanmietungen.
 $subrentalOrWarehouse = [Permission::Fremdanmietungen, Permission::AusgabeRuecknahme];
+// Overbooking overview: visible with subrentals, article management or event planning;
+// moving material to an alternative needs the permission to plan events.
+$router->get('/ueberbuchungen', $auth->guard([Permission::Fremdanmietungen, Permission::Artikelverwaltung, Permission::AusgabeRuecknahme], [$overbookingController, 'index']));
+$router->post('/ueberbuchungen/umbuchen', $auth->guard(Permission::AusgabeRuecknahme, [$overbookingController, 'swap']));
 $router->get('/fremdanmietungen', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'index']));
 $router->get('/fremdanmietungen/neu', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'create']));
 $router->get('/fremdanmietungen/auswertung', $auth->guard(Permission::Fremdanmietungen, [$subrentalController, 'report']));
@@ -3259,6 +3274,7 @@ $router->post('/partner/anfragen/{id}/ablehnen', $auth->guard(Permission::Ausgab
 $router->post('/partner/anfragen/{id}/stornieren', $auth->guard(Permission::AusgabeRuecknahme, [$partnerController, 'cancelRequest']));
 $router->post('/partner/anfragen/{id}/aktualisieren', $auth->guard(Permission::AusgabeRuecknahme, [$partnerController, 'refreshRequest']));
 $router->post('/partner/anfragen/{id}/status-senden', $auth->guard(Permission::AusgabeRuecknahme, [$partnerController, 'resendStatus']));
+$router->post('/partner/anfragen/{id}/zuordnen', $auth->guard(Permission::AusgabeRuecknahme, [$partnerController, 'linkItems']));
 $router->get('/partner/{id}/materialpool', $auth->guard(Permission::AusgabeRuecknahme, [$partnerController, 'pool']));
 $router->post('/partner/{id}/materialpool', $auth->guard(Permission::AusgabeRuecknahme, [$partnerController, 'sendMaterialRequest']));
 $router->get('/partner/{id}/techniker', $auth->guard(Permission::AusgabeRuecknahme, [$partnerController, 'technicians']));

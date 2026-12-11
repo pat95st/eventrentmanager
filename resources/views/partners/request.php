@@ -72,6 +72,24 @@ $errorText = $errors !== [] ? implode(' ', $errors) : null;
                     </tbody>
                 </table>
                 <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Preise je Einsatztag ohne Staffel; abgerechnet wird nach den Preisregeln des vermietenden Partners.</p>
+                <?php if (!$incoming && in_array($r->status, [PartnerRequestStatus::Pending, PartnerRequestStatus::Accepted], true)): ?>
+                    <form method="post" action="/partner/anfragen/<?= e($r->id) ?>/zuordnen" class="mt-4 space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+                        <input type="hidden" name="csrf_token" value="<?= $csrf ?>">
+                        <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Eigenen Artikeln zuordnen</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Zugeordnetes Material zählt nach der Zusage des Partners im Zeitraum der Anfrage als Bestand des eigenen Artikels (wie eine Fremdanmietung) und deckt so Überbuchungen.</p>
+                        <?php foreach ($r->items as $item): ?>
+                            <?php $link = $detail->links[$item->articleId] ?? null; ?>
+                            <div class="grid items-center gap-2 sm:grid-cols-2">
+                                <span class="text-sm text-slate-700 dark:text-slate-300"><?= $item->quantity ?> × <?= e($item->name !== '' ? $item->name : 'Artikel') ?></span>
+                                <div>
+                                    <?php renderLiveSearchField('link[' . $item->articleId . ']', '/artikel/suche', $link['articleId'] ?? null, $link['label'] ?? null, 'Eigenen Artikel suchen …', null, 'select', false, false); ?>
+                                    <?php if ($link !== null && $link['suggested']): ?><p class="mt-0.5 text-xs text-amber-700 dark:text-amber-400">Vorschlag (gleicher Name), noch nicht gespeichert</p><?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                        <div class="text-right"><button type="submit" class="<?= $btnSecondary ?>">Zuordnung speichern</button></div>
+                    </form>
+                <?php endif; ?>
             <?php else: ?>
                 <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300">Angefragte Techniker</h2>
                 <dl class="grid grid-cols-2 gap-3 text-sm">

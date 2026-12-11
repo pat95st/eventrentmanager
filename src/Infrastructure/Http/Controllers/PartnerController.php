@@ -8,6 +8,7 @@ use App\Application\Command\CommandBus;
 use App\Application\Federation\Command\AcceptIncomingPartnerRequest;
 use App\Application\Federation\Command\CancelOutgoingPartnerRequest;
 use App\Application\Federation\Command\DeclineIncomingPartnerRequest;
+use App\Application\Federation\Command\LinkPartnerRequestItems;
 use App\Application\Federation\Command\RefreshOutgoingPartnerRequest;
 use App\Application\Federation\Command\ResendPartnerRequestStatus;
 use App\Application\Federation\Command\SendPartnerMaterialRequest;
@@ -72,6 +73,7 @@ final class PartnerController
                 quantities: $request->inputMap('quantity'),
                 contactName: $user?->displayName(),
                 contactEmail: $user?->email,
+                localArticleIds: $request->inputMap('local_article'),
             ));
         } catch (ValidationException $e) {
             $this->renderPool($request, $e->errors(), $request->post);
@@ -174,6 +176,13 @@ final class PartnerController
         Response::redirect('/partner/anfragen/' . $id);
     }
 
+    /** Links the requested partner articles to own articles (migration 201). */
+    public function linkItems(Request $request): void
+    {
+        $id = $request->param('id');
+        $this->run($id, fn () => $this->commands->dispatch(new LinkPartnerRequestItems($id, $request->inputMap('link'))), 'Die Zuordnung wurde gespeichert.');
+    }
+
     private function run(string $id, callable $action, string $success): void
     {
         try {
@@ -211,6 +220,19 @@ final class PartnerController
             $errors += $e->errors();
             $today = (new \DateTimeImmutable('today'))->format('Y-m-d');
             $pool = $this->queries->ask(new BrowsePartnerPool($partnerId, $request->input('q'), $today, $today));
+        }
+        // Prefill from the overbooking overview: quantity of one partner
+        // article and the own article it replaces.
+        $partnerArticleId = trim((string) $request->query('partner_artikel'));
+        if ($old === [] && $partnerArticleId !== '') {
+            $quantity = filter_var($request->query('menge'), FILTER_VALIDATE_INT);
+            if ($quantity !== false && $quantity > 0) {
+                $old['quantity'] = [$partnerArticleId => (string) $quantity];
+            }
+            $ownArticleId = trim((string) $request->query('artikel'));
+            if ($ownArticleId !== '') {
+                $old['local_article'] = [$partnerArticleId => $ownArticleId];
+            }
         }
         echo View::page('partners/pool', [
             'pool' => $pool,

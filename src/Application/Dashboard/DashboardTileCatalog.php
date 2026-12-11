@@ -33,6 +33,7 @@ final class DashboardTileCatalog
                 $widget->requiredPermission(),
                 $widget === DashboardWidget::UpcomingRentals ? DashboardTile::KIND_SCHEDULE : DashboardTile::KIND_COMPACT,
                 widget: $widget,
+                alternativePermissions: $widget->alternativePermissions(),
             );
         }
         foreach (StatisticKey::cases() as $statistic) {
@@ -53,7 +54,7 @@ final class DashboardTileCatalog
     /** @return array<string, DashboardTile> die Kacheln, für die der Benutzer das nötige Recht hat */
     public static function permittedFor(User $user): array
     {
-        return array_filter(self::all(), static fn (DashboardTile $tile) => $user->has($tile->requiredPermission));
+        return array_filter(self::all(), static fn (DashboardTile $tile) => $tile->isPermittedFor($user));
     }
 
     /**

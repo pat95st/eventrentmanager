@@ -50,6 +50,9 @@ final class PartnerCommandHandler implements CommandHandlerInterface
         private readonly LocalInstanceInterface $local,
         private readonly PartnerRentalGatewayInterface $gateway,
         private readonly IncomingRequestAcceptor $acceptor,
+        // Migration 201: links of requested partner articles to our own articles.
+        private readonly ?\App\Domain\Federation\PartnerRequestItemLinkRepositoryInterface $itemLinks = null,
+        private readonly ?\App\Domain\Article\ArticleRepositoryInterface $articles = null,
     ) {
     }
 
@@ -75,6 +78,7 @@ final class PartnerCommandHandler implements CommandHandlerInterface
             $command instanceof CancelOutgoingPartnerRequest => $this->cancelOutgoing($command),
             $command instanceof RefreshOutgoingPartnerRequest => $this->refreshOutgoing($command),
             $command instanceof ResendPartnerRequestStatus => $this->resendStatus($command),
+            $command instanceof LinkPartnerRequestItems => $this->linkItems($command),
             default => throw new \InvalidArgumentException('Unsupported command ' . $command::class),
         };
     }
@@ -324,7 +328,49 @@ final class PartnerCommandHandler implements CommandHandlerInterface
         PartnerRequestPayload::apply($request, $response, new DateTimeImmutable());
         $this->requests->save($request);
 
+        $links = [];
+        foreach ($request->items as $item) {
+            $localId = trim((string) ($command->localArticleIds[$item->articleId] ?? ''));
+            if ($localId !== '' && $this->articles?->findById($localId) !== null) {
+                $links[$item->articleId] = $localId;
+            }
+        }
+        if ($links !== []) {
+            $this->itemLinks?->replaceForRequest($request->id, $links);
+        }
+
         return $request->id;
+    }
+
+    private function linkItems(LinkPartnerRequestItems $command): null
+    {
+        $request = $this->requests->findById($command->requestId) ?? throw new NotFoundException('Die Anfrage wurde nicht gefunden.');
+        if ($request->isIncoming() || $request->kind !== PartnerRequestKind::Material) {
+            throw new ValidationException(['links' => 'Nur eigene Material-Anfragen lassen sich eigenen Artikeln zuordnen.']);
+        }
+        if ($this->itemLinks === null) {
+            return null;
+        }
+        $requested = [];
+        foreach ($request->items as $item) {
+            $requested[$item->articleId] = true;
+        }
+        $links = [];
+        foreach ($command->links as $partnerArticleId => $articleId) {
+            $partnerArticleId = (string) $partnerArticleId;
+            $articleId = trim((string) $articleId);
+            if ($articleId === '' || !isset($requested[$partnerArticleId])) {
+                continue;
+            }
+            $article = $this->articles?->findById($articleId);
+            if ($article === null || $article->isBundle) {
+                throw new ValidationException(['links' => 'Bitte nur vorhandene Einzelartikel zuordnen.']);
+            }
+            $links[$partnerArticleId] = $articleId;
+        }
+        $this->itemLinks->replaceForRequest($request->id, $links);
+
+        return null;
     }
 
     private function sendTechnicianRequest(SendPartnerTechnicianRequest $command): string

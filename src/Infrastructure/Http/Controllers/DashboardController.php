@@ -52,6 +52,7 @@ final class DashboardController
         private readonly InvoiceRepositoryInterface $invoices,
         private readonly CustomerRepositoryInterface $customers,
         private readonly ?\App\Domain\Audit\AuditLogRepositoryInterface $auditLog = null,
+        private readonly ?\App\Application\Overbooking\OverbookingOverviewService $overbookings = null,
     ) {
     }
 
@@ -147,6 +148,7 @@ final class DashboardController
             DashboardWidget::DamagesToAssess => $this->damagesToAssess(),
             DashboardWidget::DepositsToRefund => $this->depositsToRefund(),
             DashboardWidget::SubrentalReturnsDue => $this->subrentalReturnsDue(),
+            DashboardWidget::Overbookings => $this->overbookings(),
             DashboardWidget::IncomeExpense => $this->incomeExpense(),
         };
     }
@@ -377,6 +379,28 @@ final class DashboardController
         }
 
         return ['count' => count($entries), 'items' => $items, 'href' => '/fremdanmietungen?faellig=1'];
+    }
+
+    /** Overbooked events of the next 90 days (overbooking overview). */
+    private function overbookings(): array
+    {
+        if ($this->overbookings === null) {
+            return ['count' => 0, 'items' => [], 'href' => '/ueberbuchungen'];
+        }
+        $today = new DateTimeImmutable('today');
+        $summary = $this->overbookings->summary($today, $today->modify('+' . (\App\Application\Overbooking\OverbookingOverviewService::DEFAULT_HORIZON_DAYS - 1) . ' days'));
+        $items = [];
+        if ($summary['next'] !== null) {
+            $next = $summary['next'];
+            $items[] = [
+                'label' => 'Nächste: ' . $next->eventName,
+                'sub' => $next->startDate->format('d.m.Y') . ($next->endDate != $next->startDate ? ' – ' . $next->endDate->format('d.m.Y') : '')
+                    . ' · ' . $this->customerLabel($next->customerId, null),
+                'href' => '/ueberbuchungen#rental-' . rawurlencode($next->id),
+            ];
+        }
+
+        return ['count' => $summary['count'], 'items' => $items, 'href' => '/ueberbuchungen'];
     }
 
     private function incomeExpense(): array

@@ -145,6 +145,7 @@ final class DashboardController
             DashboardWidget::OpenPurchaseOrders => $this->openPurchaseOrders(),
             DashboardWidget::ReceiptInbox => $this->receiptInbox(),
             DashboardWidget::OpenRma => $this->openRma(),
+            DashboardWidget::RoutineMaintenanceDue => $this->routineMaintenanceDue(),
             DashboardWidget::DamagesToAssess => $this->damagesToAssess(),
             DashboardWidget::DepositsToRefund => $this->depositsToRefund(),
             DashboardWidget::SubrentalReturnsDue => $this->subrentalReturnsDue(),
@@ -324,6 +325,22 @@ final class DashboardController
         }
 
         return ['count' => count($entries), 'items' => $items, 'href' => '/rma'];
+    }
+
+    /** Routine maintenance (migration 208): due, in progress and due soon. */
+    private function routineMaintenanceDue(): array
+    {
+        $rows = \App\Infrastructure\Http\RoutineMaintenanceLookup::attention();
+        $items = [];
+        foreach (array_slice($rows, 0, self::MAX_ITEMS_PER_WIDGET) as $row) {
+            $items[] = [
+                'label' => $row['number'] . ' · ' . $row['state']->template->name,
+                'sub' => $row['state']->status()->label() . ' · ' . $row['state']->progress->describe(),
+                'href' => '/inventurnummern/' . $row['inventoryNumberId'] . '/routine-wartungen',
+            ];
+        }
+
+        return ['count' => count($rows), 'items' => $items, 'href' => '/routine-wartungen'];
     }
 
     /** Damages (migration 192) in status "gemeldet". */

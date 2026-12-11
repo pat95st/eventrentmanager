@@ -48,6 +48,9 @@ $val = fn (string $field, ?string $fallback = null) => $old[$field] ?? $fallback
                             <?= e($rma->kind->label()) ?>
                         </span>
                         <p class="mt-2 text-sm font-medium text-slate-900 dark:text-slate-100"><?= e($rma->reason ?? 'Kein Grund angegeben') ?></p>
+                        <?php if (($rmaMaintenance = \App\Infrastructure\Http\RoutineMaintenanceLookup::forRma($rma->id)) !== null): ?>
+                            <p class="mt-0.5 text-xs text-sky-700 dark:text-sky-400">Automatisch angelegt durch Routine-Wartung „<?= e($rmaMaintenance['templateName']) ?>“</p>
+                        <?php endif; ?>
                         <?php if ($rma->kind === \App\Domain\Rma\RmaKind::Extern): ?>
                             <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                                 <?php if ($rma->serviceProvider !== null): ?>Dienstleister: <?= e($rma->serviceProvider) ?><?php endif; ?>
@@ -212,6 +215,24 @@ $val = fn (string $field, ?string $fallback = null) => $old[$field] ?? $fallback
                     <?php if (isset($errors['returnedAt'])): ?><p class="mt-1 text-xs text-red-600 dark:text-red-400"><?= e($errors['returnedAt']) ?></p><?php endif; ?>
                 </div>
             </div>
+
+            <?php $routineMaintenance = $formTarget !== null ? \App\Infrastructure\Http\RoutineMaintenanceLookup::forRma($formTarget->id) : null; ?>
+            <?php if ($routineMaintenance !== null && !$routineMaintenance['completed']): ?>
+                <?php // Routine maintenance (migration 208): completing the RMA starts the next maintenance cycle. ?>
+                <div class="rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200">
+                    <p class="font-medium">Routine-Wartung „<?= e($routineMaintenance['templateName']) ?>“</p>
+                    <p class="text-xs">Mit dem Abschlussdatum beginnt die Zählung für die nächste Wartung neu.</p>
+                    <?php if ($routineMaintenance['counter'] !== null): ?>
+                        <?php if ($routineMaintenance['resetCounter']): ?>
+                            <p class="mt-1 text-xs">Der Zähler „<?= e($routineMaintenance['counter']->name) ?>“ wird beim Abschluss auf 0 gesetzt – bitte auch am Gerät zurücksetzen.</p>
+                        <?php else: ?>
+                            <label class="mt-2 block text-xs font-medium">Zählerstand „<?= e($routineMaintenance['counter']->name) ?>“ beim Abschluss (h)</label>
+                            <input type="text" name="counter_reading" inputmode="decimal" placeholder="optional, sonst gilt der letzte erfasste Stand"
+                                   class="mt-1 w-full max-w-xs rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
 
             <div id="rma-eigenreparatur-only" class="space-y-4">
                 <div>

@@ -153,6 +153,12 @@ $sectionClose = '</div></details>';
                     <?= e(t('articles.show.inspection_badge', ['name' => $inspectionTypeName])) ?>
                 </span>
             <?php endforeach; ?>
+            <?php if (\App\Infrastructure\Http\RoutineMaintenanceLookup::isAvailable() && !$article->isBundle): /* Routine-Wartungen (Migration 208) */ ?>
+                <?php $routineSummary = \App\Infrastructure\Http\RoutineMaintenanceLookup::articleSummary($article->id); ?>
+                <a href="/artikel/<?= e($article->id) ?>/routine-wartungen" class="inline-flex items-center gap-1 rounded-full <?= $routineSummary['templates'] > 0 ? 'bg-sky-50 text-sky-800 ring-sky-300 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-700' : 'bg-slate-100 text-slate-600 ring-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:ring-slate-600' ?> px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset hover:opacity-80">
+                    <?= $routineSummary['templates'] > 0 ? e($routineSummary['templates'] . ' Routine-Wartung' . ($routineSummary['templates'] === 1 ? '' : 'en')) : 'Routine-Wartungen festlegen' ?>
+                </a>
+            <?php endif; ?>
             <?php if (($articleInspectionTypeNames ?? []) !== [] && $article->protectionClass !== null): ?>
                 <span class="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-600">SK <?= e($article->protectionClass->value) ?></span>
             <?php endif; ?>

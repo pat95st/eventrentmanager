@@ -114,14 +114,17 @@ final class SettingsSections
             ],
             // Inspections (migration 190): configurable inspection types and everything around them.
             'inspections' => [
-                'label' => 'Prüfungen',
-                'desc' => 'Prüfungstypen mit Prüfwerten, Regelungen, Prüfdienstleister, Prüfrechte und Wochenübersicht',
+                'label' => 'Prüfungen & Wartung',
+                'desc' => 'Prüfungstypen mit Prüfwerten, Regelungen, Prüfdienstleister, Prüfrechte, Wochenübersicht und Routine-Wartungen',
                 'pages' => [
                     $page('settings-pruefungstypen', '/einstellungen/pruefungen', 'Prüfungstypen', 'Zu erfassende Werte, Grenzwerte, Intervalle und Aktionen bei nicht bestandener Prüfung'),
                     $page('settings-pruefregelungen', '/einstellungen/pruefungen/regelungen', 'Regelungen', 'Vorschriften und Normen, z. B. DGUV Vorschrift 3'),
                     $page('settings-pruefdienstleister', '/einstellungen/pruefungen/dienstleister', 'Prüfdienstleister', 'Externe Prüfer wie TÜV oder Elektrofachbetriebe'),
                     $page('settings-pruefrechte', '/einstellungen/pruefungen/pruefrechte', 'Prüfrechte', 'Befähigungen, die Benutzer zum Erfassen bestimmter Prüfungen brauchen'),
                     $page('settings-pruefungen-wochenuebersicht', '/einstellungen/pruefungen/wochenuebersicht', 'Wochenübersicht', 'Wöchentliche E-Mail mit bald fälligen Prüfungen'),
+                    // Routine maintenance (migration 208)
+                    $page('settings-routine-wartungen', '/einstellungen/routine-wartungen', 'Routine-Wartungen', 'Wartung nach Betriebsstunden, Vermietungen oder Zeitintervall, z. B. Lampenwechsel'),
+                    $page('settings-routine-wartungen-uebersicht', '/einstellungen/routine-wartungen/uebersicht', 'Wartungs-Übersicht', 'Tägliche E-Mail mit fälligen Routine-Wartungen'),
                 ],
             ],
             'operations' => [

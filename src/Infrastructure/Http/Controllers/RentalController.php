@@ -106,6 +106,9 @@ final class RentalController
         private readonly ?\App\Application\Inspection\RentalInspectionGate $inspectionGate = null,
         // Subrentals (migration 199): shortage assistant and overbooking warnings.
         private readonly ?\App\Application\Subrental\RentalShortageService $shortages = null,
+        // Routine maintenance (migration 208): due maintenances at issue, notices at return.
+        private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceService $routineMaintenance = null,
+        private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceIssueGate $routineMaintenanceGate = null,
     ) {
     }
 
@@ -1251,12 +1254,15 @@ final class RentalController
             }
         }
         $inspectionStates = $this->inspectionGate?->statesForRental($detail->rental, array_values($inspectionUnits)) ?? [];
+        // Routine maintenance (migration 208): planned units with due or soon due maintenance.
+        $routineMaintenanceStates = $this->routineMaintenanceGate?->statesForRental($detail->rental, array_values($inspectionUnits)) ?? [];
 
         echo View::page('rentals/checklist', [
             'detail' => $detail,
             'availableByArticle' => $availableByArticle,
             'inspectionStates' => $inspectionStates,
             'inspectionUnits' => $inspectionUnits,
+            'routineMaintenanceStates' => $routineMaintenanceStates,
             'inspectionFocusUnit' => (string) ($request->query('pruefung') ?? ''),
             'canReleaseInspections' => \App\Infrastructure\Http\Auth\CurrentUser::get()?->isAdministrator() ?? false,
             'rentalTermsMarkdown' => $this->legalSettings->get()->rentalTermsMarkdown,
@@ -1553,6 +1559,9 @@ final class RentalController
                 rmaKind: $rmaKind !== '' ? $rmaKind : null,
                 reportedByUserId: $user?->id,
                 reportedByName: $user?->displayName(),
+                // Routine maintenance (migration 208): hour counter readings.
+                counterReadings: RoutineMaintenanceController::readingInput($request),
+                confirmImplausibleReadings: $request->input('confirm_implausible') !== null,
             ));
             if (is_string($damageId)) {
                 foreach ($request->fileList('files') as $file) {
@@ -1566,6 +1575,12 @@ final class RentalController
             Flash::success($functionTestPassed
                 ? t('rentals.flash.return_recorded')
                 : (is_string($damageId) ? 'Rückgabe erfasst. Für das defekte Exemplar wurde ein Schaden gemeldet.' : t('rentals.flash.return_recorded_failed_test')));
+            foreach ($this->routineMaintenance?->pullNotices() ?? [] as $notice) {
+                Flash::appendSuccess($notice);
+            }
+        } catch (ValidationException $e) {
+            // Routine maintenance (migration 208): missing or implausible counter reading.
+            Flash::error(implode(' ', $e->errors()));
         } catch (NotFoundException $e) {
             Response::notFound($e->getMessage());
 

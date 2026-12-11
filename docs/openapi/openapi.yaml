@@ -427,6 +427,12 @@ paths:
     $ref: paths/inventory.yaml#/~1api~1v1~1inspection-providers
   /api/v1/inventory-numbers/{id}/inspections:
     $ref: paths/inventory.yaml#/~1api~1v1~1inventory-numbers~1{id}~1inspections
+  /api/v1/routine-maintenance:
+    $ref: paths/inventory.yaml#/~1api~1v1~1routine-maintenance
+  /api/v1/inventory-numbers/{id}/routine-maintenance:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inventory-numbers~1{id}~1routine-maintenance
+  /api/v1/inventory-numbers/{id}/counter-readings:
+    $ref: paths/inventory.yaml#/~1api~1v1~1inventory-numbers~1{id}~1counter-readings
   /api/v1/electrical-inspections:
     $ref: paths/inventory.yaml#/~1api~1v1~1electrical-inspections
   /api/v1/electrical-inspections/{id}:

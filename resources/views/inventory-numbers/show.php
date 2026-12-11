@@ -115,6 +115,22 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
                         <a href="/inventurnummern/<?= e($inv->id) ?>/pruefungen" class="text-xs text-brand-700 hover:underline dark:text-brand-400"><?= ($inspectionStates ?? []) === [] ? 'Keine Prüfungen zugeordnet — Verlauf ansehen' : 'Alle Prüfungen ansehen' ?></a>
                     </dd>
                 </div>
+                <?php $routineStates = \App\Infrastructure\Http\RoutineMaintenanceLookup::statesForUnit($inv); /* Routine-Wartungen (Migration 208) */ ?>
+                <?php if ($routineStates !== [] || \App\Infrastructure\Http\RoutineMaintenanceLookup::countersForUnit($inv) !== []): ?>
+                    <div>
+                        <dt class="text-xs text-slate-400 dark:text-slate-500">Routine-Wartungen</dt>
+                        <dd class="space-y-1 text-slate-800 dark:text-slate-200">
+                            <?php foreach ($routineStates as $routineState): ?>
+                                <div>
+                                    <?= e($routineState->template->name) ?>
+                                    <span class="ml-1 inline-flex items-center rounded-full <?= $routineState->status()->badgeClasses() ?> px-2 py-0.5 text-xs font-medium"><?= e($routineState->status()->label()) ?></span>
+                                    <span class="text-xs text-slate-500 dark:text-slate-400"><?= e($routineState->progress->describe()) ?></span>
+                                </div>
+                            <?php endforeach; ?>
+                            <a href="/inventurnummern/<?= e($inv->id) ?>/routine-wartungen" class="text-xs text-brand-700 hover:underline dark:text-brand-400">Zählerstände und Wartungen ansehen</a>
+                        </dd>
+                    </div>
+                <?php endif; ?>
             </dl>
         </div>
 

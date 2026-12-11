@@ -174,6 +174,11 @@ final class ApiRoutes
                 ['GET', '/inspection-providers', [S::InventoryRead], 'inspections', 'providers'],
                 ['GET', '/inventory-numbers/{id}/inspections', [S::InventoryRead], 'inspections', 'forInventoryNumber'],
                 ['POST', '/inventory-numbers/{id}/inspections', [S::InventoryWrite], 'inspections', 'store'],
+                // Routine maintenance (migration 208)
+                ['GET', '/routine-maintenance', [S::InventoryRead], 'routine-maintenance', 'index'],
+                ['GET', '/inventory-numbers/{id}/routine-maintenance', [S::InventoryRead], 'routine-maintenance', 'forInventoryNumber'],
+                ['GET', '/inventory-numbers/{id}/counter-readings', [S::InventoryRead], 'routine-maintenance', 'readings'],
+                ['POST', '/inventory-numbers/{id}/counter-readings', [S::InventoryWrite], 'routine-maintenance', 'storeReadings'],
                 // Deprecated (migration 190): former electrical inspection endpoints, type "Elektroprüfung" only.
                 ['GET', '/electrical-inspections', [S::InventoryRead], 'inventory', 'electricalInspections'],
                 ['GET', '/electrical-inspections/{id}', [S::InventoryRead], 'inventory', 'electricalInspection'],

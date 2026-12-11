@@ -28,6 +28,7 @@ enum DashboardWidget: string
     case OpenPurchaseOrders = 'open_purchase_orders';
     case ReceiptInbox = 'receipt_inbox';
     case OpenRma = 'open_rma';
+    case RoutineMaintenanceDue = 'routine_maintenance_due';
     case DamagesToAssess = 'damages_to_assess';
     case DepositsToRefund = 'deposits_to_refund';
     case SubrentalReturnsDue = 'subrental_returns_due';
@@ -45,6 +46,7 @@ enum DashboardWidget: string
             self::OpenPurchaseOrders => 'Offene Bestellungen',
             self::ReceiptInbox => 'Beleg-Posteingang',
             self::OpenRma => 'Offene RMA-Vorgänge',
+            self::RoutineMaintenanceDue => 'Routine-Wartungen',
             self::DamagesToAssess => 'Schäden zu bewerten',
             self::DepositsToRefund => 'Kautionen zu erstatten',
             self::SubrentalReturnsDue => 'Rückgaben an Lieferanten',
@@ -65,6 +67,7 @@ enum DashboardWidget: string
             self::OpenPurchaseOrders => 'Bestellungen mit Status "Bestellt", die noch nicht abgeschlossen sind.',
             self::ReceiptInbox => 'Anzahl noch nicht zugeordneter Belege im Posteingang.',
             self::OpenRma => 'RMA-Vorgänge, die noch nicht als "Abgeschlossen" markiert sind.',
+            self::RoutineMaintenanceDue => 'Wartungen nach Betriebsstunden, Vermietungen oder Zeit, die fällig, in Arbeit oder bald fällig sind.',
             self::DamagesToAssess => 'Gemeldete Schäden, für die Haftung und Kosten noch festzulegen sind.',
             self::SubrentalReturnsDue => 'Fremdangemietetes Material, dessen Rückgabefrist beim Lieferanten bald erreicht oder bereits überschritten ist.',
             self::Overbookings => 'Veranstaltungen der nächsten 90 Tage, bei denen eingeplantes Material nicht reicht.',
@@ -84,7 +87,8 @@ enum DashboardWidget: string
             self::OverdueInvoices => Permission::AusgabeRuecknahme,
             self::OpenPurchaseOrders,
             self::ReceiptInbox,
-            self::OpenRma => Permission::Artikelverwaltung,
+            self::OpenRma,
+            self::RoutineMaintenanceDue => Permission::Artikelverwaltung,
             self::DamagesToAssess,
             self::DepositsToRefund => Permission::KautionenSchaeden,
             self::SubrentalReturnsDue,
@@ -119,6 +123,7 @@ enum DashboardWidget: string
             self::OpenPurchaseOrders,
             self::ReceiptInbox,
             self::OpenRma,
+            self::RoutineMaintenanceDue,
             self::DamagesToAssess,
             self::DepositsToRefund,
             self::SubrentalReturnsDue,

@@ -354,6 +354,8 @@ $sectionClose = '</div></details>';
             </div>
         <?php endif; ?>
 
+        <?php require __DIR__ . '/_customer_portal_panel.php'; ?>
+
         <!-- Stromverteiler (Migration 117): Angaben werden im Artikelformular gepflegt -->
         <?php if ($powerDistributor !== null): ?>
             <div id="stromverteiler" class="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">

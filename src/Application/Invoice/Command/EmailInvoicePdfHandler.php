@@ -53,6 +53,8 @@ final class EmailInvoicePdfHandler implements CommandHandlerInterface
         private readonly DocumentStoragePusher $documentStoragePusher,
         private readonly ?\App\Application\OnlinePayment\InvoicePaymentLinkProvider $paymentLinks = null,
         private readonly ?\App\Application\Audit\AuditLogger $audit = null,
+        // Migration 206: {{portal_link}} / {{portal_link_html}}
+        private readonly ?\App\Application\CustomerPortal\CustomerPortalUrls $portalUrls = null,
     ) {
     }
 
@@ -155,6 +157,7 @@ final class EmailInvoicePdfHandler implements CommandHandlerInterface
             'due_date' => $invoice->dueDate !== null ? e($invoice->dueDate->format('d.m.Y')) : '',
             'note_html' => $noteHtml,
             'payment_link_html' => $this->paymentLinkHtml($detail),
+            ...($this->portalUrls?->mailVariables() ?? ['portal_link' => '', 'portal_link_html' => '']),
         ];
     }
 

@@ -889,7 +889,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         var gap = 14 * PT;
         var rightRoom = PAGE_W - margin - (g.x + g.w + gap);
         var leftRoom = g.x - gap - margin;
-        var minText = 110 * PT;
+        var minText = 150 * PT;
         var caption = div('absolute pointer-events-none whitespace-nowrap', {}, frame);
         var captionWidth;
         if (rightRoom >= minText) {
@@ -901,7 +901,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
             caption.style.left = px(-gap - captionWidth);
             caption.style.top = px(18 * PT - ASCENT * 11 * PT);
         } else {
-            captionWidth = Math.max(minText, PAGE_W - margin - g.x);
+            captionWidth = Math.max(110 * PT, PAGE_W - margin - g.x);
             caption.style.left = '0px';
             caption.style.top = px(g.w + 12 * PT - ASCENT * 11 * PT);
         }

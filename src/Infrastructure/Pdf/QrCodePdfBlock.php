@@ -28,7 +28,7 @@ final class QrCodePdfBlock
 
     private const QUIET_ZONE_MODULES = 2;
     private const TEXT_GAP = 14.0;
-    private const MIN_TEXT_WIDTH = 110.0;
+    private const MIN_TEXT_WIDTH = 150.0;
 
     /**
      * @param list<array{text: string, size?: float, bold?: bool, color?: string, url?: bool}> $caption
@@ -103,7 +103,7 @@ final class QrCodePdfBlock
             $width = min($leftWidth, 220.0);
             $bottom = $this->drawCaption($writer, $left - self::TEXT_GAP - $width, $top - 18.0, $width);
         } else {
-            $width = max(self::MIN_TEXT_WIDTH, $pageWidth - $margin - $left);
+            $width = max(110.0, $pageWidth - $margin - $left);
             $bottom = $this->drawCaption($writer, $left, $top - $size - 12.0, $width);
 
             return $bottom;

@@ -65,10 +65,10 @@ final class InvoicePaymentQrCodeTest extends Unit
         $settings = new InvoicePdfSettings(null, null);
         self::assertStringNotContainsString(self::CAPTION, $this->render($settings, new PdfLayoutSettings([], hidden: ['payment_qr' => true])));
 
-        // top left corner of the code at 120 / 200 mm, 30 mm wide: caption right of it
-        $pdf = $this->render($settings, new PdfLayoutSettings(['payment_qr' => new PdfLayoutElementPosition(120.0, 200.0, 30.0)]));
+        // top left corner of the code at 60 / 200 mm, 30 mm wide: caption right of it
+        $pdf = $this->render($settings, new PdfLayoutSettings(['payment_qr' => new PdfLayoutElementPosition(60.0, 200.0, 30.0)]));
         [$x, $y] = $this->textPoint($pdf, self::CAPTION);
-        self::assertEqualsWithDelta((120.0 + 30.0) * 2.83465 + 14.0, $x, 0.01);
+        self::assertEqualsWithDelta((60.0 + 30.0) * 2.83465 + 14.0, $x, 0.01);
         self::assertEqualsWithDelta(841.89 - 200.0 * 2.83465 - 18.0, $y, 0.01);
 
         // at the right margin the caption moves to the left of the code

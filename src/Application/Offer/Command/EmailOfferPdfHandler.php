@@ -48,6 +48,8 @@ final class EmailOfferPdfHandler implements CommandHandlerInterface
         // Migration 205: link to the online acceptance in the offer email.
         private readonly ?\App\Application\Offer\OnlineAcceptance\OfferAcceptanceTokenIssuer $acceptanceTokens = null,
         private readonly ?\App\Application\Offer\OnlineAcceptance\OfferAcceptanceUrlBuilder $acceptanceUrls = null,
+        // Migration 206: {{portal_link}} / {{portal_link_html}}
+        private readonly ?\App\Application\CustomerPortal\CustomerPortalUrls $portalUrls = null,
     ) {
     }
 
@@ -134,6 +136,7 @@ final class EmailOfferPdfHandler implements CommandHandlerInterface
             'accept_link_html' => $acceptLink !== null
                 ? '<p>Sie können das Angebot auch online ansehen und mit wenigen Klicks annehmen:<br><a href="' . e($acceptLink) . '">' . e($acceptLink) . '</a></p>'
                 : '',
+            ...($this->portalUrls?->mailVariables() ?? ['portal_link' => '', 'portal_link_html' => '']),
             'customer_name' => $customerName,
             'location_line' => $locationLine,
             // Zeitraum optional (siehe Migration 102) — ohne Zeitraum bleibt

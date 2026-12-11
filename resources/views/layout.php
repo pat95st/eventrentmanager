@@ -107,8 +107,10 @@ $isProcurementGroupActive = in_array($activeNav, $procurementGroupKeys, true) ||
 // bestätigungen, Rechnungen) sowie den Zahlungsabgleich — bewusst GETRENNT
 // von "Veranstaltungen", da diese Dokumente eigenständig (nicht nur aus
 // einer Veranstaltung heraus) angelegt werden können.
-$documentsGroupKeys = ['offers', 'order_confirmations', 'invoices', 'invoice-corrections', 'bank_import', 'accounts'];
+$documentsGroupKeys = ['inquiries', 'offers', 'order_confirmations', 'invoices', 'invoice-corrections', 'bank_import', 'accounts'];
 $documentsChildren = [
+    // Inquiries from the customer portal / public form (migration 206)
+    ['key' => 'inquiries', 'label' => t('nav.inquiries'), 'href' => '/anfragen'],
     ['key' => 'offers', 'label' => t('nav.offers'), 'href' => '/angebote'],
     ['key' => 'order_confirmations', 'label' => t('nav.order_confirmations'), 'href' => '/auftragsbestaetigungen'],
     ['key' => 'invoices', 'label' => t('nav.invoices'), 'href' => '/rechnungen'],

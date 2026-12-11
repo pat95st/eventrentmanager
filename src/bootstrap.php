@@ -594,6 +594,14 @@ $offerAcceptanceTokenRepository = new \App\Infrastructure\Persistence\Pdo\Mariad
 $offerCustomerResponseRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOfferCustomerResponseRepository($pdo);
 $offerAcceptanceTokenIssuer = new \App\Application\Offer\OnlineAcceptance\OfferAcceptanceTokenIssuer($offerAcceptanceTokenRepository);
 $offerAcceptanceUrlBuilder = new \App\Application\Offer\OnlineAcceptance\OfferAcceptanceUrlBuilder($integrationBaseSettingsRepository);
+// Customer portal (Migration 206)
+$customerPortalSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCustomerPortalSettingsRepository($pdo);
+$customerPortalAccessRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCustomerPortalAccessRepository($pdo);
+$customerPortalCatalogRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCustomerPortalCatalogRepository($pdo);
+$customerPortalReadModel = new \App\Infrastructure\Persistence\Pdo\PdoCustomerPortalReadModel($pdo);
+$inquiryRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInquiryRepository($pdo);
+$publicFormThrottle = new \App\Application\CustomerPortal\PublicFormThrottle(new \App\Infrastructure\Persistence\Pdo\MariadbPublicFormAttemptRepository($pdo));
+$customerPortalUrls = new \App\Application\CustomerPortal\CustomerPortalUrls($integrationBaseSettingsRepository, $customerPortalSettingsRepository);
 $invoiceRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceRepository(new MariadbInvoiceRepository($pdo), $auditLogger);
 
 // Damages (migration 192), see App\Domain\Damage\Damage.
@@ -1316,6 +1324,7 @@ $commandBus->register(\App\Application\Offer\Command\EmailOfferPdf::class, new E
     $documentStoragePusher,
     $offerAcceptanceTokenIssuer,
     $offerAcceptanceUrlBuilder,
+    $customerPortalUrls,
 ));
 
 // --- Auftragsbestätigungen (Order Confirmations) -----------------------
@@ -1361,6 +1370,27 @@ $getOrderConfirmationHandler = new \App\Application\OrderConfirmation\Query\GetO
 $queryBus->register(\App\Application\OrderConfirmation\Query\GetOrderConfirmation::class, $getOrderConfirmationHandler);
 $queryBus->register(\App\Application\OrderConfirmation\Query\ListOrderConfirmations::class, new \App\Application\OrderConfirmation\Query\ListOrderConfirmationsHandler($orderConfirmationRepository, $customerRepository));
 
+// --- Customer portal and inquiries (Migration 206) ----------------------
+$customerPortalLogin = new \App\Application\CustomerPortal\CustomerPortalLogin(
+    $customerPortalAccessRepository,
+    $customerPortalSettingsRepository,
+    $customerRepository,
+    $publicFormThrottle,
+    $mailer,
+    $emailTemplateRenderer,
+    $companySettingsRepository,
+    $customerPortalUrls,
+);
+\App\Infrastructure\Http\CustomerPortalPanels::configure($customerPortalSettingsRepository, $customerPortalAccessRepository, $customerPortalCatalogRepository);
+$commandBus->register(\App\Application\Inquiry\SubmitInquiry::class, new \App\Application\Inquiry\SubmitInquiryHandler(
+    $inquiryRepository,
+    $customerPortalCatalogRepository,
+    new \App\Application\Inquiry\InquiryNotifier($offerAcceptanceSettingsRepository, $mailer, $emailTemplateRenderer, $integrationBaseSettingsRepository),
+));
+$commandBus->register(\App\Application\Inquiry\ChangeInquiryStatus::class, new \App\Application\Inquiry\ChangeInquiryStatusHandler($inquiryRepository));
+$commandBus->register(\App\Application\Inquiry\AssignInquiryCustomer::class, new \App\Application\Inquiry\AssignInquiryCustomerHandler($inquiryRepository, $customerRepository, $commandBus));
+$commandBus->register(\App\Application\Inquiry\CreateOfferFromInquiry::class, new \App\Application\Inquiry\CreateOfferFromInquiryHandler($inquiryRepository, $articleRepository, $commandBus));
+
 // --- Online offer acceptance (Migration 205) ----------------------------
 $offerResponseNotifier = new \App\Application\Offer\OnlineAcceptance\OfferResponseNotifier(
     $getOfferHandler,
@@ -1374,6 +1404,7 @@ $offerResponseNotifier = new \App\Application\Offer\OnlineAcceptance\OfferRespon
     $emailTemplateRenderer,
     $integrationBaseSettingsRepository,
     $offerAcceptanceUrlBuilder,
+    $customerPortalUrls,
 );
 $commandBus->register(\App\Application\Offer\OnlineAcceptance\AcceptOfferOnline::class, new \App\Application\Offer\OnlineAcceptance\AcceptOfferOnlineHandler(
     $offerAcceptanceTokenRepository,
@@ -1467,6 +1498,7 @@ $commandBus->register(\App\Application\Invoice\Command\EmailInvoicePdf::class, n
     $documentStoragePusher,
     $invoicePaymentLinkProvider,
     audit: $auditLogger,
+    portalUrls: $customerPortalUrls,
 ));
 
 $commandBus->register(\App\Application\Invoice\Command\SendInvoiceSentViaMessaging::class, new \App\Application\Invoice\Command\SendInvoiceSentViaMessagingHandler(
@@ -2209,7 +2241,7 @@ $queryBus->register(\App\Application\Rental\Query\GetRentalCustomerChecklist::cl
     $manufacturerRepository,
 ));
 $customerChecklistController = new \App\Infrastructure\Http\Controllers\CustomerChecklistController($queryBus, $commandBus);
-$offerAcceptanceController = new \App\Infrastructure\Http\Controllers\OfferAcceptanceController($queryBus, $commandBus, $offerPdfGenerator, $orderConfirmationPdfGenerator);
+$offerAcceptanceController = new \App\Infrastructure\Http\Controllers\OfferAcceptanceController($queryBus, $commandBus, $offerPdfGenerator, $orderConfirmationPdfGenerator, $customerPortalLogin);
 $offerOnlineAcceptanceController = new \App\Infrastructure\Http\Controllers\OfferOnlineAcceptanceController($commandBus, $offerRepository, $offerAcceptanceTokenIssuer, $offerAcceptanceSettingsRepository);
 
 // --- Backup-Export/-Import -----------------------------------------------
@@ -2343,6 +2375,37 @@ $apiKernel = new \App\Infrastructure\Http\Api\ApiKernel(
     tokenGuard: \Closure::fromCallable(new \App\Application\OAuth\OAuthTokenGuard($userRepository)),
 );
 $apiDocumentRenderer = new \App\Infrastructure\Http\Api\DocumentRenderer($queryBus, $offerPdfGenerator, $orderConfirmationPdfGenerator, $invoicePdfGenerator, $xRechnungGenerator, $invoiceCorrectionDocuments, $dunningPdfGenerator);
+// Customer portal (Migration 206)
+$depositReceiptPdfGenerator = new \App\Infrastructure\Pdf\DepositReceiptPdfGenerator();
+$customerPortalController = new \App\Infrastructure\Http\Controllers\CustomerPortalController(
+    $commandBus,
+    $queryBus,
+    $customerPortalLogin,
+    $customerPortalSettingsRepository,
+    $customerPortalReadModel,
+    $customerPortalCatalogRepository,
+    $customerRepository,
+    $inquiryRepository,
+    $offerRepository,
+    $offerAcceptanceTokenIssuer,
+    $publicFormThrottle,
+    $apiDocumentRenderer,
+    static function (string $transactionId) use ($depositTransactionRepository, $depositRepository, $rentalRepository, $depositService, $customerRepository, $companySettingsRepository, $depositReceiptPdfGenerator): array {
+        $transaction = $depositTransactionRepository->findById($transactionId);
+        $deposit = $transaction !== null ? $depositRepository->findById($transaction->depositId) : null;
+        $rental = $deposit !== null ? $rentalRepository->findById($deposit->rentalId) : null;
+        if ($transaction === null || $rental === null) {
+            throw new \App\Domain\Exception\NotFoundException('Die Buchung wurde nicht gefunden.');
+        }
+        $pdf = $depositReceiptPdfGenerator->generate($depositService->overview($rental), $transaction, $customerRepository->findById($rental->customerId), $companySettingsRepository->get());
+
+        return ['Kaution-' . $transaction->bookedOn->format('Y-m-d') . '-' . substr($transaction->id, 0, 8) . '.pdf', $pdf];
+    },
+    $fileStorage,
+    $customerContactRepository,
+);
+$inquiryController = new \App\Infrastructure\Http\Controllers\InquiryController($commandBus, $inquiryRepository, $customerRepository, $customerPortalAccessRepository);
+$customerPortalSettingsController = new \App\Infrastructure\Http\Controllers\CustomerPortalSettingsController($customerPortalSettingsRepository, $customerPortalCatalogRepository, $customerPortalAccessRepository, $articleRepository, $customerRepository, $customerPortalUrls);
 $simpleApiResource = static fn (string $label, Closure $list, ?Closure $find, ?string $create, ?string $update, ?string $delete, array $exclude = []) => new \App\Infrastructure\Http\Controllers\Api\SimpleResourceApiController($queryBus, $commandBus, $label, $list, $find, $create, $update, $delete, $exclude);
 $apiControllers = [
     'customers' => new \App\Infrastructure\Http\Controllers\Api\CustomerApiController($queryBus, $commandBus, $customerContactRepository),
@@ -3502,6 +3565,21 @@ $router->get('/angebot/{token}/vermietbedingungen', [$offerAcceptanceController,
 $router->post('/angebot/{token}/annehmen', [$offerAcceptanceController, 'accept']);
 $router->post('/angebot/{token}/ablehnen', [$offerAcceptanceController, 'decline']);
 $router->post('/angebot/{token}/aenderung', [$offerAcceptanceController, 'requestChange']);
+// Customer portal and public inquiry form (Migration 206), without staff login
+$router->get('/portal', [$customerPortalController, 'index']);
+$router->post('/portal/anmelden', [$customerPortalController, 'requestLink']);
+$router->get('/portal/anmelden/{token}', [$customerPortalController, 'confirmLink']);
+$router->post('/portal/anmelden/{token}', [$customerPortalController, 'signIn']);
+$router->post('/portal/abmelden', [$customerPortalController, 'signOut']);
+$router->get('/portal/veranstaltungen', [$customerPortalController, 'rentals']);
+$router->get('/portal/veranstaltungen/{id}', [$customerPortalController, 'rental']);
+$router->get('/portal/dokument/{type}/{id}', [$customerPortalController, 'document']);
+$router->get('/portal/anfragen', [$customerPortalController, 'inquiries']);
+$router->get('/portal/anfragen/neu', [$customerPortalController, 'newInquiry']);
+$router->post('/portal/anfragen/neu', [$customerPortalController, 'submitInquiry']);
+$router->get('/portal/katalog/bild/{id}', [$customerPortalController, 'catalogImage']);
+$router->get('/anfrage', [$customerPortalController, 'publicInquiryForm']);
+$router->post('/anfrage', [$customerPortalController, 'submitPublicInquiry']);
 
 // Minutenprogramm-Freigabe-Links: öffentlich, unangemeldet erreichbar (siehe MinuteProgramShareController).
 $router->get('/minutenprogramm/freigabe/{token}', [$minuteProgramShareController, 'show']);
@@ -3547,6 +3625,17 @@ $router->get('/einstellungen/rechtliches', $auth->guard(Permission::Administrati
 $router->post('/einstellungen/rechtliches', $auth->guard(Permission::Administration, [$legalSettingsController, 'update']));
 $router->get('/einstellungen/online-annahme', $auth->guard(Permission::Administration, [$offerOnlineAcceptanceController, 'editSettings']));
 $router->post('/einstellungen/online-annahme', $auth->guard(Permission::Administration, [$offerOnlineAcceptanceController, 'updateSettings']));
+// Customer portal (Migration 206)
+$router->get('/einstellungen/kundenportal', $auth->guard(Permission::Administration, [$customerPortalSettingsController, 'edit']));
+$router->post('/einstellungen/kundenportal', $auth->guard(Permission::Administration, [$customerPortalSettingsController, 'update']));
+$router->post('/einstellungen/kundenportal/katalog/{id}/entfernen', $auth->guard(Permission::Administration, [$customerPortalSettingsController, 'removeCatalogArticle']));
+$router->post('/artikel/{id}/kundenportal', $auth->guard(Permission::Artikelverwaltung, [$customerPortalSettingsController, 'setArticleListed']));
+$router->post('/kunden/{id}/kundenportal', $auth->guard(Permission::Kundenverwaltung, [$customerPortalSettingsController, 'setCustomerBlocked']));
+$router->get('/anfragen', $auth->guard(Permission::AusgabeRuecknahme, [$inquiryController, 'index']));
+$router->get('/anfragen/{id}', $auth->guard(Permission::AusgabeRuecknahme, [$inquiryController, 'show']));
+$router->post('/anfragen/{id}/status', $auth->guard(Permission::AusgabeRuecknahme, [$inquiryController, 'changeStatus']));
+$router->post('/anfragen/{id}/kunde', $auth->guard(Permission::AusgabeRuecknahme, [$inquiryController, 'assignCustomer']));
+$router->post('/anfragen/{id}/angebot', $auth->guard(Permission::AusgabeRuecknahme, [$inquiryController, 'createOffer']));
 
 // Angebotsvorlage (PDF-Einleitungs-/Schlusstext, nur Administration).
 $router->get('/einstellungen/angebotsvorlage', $auth->guard(Permission::Administration, [$offerPdfTemplateSettingsController, 'edit']));

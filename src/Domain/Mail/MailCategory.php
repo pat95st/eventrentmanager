@@ -37,6 +37,9 @@ enum MailCategory: string
     // Online offer acceptance (Migration 205)
     case OrderConfirmationAccepted = 'order_confirmation_accepted';
     case OfferCustomerResponse = 'offer_customer_response';
+    // Customer portal (Migration 206)
+    case CustomerPortalLogin = 'customer_portal_login';
+    case InquiryReceived = 'inquiry_received';
 
     public function label(): string
     {
@@ -63,6 +66,8 @@ enum MailCategory: string
             self::SubrentalReminder => 'Fremdanmietung: Rückgabe an den Lieferanten fällig',
             self::OrderConfirmationAccepted => 'Auftragsbestätigung nach Online-Annahme',
             self::OfferCustomerResponse => 'Intern: Rückmeldung eines Kunden zu einem Angebot',
+            self::CustomerPortalLogin => 'Anmeldelink zum Kundenportal',
+            self::InquiryReceived => 'Intern: Neue Anfrage',
         };
     }
 }

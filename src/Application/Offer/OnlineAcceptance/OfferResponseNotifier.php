@@ -51,6 +51,8 @@ final class OfferResponseNotifier implements OfferResponseNotifierInterface
         private readonly EmailTemplateRenderer $templateRenderer,
         private readonly IntegrationBaseSettingsRepositoryInterface $baseSettings,
         private readonly ?OfferAcceptanceUrlBuilder $urls = null,
+        // Migration 206: {{portal_link}} / {{portal_link_html}}
+        private readonly ?\App\Application\CustomerPortal\CustomerPortalUrls $portalUrls = null,
     ) {
     }
 
@@ -101,6 +103,7 @@ final class OfferResponseNotifier implements OfferResponseNotifierInterface
                 ? $o->startDate->format('d.m.Y') . ' - ' . $o->endDate->format('d.m.Y')
                 : 'nicht festgelegt',
             'link' => $this->urls !== null && $this->urls->isConfigured() ? e($this->urls->url($token)) : '',
+            ...($this->portalUrls?->mailVariables() ?? ['portal_link' => '', 'portal_link_html' => '']),
         ]);
 
         $attachments = [new MailAttachment($filename, 'application/pdf', $pdf)];

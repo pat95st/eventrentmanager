@@ -152,9 +152,13 @@
     state.loads += 1;
     // A form shown again after a rejected submit still holds unsaved input.
     state.dirty = root.getAttribute('data-modal-frame') === 'post';
-    var full = new URL(href);
-    full.searchParams.delete(PARAM);
-    fullLink.href = full.pathname + full.search + full.hash;
+    // After a POST the frame's address is the form's action (e.g. the list
+    // "/rechnungen"), not the form page: keep the previous full-page link.
+    if (!state.dirty) {
+      var full = new URL(href);
+      full.searchParams.delete(PARAM);
+      fullLink.href = full.pathname + full.search + full.hash;
+    }
     dialog.classList.remove('is-loading');
     try {
       frame.contentWindow.focus();

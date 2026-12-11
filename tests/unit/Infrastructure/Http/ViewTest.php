@@ -35,4 +35,22 @@ final class ViewTest extends Unit
 
         $this->assertSame('woche|p|d', $html);
     }
+
+    public function testErrorMessagesAreFlattenedAndDeduplicated(): void
+    {
+        $messages = View::errorMessages([
+            'discountValue' => 'Bitte einen gültigen Rabattwert angeben.',
+            'items' => ['0' => 'Preis fehlt.', '1' => 'Preis fehlt.'],
+            'note' => '  ',
+            'count' => 3,
+        ]);
+
+        $this->assertSame(['Bitte einen gültigen Rabattwert angeben.', 'Preis fehlt.'], $messages);
+    }
+
+    public function testErrorMessagesOfNonArrayAreEmpty(): void
+    {
+        $this->assertSame([], View::errorMessages(null));
+        $this->assertSame([], View::errorMessages('x'));
+    }
 }

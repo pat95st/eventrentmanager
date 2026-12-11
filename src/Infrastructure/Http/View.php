@@ -39,6 +39,9 @@ final class View
             'content' => $content,
             // Create/edit pages opened in the form modal, see ModalFrame.
             'modalFrame' => ModalFrame::isCurrentRequest(),
+            // Validation errors of a form shown again after a rejected
+            // submit; the modal lists them at the top (see layout.php).
+            'formErrors' => self::errorMessages($data['errors'] ?? []),
             'activeNav' => $activeNav,
             'title' => $title,
             'flashSuccess' => Flash::consumeSuccess(),
@@ -56,6 +59,28 @@ final class View
             // Impressum-/Datenschutz-Links im Footer (siehe layout.php).
             'legalSettings' => LegalFooterLinks::get(),
         ]);
+    }
+
+    /**
+     * Flat, de-duplicated list of the messages in a view's "errors" array
+     * (usually field => message, occasionally nested).
+     *
+     * @return list<string>
+     */
+    public static function errorMessages(mixed $errors): array
+    {
+        if (!is_array($errors)) {
+            return [];
+        }
+
+        $messages = [];
+        array_walk_recursive($errors, static function (mixed $message) use (&$messages): void {
+            if (is_string($message) && trim($message) !== '') {
+                $messages[] = trim($message);
+            }
+        });
+
+        return array_values(array_unique($messages));
     }
 
     /** @param array<string, mixed> $data */

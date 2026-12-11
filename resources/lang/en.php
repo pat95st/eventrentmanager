@@ -33,6 +33,7 @@ return [
     'form_modal.open_full_page' => 'Open as full page',
     'form_modal.discard_question' => 'Your changes have not been saved and will be lost when you close this window.',
     'form_modal.discard_ok' => 'Discard changes',
+    'form_modal.not_saved' => 'Not saved – please check the following:',
     'common.confirm_delete' => 'Are you sure you want to delete this?',
     'common.per_page' => 'Items per page',
     'pagination.entry_singular' => 'entry',

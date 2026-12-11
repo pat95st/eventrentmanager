@@ -33,6 +33,7 @@ return [
     'form_modal.open_full_page' => 'In ganzer Seite öffnen',
     'form_modal.discard_question' => 'Die Eingaben wurden noch nicht gespeichert und gehen beim Schließen verloren.',
     'form_modal.discard_ok' => 'Eingaben verwerfen',
+    'form_modal.not_saved' => 'Nicht gespeichert – bitte folgende Eingaben prüfen:',
     'common.confirm_delete' => 'Wirklich löschen?',
     'common.per_page' => 'Einträge pro Seite',
     'pagination.entry_singular' => 'Eintrag',

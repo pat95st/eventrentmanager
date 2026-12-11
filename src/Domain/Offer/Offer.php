@@ -61,6 +61,9 @@ final class Offer
         // Gewählte Zahlungsart (Migration 106), null = Standard-Zahlungsart.
         // Wird beim Umwandeln in eine Rechnung/Auftragsbestätigung übernommen.
         public ?string $paymentMethodId = null,
+        // Migration 205: the customer may accept this offer online through
+        // the public offer link (see AcceptOfferOnlineHandler).
+        public bool $onlineAcceptanceEnabled = true,
     ) {
     }
 

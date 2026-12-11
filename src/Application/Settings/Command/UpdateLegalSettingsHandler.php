@@ -23,8 +23,11 @@ final class UpdateLegalSettingsHandler implements CommandHandlerInterface
     private const MAX_MARKDOWN_LENGTH = 50000;
     private const MAX_URL_LENGTH = 2000;
 
-    public function __construct(private readonly LegalSettingsRepositoryInterface $settingsRepository)
-    {
+    public function __construct(
+        private readonly LegalSettingsRepositoryInterface $settingsRepository,
+        // Migration 205: every change of the rental terms becomes a new version.
+        private readonly ?\App\Application\Settings\RentalTermsVersioning $termsVersioning = null,
+    ) {
     }
 
     public function handle(CommandInterface $command): mixed
@@ -71,6 +74,7 @@ final class UpdateLegalSettingsHandler implements CommandHandlerInterface
         );
 
         $this->settingsRepository->save($settings);
+        $this->termsVersioning?->record($rentalTermsMarkdown);
 
         return null;
     }

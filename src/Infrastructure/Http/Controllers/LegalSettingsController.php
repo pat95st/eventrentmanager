@@ -20,6 +20,8 @@ final class LegalSettingsController
     public function __construct(
         private readonly CommandBus $commands,
         private readonly QueryBus $queries,
+        // Migration 205: list of the stored rental terms versions.
+        private readonly ?\App\Domain\Settings\RentalTermsVersionRepositoryInterface $termsVersions = null,
     ) {
     }
 
@@ -31,6 +33,7 @@ final class LegalSettingsController
             'settings' => $settings,
             'errors' => [],
             'old' => [],
+            'termsVersions' => $this->termsVersions?->all() ?? [],
         ], activeNav: 'settings-rechtliches', title: t('settings.legal.title'));
     }
 
@@ -56,6 +59,7 @@ final class LegalSettingsController
                 'settings' => $settings,
                 'errors' => $e->errors(),
                 'old' => $request->post,
+                'termsVersions' => $this->termsVersions?->all() ?? [],
             ], activeNav: 'settings-rechtliches', title: t('settings.legal.title'));
         }
     }

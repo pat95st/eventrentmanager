@@ -45,6 +45,9 @@ final class EmailOfferPdfHandler implements CommandHandlerInterface
         private readonly MailerInterface $mailer,
         private readonly EmailTemplateRenderer $templateRenderer,
         private readonly DocumentStoragePusher $documentStoragePusher,
+        // Migration 205: link to the online acceptance in the offer email.
+        private readonly ?\App\Application\Offer\OnlineAcceptance\OfferAcceptanceTokenIssuer $acceptanceTokens = null,
+        private readonly ?\App\Application\Offer\OnlineAcceptance\OfferAcceptanceUrlBuilder $acceptanceUrls = null,
     ) {
     }
 
@@ -124,7 +127,13 @@ final class EmailOfferPdfHandler implements CommandHandlerInterface
             ? '<p><strong>Anmerkung:</strong><br>' . nl2br(e($note)) . '</p>'
             : '';
 
+        $acceptLink = $this->acceptLink($detail);
+
         return [
+            'accept_link' => $acceptLink !== null ? e($acceptLink) : '',
+            'accept_link_html' => $acceptLink !== null
+                ? '<p>Sie können das Angebot auch online ansehen und mit wenigen Klicks annehmen:<br><a href="' . e($acceptLink) . '">' . e($acceptLink) . '</a></p>'
+                : '',
             'customer_name' => $customerName,
             'location_line' => $locationLine,
             // Zeitraum optional (siehe Migration 102) — ohne Zeitraum bleibt
@@ -136,5 +145,18 @@ final class EmailOfferPdfHandler implements CommandHandlerInterface
             'valid_until_line' => $validUntilLine,
             'note_html' => $noteHtml,
         ];
+    }
+
+    /** Public link to view and accept the offer, null if online acceptance is not possible for it (Migration 205). */
+    private function acceptLink(OfferDetail $detail): ?string
+    {
+        if ($this->acceptanceTokens === null || $this->acceptanceUrls === null || !$this->acceptanceUrls->isConfigured()) {
+            return null;
+        }
+        if (!\App\Application\Offer\OnlineAcceptance\OfferAcceptanceEligibility::canOfferLink($detail->offer)) {
+            return null;
+        }
+
+        return $this->acceptanceUrls->url($this->acceptanceTokens->issue($detail->offer->id));
     }
 }

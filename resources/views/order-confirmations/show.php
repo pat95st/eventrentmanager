@@ -101,7 +101,7 @@ $rows = $detail->orderedRows();
 <div class="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
     <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300"><?= e(t('order_confirmations.show.items_title')) ?></h2>
 
-    <?php if ($rows === [] && $detail->travelCosts === null): ?>
+    <?php if ($rows === [] && $detail->travelCosts === null && $detail->laborItems === [] && $detail->saleItems === []): ?>
         <p class="text-sm text-slate-500 dark:text-slate-400"><?= e(t('order_confirmations.show.no_items')) ?></p>
     <?php else: ?>
         <div class="overflow-x-auto">
@@ -187,6 +187,51 @@ $rows = $detail->orderedRows();
                         <td class="px-2 py-1 text-right text-slate-700 dark:text-slate-300">−<?= number_format($totals->discountAmount, 2, ',', '.') ?> €</td>
                     </tr>
                 <?php endif; ?>
+                <?php /* Labor time and sale positions copied from the offer (migration 205). */ ?>
+                <?php if ($detail->laborItems !== []): ?>
+                    <tr>
+                        <td class="px-2 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500" colspan="4"><?= e(t('offers.show.labor_items_title')) ?></td>
+                    </tr>
+                <?php endif; ?>
+                <?php foreach ($detail->laborItems as $laborEntry): ?>
+                    <?php
+                        $laborUnit = $laborEntry->item->billingUnit === \App\Domain\LaborTime\LaborTimeBillingUnit::Day
+                            ? t('offers.show.labor_item_unit_day')
+                            : t('offers.show.labor_item_unit_hour');
+                        $laborParams = [
+                            'name' => $laborEntry->laborTimeArticle->name,
+                            'hours' => number_format((float) $laborEntry->item->hours, 2, ',', '.'),
+                            'unit' => $laborUnit,
+                            'rate' => number_format((float) $laborEntry->item->unitRatePerHour, 2, ',', '.'),
+                        ];
+                    ?>
+                    <tr>
+                        <td class="px-2 py-1 text-slate-600 dark:text-slate-400" colspan="3">
+                            <?= $laborEntry->user !== null
+                                ? e(t('offers.show.labor_item_with_user', $laborParams + ['employee' => $laborEntry->user->displayName()]))
+                                : e(t('offers.show.labor_item', $laborParams)) ?>
+                        </td>
+                        <td class="px-2 py-1 text-right text-slate-700 dark:text-slate-300">+<?= number_format($laborEntry->lineTotal(), 2, ',', '.') ?> €</td>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if ($detail->saleItems !== []): ?>
+                    <tr>
+                        <td class="px-2 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500" colspan="4"><?= e(t('offers.show.sale_items_title')) ?></td>
+                    </tr>
+                <?php endif; ?>
+                <?php foreach ($detail->saleItems as $saleEntry): ?>
+                    <tr>
+                        <td class="px-2 py-1 text-slate-600 dark:text-slate-400" colspan="3">
+                            <?= e($saleEntry->displayName()) ?>
+                            <span class="text-xs text-slate-400 dark:text-slate-500">
+                                (<?= $saleEntry->item->inventoryNumberId !== null
+                                    ? e(t('offers.show.sale_item_source_pool', ['number' => $saleEntry->inventoryNumber?->number ?? '?']))
+                                    : e(t('offers.show.sale_item_source_stock', ['quantity' => $saleEntry->item->quantity])) ?>)
+                            </span>
+                        </td>
+                        <td class="px-2 py-1 text-right text-slate-700 dark:text-slate-300">+<?= number_format($saleEntry->lineTotal(), 2, ',', '.') ?> €</td>
+                    </tr>
+                <?php endforeach; ?>
                 <?php $travelCosts = $detail->travelCosts; require __DIR__ . '/../partials/travel_cost_rows.php'; ?>
                 <?php if ($detail->isSmallBusiness ?? true): ?>
                 <tr class="border-t border-slate-200 dark:border-slate-700">

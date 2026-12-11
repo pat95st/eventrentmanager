@@ -19,6 +19,9 @@ final class SignRentalTermsHandler implements CommandHandlerInterface
     public function __construct(
         private readonly RentalRepositoryInterface $rentals,
         private readonly LocalFileStorage $fileStorage,
+        // Migration 205: the signature references the signed terms version.
+        private readonly ?\App\Domain\Settings\LegalSettingsRepositoryInterface $legalSettings = null,
+        private readonly ?\App\Application\Settings\RentalTermsVersioning $termsVersioning = null,
     ) {
     }
 
@@ -61,6 +64,9 @@ final class SignRentalTermsHandler implements CommandHandlerInterface
         // von Rental::$termsSignedAt).
         $rental->termsSignedAt = new DateTimeImmutable();
         $rental->termsSignatureFile = $stored['storedFilename'];
+        if ($this->legalSettings !== null && $this->termsVersioning !== null) {
+            $rental->termsVersionId = $this->termsVersioning->record($this->legalSettings->get()->rentalTermsMarkdown)?->id;
+        }
         $rental->updatedAt = new DateTimeImmutable();
 
         $this->rentals->save($rental);

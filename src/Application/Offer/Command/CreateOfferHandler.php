@@ -56,6 +56,8 @@ final class CreateOfferHandler implements CommandHandlerInterface
         private readonly CustomerContactRepositoryInterface $customerContacts,
         private readonly ?PaymentMethodRepositoryInterface $paymentMethods = null,
         private readonly ?\App\Application\ArticleSet\SetPositionValidator $setPositions = null,
+        // Migration 205: default of the online acceptance for new offers.
+        private readonly ?\App\Domain\Offer\OfferAcceptanceSettingsRepositoryInterface $acceptanceSettings = null,
     ) {
     }
 
@@ -155,6 +157,7 @@ final class CreateOfferHandler implements CommandHandlerInterface
                 sourceRentalId: $data['rentalId'],
                 contactId: $data['contactId'],
                 paymentMethodId: $paymentMethodId,
+                onlineAcceptanceEnabled: $this->acceptanceSettings?->get()->defaultOnlineAcceptanceEnabled ?? true,
             );
 
             $this->offers->save($offer);

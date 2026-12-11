@@ -7,6 +7,9 @@ namespace App\Infrastructure\Persistence\Pdo;
 use App\Domain\OrderConfirmation\OrderConfirmation;
 use App\Domain\OrderConfirmation\OrderConfirmationFreeTextItem;
 use App\Domain\OrderConfirmation\OrderConfirmationItem;
+use App\Domain\OrderConfirmation\OrderConfirmationLaborItem;
+use App\Domain\OrderConfirmation\OrderConfirmationSaleItem;
+use App\Domain\LaborTime\LaborTimeBillingUnit;
 use App\Domain\OrderConfirmation\OrderConfirmationRepositoryInterface;
 use App\Domain\OrderConfirmation\OrderConfirmationSectionText;
 use App\Domain\OrderConfirmation\OrderConfirmationStatus;
@@ -298,6 +301,120 @@ final class MariadbOrderConfirmationRepository implements OrderConfirmationRepos
         $stmt->execute();
 
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    public function findLaborItemsByOrderConfirmation(string $orderConfirmationId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT * FROM order_confirmation_labor_items WHERE order_confirmation_id = :id ORDER BY sort_order ASC, id ASC'
+        );
+        $stmt->execute(['id' => $orderConfirmationId]);
+
+        return array_map(static fn (array $row) => new OrderConfirmationLaborItem(
+            id: $row['id'],
+            orderConfirmationId: $row['order_confirmation_id'],
+            laborTimeArticleId: $row['labor_time_article_id'],
+            userId: $row['user_id'],
+            hours: (string) $row['hours'],
+            unitRatePerHour: (string) $row['unit_rate_per_hour'],
+            billingUnit: LaborTimeBillingUnit::from($row['billing_unit']),
+            sortOrder: (int) $row['sort_order'],
+        ), $stmt->fetchAll());
+    }
+
+    public function replaceLaborItems(string $orderConfirmationId, array $items): void
+    {
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->pdo->prepare('DELETE FROM order_confirmation_labor_items WHERE order_confirmation_id = :id')
+                ->execute(['id' => $orderConfirmationId]);
+
+            $insert = $this->pdo->prepare(
+                'INSERT INTO order_confirmation_labor_items
+                    (id, order_confirmation_id, labor_time_article_id, user_id, hours, unit_rate_per_hour, billing_unit, sort_order)
+                 VALUES (:id, :order_confirmation_id, :labor_time_article_id, :user_id, :hours, :unit_rate_per_hour, :billing_unit, :sort_order)'
+            );
+            foreach ($items as $item) {
+                $insert->execute([
+                    'id' => $item->id,
+                    'order_confirmation_id' => $orderConfirmationId,
+                    'labor_time_article_id' => $item->laborTimeArticleId,
+                    'user_id' => $item->userId,
+                    'hours' => $item->hours,
+                    'unit_rate_per_hour' => $item->unitRatePerHour,
+                    'billing_unit' => $item->billingUnit->value,
+                    'sort_order' => $item->sortOrder,
+                ]);
+            }
+
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+
+            throw $e;
+        }
+    }
+
+    public function findSaleItemsByOrderConfirmation(string $orderConfirmationId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT * FROM order_confirmation_sale_items WHERE order_confirmation_id = :id ORDER BY sort_order ASC, id ASC'
+        );
+        $stmt->execute(['id' => $orderConfirmationId]);
+
+        return array_map(static fn (array $row) => new OrderConfirmationSaleItem(
+            id: $row['id'],
+            orderConfirmationId: $row['order_confirmation_id'],
+            articleId: $row['article_id'],
+            inventoryNumberId: $row['inventory_number_id'],
+            quantity: (int) $row['quantity'],
+            unitPrice: (string) $row['unit_price'],
+            lineNote: $row['line_note'],
+            sortOrder: (int) $row['sort_order'],
+        ), $stmt->fetchAll());
+    }
+
+    public function replaceSaleItems(string $orderConfirmationId, array $items): void
+    {
+        $this->pdo->beginTransaction();
+
+        try {
+            $this->pdo->prepare('DELETE FROM order_confirmation_sale_items WHERE order_confirmation_id = :id')
+                ->execute(['id' => $orderConfirmationId]);
+
+            $insert = $this->pdo->prepare(
+                'INSERT INTO order_confirmation_sale_items
+                    (id, order_confirmation_id, article_id, inventory_number_id, quantity, unit_price, line_note, sort_order)
+                 VALUES (:id, :order_confirmation_id, :article_id, :inventory_number_id, :quantity, :unit_price, :line_note, :sort_order)'
+            );
+            foreach ($items as $item) {
+                $insert->execute([
+                    'id' => $item->id,
+                    'order_confirmation_id' => $orderConfirmationId,
+                    'article_id' => $item->articleId,
+                    'inventory_number_id' => $item->inventoryNumberId,
+                    'quantity' => $item->quantity,
+                    'unit_price' => $item->unitPrice,
+                    'line_note' => $item->lineNote,
+                    'sort_order' => $item->sortOrder,
+                ]);
+            }
+
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+
+            throw $e;
+        }
+    }
+
+    public function findBySourceOfferId(string $offerId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM order_confirmations WHERE source_offer_id = :offer_id ORDER BY created_at DESC');
+        $stmt->execute(['offer_id' => $offerId]);
+
+        return array_map($this->hydrate(...), $stmt->fetchAll());
     }
 
     private function hydrate(array $row): OrderConfirmation

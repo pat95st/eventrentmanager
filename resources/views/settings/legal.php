@@ -73,6 +73,27 @@ if (!function_exists('renderMarkdownField')) {
             <p class="text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.legal.rental_terms.hint')) ?></p>
         </div>
         <?php renderMarkdownField('rental_terms_markdown', $val('rental_terms_markdown', $settings->rentalTermsMarkdown), $errors['rentalTermsMarkdown'] ?? null); ?>
+        <?php /* Migration 205: immutable versions of the rental terms. */ ?>
+        <div class="border-t border-slate-100 pt-3 dark:border-slate-800">
+            <h3 class="text-xs font-semibold text-slate-600 dark:text-slate-400"><?= e(t('settings.legal.rental_terms.versions_title')) ?></h3>
+            <p class="text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.legal.rental_terms.versions_hint')) ?></p>
+            <?php if (($termsVersions ?? []) === []): ?>
+                <p class="mt-2 text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.legal.rental_terms.versions_empty')) ?></p>
+            <?php else: ?>
+                <ul class="mt-2 space-y-1">
+                    <?php foreach ($termsVersions as $termsVersion): ?>
+                        <li>
+                            <details class="text-sm">
+                                <summary class="cursor-pointer text-slate-700 dark:text-slate-300">
+                                    <?= e(t('settings.legal.rental_terms.version_label', ['number' => $termsVersion->versionNumber, 'date' => $termsVersion->createdAt->format('d.m.Y H:i')])) ?>
+                                </summary>
+                                <pre class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 text-xs text-slate-600 dark:bg-slate-950 dark:text-slate-400"><?= e($termsVersion->termsMarkdown) ?></pre>
+                            </details>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </div>
     </div>
 
     <!-- Impressum: Modus-Umschalter Text (Markdown) / Externer Link (URL). -->

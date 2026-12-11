@@ -166,6 +166,8 @@ final class OfferController
             'linkedRental' => $linkedRental,
             'selectedContact' => $detail->contact,
             'convertedTourId' => $this->convertedTourId($detail->offer->convertedRentalId),
+            // Online acceptance panel (Migration 205).
+            'onlineAcceptance' => $this->queries->ask(new \App\Application\Offer\OnlineAcceptance\GetOfferOnlineAcceptanceStatus($detail->offer->id)),
         ], activeNav: 'offers', title: t('offers.page_title.detail'));
     }
 

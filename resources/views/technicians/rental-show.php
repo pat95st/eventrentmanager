@@ -118,4 +118,5 @@ $card = 'mb-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-
         </div>
     <?php endif; ?>
 </div>
+<?php $rental = $detail->rental; require __DIR__ . '/../rentals/_work_times.php'; ?>
 <?php require __DIR__ . '/../_map_modal.php'; ?>

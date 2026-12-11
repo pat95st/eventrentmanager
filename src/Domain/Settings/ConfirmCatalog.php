@@ -31,6 +31,8 @@ final class ConfirmCatalog
         'rentals.voucher.remove' => ['Veranstaltungen', 'Gutschein von der Veranstaltung entfernen', false],
         'rentals.return.undo' => ['Veranstaltungen', 'Rückgabe rückgängig machen', false],
         'rentals.technician.delete' => ['Veranstaltungen', 'Techniker-Zuordnung entfernen', false],
+        'rentals.work_time.delete' => ['Veranstaltungen', 'Erfasste Arbeitszeit löschen', false],
+        'rentals.extra_cost.delete' => ['Veranstaltungen', 'Manuelle Zusatzkosten löschen', false],
         'rentals.series.detach' => ['Veranstaltungen', 'Termin aus der Serie lösen', false],
         'rentals.series.change_rule' => ['Veranstaltungen', 'Rhythmus einer Serie ändern', false],
         'rentals.series.end' => ['Veranstaltungen', 'Serie beenden', true],

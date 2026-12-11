@@ -365,6 +365,7 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
 
 <?php /* Staffing */ ?>
 <?php require __DIR__ . '/_technicians.php'; /* Techniker & Gewerke (Migration 134) */ ?>
+<?php require __DIR__ . '/_work_times.php'; /* Work times of the technicians (migration 203) */ ?>
 <?php if (isset($partnerRequests)): /* Partner instances (migration 160) */ ?>
 <?= \App\Infrastructure\Http\View::render('partners/_rental-box', ['rental' => $rental, 'partnerRequests' => $partnerRequests]) ?>
 <?php endif; ?>

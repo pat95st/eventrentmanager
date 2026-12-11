@@ -19,6 +19,7 @@ use App\Domain\Backup\BackupRunTrigger;
 use App\Domain\Backup\BackupSettings;
 use App\Domain\Exception\ValidationException;
 use App\Infrastructure\Backup\BackupArchiveException;
+use App\Infrastructure\Cron\CronJobCatalog;
 use App\Infrastructure\Http\Flash;
 use App\Infrastructure\Http\Request;
 use App\Infrastructure\Http\Response;
@@ -236,19 +237,12 @@ final class BackupSettingsController
     /** The complete crontab line for bin/run-automatic-backup.php according to the saved schedule. */
     public static function crontabLine(BackupSettings $settings): string
     {
-        $logDirectory = ProjectPaths::rootDirectory() . '/storage/logs';
-        // The shell redirect in the cron line fails if the directory is missing.
-        if (!is_dir($logDirectory)) {
-            @mkdir($logDirectory, 0775, true);
-        }
+        CronJobCatalog::ensureLogDirectory();
 
-        return $settings->cronSchedule()
-            . ' /usr/bin/php ' . self::shellPath(ProjectPaths::automaticBackupScriptPath())
-            . ' >> ' . self::shellPath($logDirectory . '/automatic-backup.log') . ' 2>&1';
-    }
-
-    private static function shellPath(string $path): string
-    {
-        return preg_match('#^[A-Za-z0-9_./-]+$#', $path) === 1 ? $path : escapeshellarg($path);
+        return CronJobCatalog::line(
+            $settings->cronSchedule(),
+            ProjectPaths::automaticBackupScriptPath(),
+            ProjectPaths::rootDirectory() . '/storage/logs/automatic-backup.log',
+        );
     }
 }

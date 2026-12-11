@@ -2285,6 +2285,7 @@ $queryBus->register(\App\Application\Search\Query\GlobalSearch::class, new \App\
     new \App\Infrastructure\Persistence\Pdo\MariadbGlobalSearchReadModel($pdo)
 ));
 $backupSettingsController = new \App\Infrastructure\Http\Controllers\BackupSettingsController($commandBus, $backupTempDirectory, $queryBus);
+$cronJobSettingsController = new \App\Infrastructure\Http\Controllers\CronJobSettingsController($queryBus);
 
 $rentalController = new RentalController($commandBus, $queryBus, $inventoryNumberRepository, $rentalIssuedItemRepository, $venueRepository, $warehouseRepository, $packingListPdfGenerator, $rentalCustomerChecklistTokenRepository, $rentalCustomerChecklistUrlBuilder, $voucherRedemptionRepository, $legalSettingsRepository, $rentalRepository, $rentalBundleRepository, $bundleComponentResolver, $rentalBundlePlanner, setBookings: $rentalSetBookingRepository, racks: $rackRepository, powerDistributors: $powerDistributorRepository, venuePowerConnections: $venuePowerConnectionRepository, schedule: $rentalScheduleRules, rentalTechnicians: $rentalTechnicianRepository, plannedTrips: $plannedTripService, logbookEntries: $logbookEntryRepository, inspectionGate: $rentalInspectionGate, shortages: $rentalShortageService, routineMaintenance: $routineMaintenanceService, routineMaintenanceGate: $routineMaintenanceIssueGate);
 $minuteProgramController = new \App\Infrastructure\Http\Controllers\MinuteProgramController($commandBus, $queryBus, $minuteProgramShareLinkRepository, audioFiles: $rentalAudioFileRepository, trades: $minuteProgramTradeResolver);
@@ -3787,6 +3788,7 @@ $router->get('/einstellungen/dashboard-vorlagen/{id}/bearbeiten', $auth->guard(P
 $router->post('/einstellungen/dashboard-vorlagen/{id}', $auth->guard(Permission::Administration, [$dashboardTemplateController, 'update']));
 $router->post('/einstellungen/dashboard-vorlagen/{id}/loeschen', $auth->guard(Permission::Administration, [$dashboardTemplateController, 'destroy']));
 
+$router->get('/einstellungen/cronjobs', $auth->guard(Permission::Administration, [$cronJobSettingsController, 'index']));
 $router->get('/einstellungen/sicherung', $auth->guard(Permission::Administration, [$backupSettingsController, 'index']));
 $router->post('/einstellungen/sicherung/export', $auth->guard(Permission::Administration, [$backupSettingsController, 'export']));
 $router->post('/einstellungen/sicherung/import', $auth->guard(Permission::Administration, [$backupSettingsController, 'import']));

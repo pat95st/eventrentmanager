@@ -24,7 +24,7 @@ final class DepreciationCsvExporter
         $year = $report->year;
         fputcsv($handle, [
             'Inventarnummer', 'Artikel', 'Kategorie', 'Angeschafft', 'Anschaffungskosten', 'Nutzungsdauer (Jahre)', 'GWG',
-            'Buchwert 01.01.' . $year, 'Abschreibung ' . $year, 'Abgang ' . $year, 'Buchwert 31.12.' . $year, 'Verkauft am',
+            'Buchwert 01.01.' . $year, 'Abschreibung ' . $year, 'Abgang ' . $year, 'Buchwert 31.12.' . $year, 'Abgang am', 'Abgangsart',
         ], ';');
 
         $money = static fn (float $value): string => number_format($value, 2, ',', '');
@@ -43,6 +43,7 @@ final class DepreciationCsvExporter
                 $money($schedule->disposalIn($year)),
                 $money($schedule->bookValueAtEndOf($year)),
                 $schedule->disposalDate?->format('d.m.Y') ?? '',
+                $schedule->disposalDate !== null ? (string) $row->asset->disposalLabel() : '',
             ], ';');
         }
 

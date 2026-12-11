@@ -33,6 +33,12 @@ final class InventoryNumber
         // no longer available for rentals, not counted as stock.
         public ?DateTimeImmutable $retiredAt = null,
         public ?string $retiredReason = null,
+        // Migration 201: home warehouse (target location for inventory
+        // counts), kind of disposal and the inventory count a loss was
+        // written off from.
+        public ?string $warehouseId = null,
+        public ?RetirementType $retirementType = null,
+        public ?string $retiredInventoryCountId = null,
     ) {
     }
 

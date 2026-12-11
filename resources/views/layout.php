@@ -56,7 +56,7 @@ $backgroundImageUrl = CompanyBranding::backgroundImageUrl();
 // verwaltung und stecken daher hier (nicht mehr bei "Veranstaltungen").
 // Jeder Menüpunkt wird nur angezeigt, wenn der angemeldete Benutzer das
 // zugehörige Recht besitzt (siehe Zuordnung in bootstrap.php).
-$articlesGroupKeys = ['articles', 'sets', 'cases', 'racks', 'manufacturers', 'arbeitszeit', 'categories', 'rma', 'electrical-inspection', 'firmware', 'notice_documents', 'warehouses'];
+$articlesGroupKeys = ['articles', 'sets', 'cases', 'racks', 'manufacturers', 'arbeitszeit', 'categories', 'rma', 'electrical-inspection', 'firmware', 'notice_documents', 'warehouses', 'inventory_counts'];
 $articlesChildren = [
     ['key' => 'articles', 'label' => t('nav.articles_all'), 'href' => '/artikel'],
     ['key' => 'sets', 'label' => t('nav.sets'), 'href' => '/sets'],
@@ -70,6 +70,8 @@ $articlesChildren = [
     ['key' => 'firmware', 'label' => t('nav.firmware'), 'href' => '/firmware'],
     ['key' => 'notice_documents', 'label' => t('nav.notice_documents'), 'href' => '/hinweisdokumente'],
     ['key' => 'warehouses', 'label' => t('nav.warehouses'), 'href' => '/lagerorte'],
+    // Inventory counts (migration 201): own permission, filtered below
+    ['key' => 'inventory_counts', 'label' => t('nav.inventory_counts'), 'href' => '/inventuren'],
 ];
 $isArticlesGroupActive = in_array($activeNav, $articlesGroupKeys, true);
 
@@ -157,6 +159,13 @@ $canAuditLog = $currentUser?->has(Permission::Aenderungsprotokoll) ?? false;
 // Eigener Menüpunkt "Prüfungen" für Benutzer mit diesem Recht, aber ohne
 // Artikelverwaltung (sonst steht er im Menü "Artikel").
 $canInspections = $currentUser !== null && !$canArticles && $currentUser->has(Permission::Pruefungen);
+// Inventory counts (migration 201): entry in the "Artikel" menu, or a menu
+// item of its own for users with this permission but without Artikelverwaltung.
+$canInventoryCounts = $currentUser?->has(Permission::Inventur) ?? false;
+if (!$canInventoryCounts) {
+    $articlesChildren = array_values(array_filter($articlesChildren, static fn (array $child): bool => $child['key'] !== 'inventory_counts'));
+}
+$canInventoryCountsOnly = $canInventoryCounts && !$canArticles;
 // Nur-Techniker (Migration 134): eigener Menüpunkt „Meine Veranstaltungen“.
 $canTechnicianRentals = !$canRentals && \App\Domain\Technician\TechnicianAccess::isRestricted($currentUser);
 // "Kontakte" ist sichtbar, sobald mindestens einer der beiden Kindpunkte
@@ -581,6 +590,13 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
         >Meine Veranstaltungen</a>
         <?php endif; ?>
 
+        <?php if ($canInventoryCountsOnly): ?>
+        <a
+          href="/inventuren"
+          class="rounded-md px-2 py-1.5 xl:px-3 text-sm font-medium <?= $activeNav === 'inventory_counts' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+        ><?= e(t('nav.inventory_counts')) ?></a>
+        <?php endif; ?>
+
         <?php if ($canInspections): ?>
         <a
           data-tour="nav-inspections"
@@ -895,6 +911,13 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
         href="/veranstaltungen"
         class="block rounded-md px-3 py-2.5 text-sm font-medium <?= $activeNav === 'rentals' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
       >Meine Veranstaltungen</a>
+      <?php endif; ?>
+
+      <?php if ($canInventoryCountsOnly): ?>
+      <a
+        href="/inventuren"
+        class="block rounded-md px-3 py-2.5 text-sm font-medium <?= $activeNav === 'inventory_counts' ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/40 dark:text-brand-400' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800' ?>"
+      ><?= e(t('nav.inventory_counts')) ?></a>
       <?php endif; ?>
 
       <?php if ($canInspections): ?>

@@ -221,6 +221,7 @@ final class ArticleApiController extends ApiController
             'id' => $id,
             'networkInterfaces' => null,
             'updateCurrentValue' => $request->has('current_value'),
+            'updateWarehouse' => $request->has('warehouse_id'),
         ], CommandFactory::props($context->inventoryNumber));
 
         return ApiResponse::data($this->inventoryNumberDetail($id));

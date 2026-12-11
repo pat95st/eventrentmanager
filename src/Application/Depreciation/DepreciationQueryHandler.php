@@ -46,8 +46,8 @@ final class DepreciationQueryHandler implements QueryHandlerInterface
         foreach ($this->depreciation->findAssets() as $asset) {
             $schedule = $this->schedule($asset, $settings, $resolver);
             if ($schedule === null) {
-                // Verkaufte Exemplare ohne Angaben sind für das Jahr nicht mehr relevant.
-                if ($asset->soldAt === null) {
+                // Verkaufte oder ausgemusterte Exemplare ohne Angaben sind für das Jahr nicht mehr relevant.
+                if ($asset->disposalDate() === null) {
                     $incomplete[] = $asset;
                 }
 
@@ -83,7 +83,7 @@ final class DepreciationQueryHandler implements QueryHandlerInterface
             $asset->acquisitionDate,
             $resolver->forCategory($asset->categoryId),
             $settings,
-            $asset->soldAt,
+            $asset->disposalDate(),
         );
     }
 

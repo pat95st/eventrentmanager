@@ -33,7 +33,7 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
         <?php endif; ?>
         <?php if ($inv->isRetired()): ?>
             <span class="ml-2 inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-red-300 dark:bg-red-950/40 dark:text-red-300 dark:ring-red-700">
-                Ausgemustert am <?= e($inv->retiredAt?->format('d.m.Y') ?? '') ?>
+                Ausgemustert am <?= e($inv->retiredAt?->format('d.m.Y') ?? '') ?><?= $inv->retirementType !== null ? ' · ' . e($inv->retirementType->label()) : '' ?>
             </span>
         <?php endif; ?>
     </h1>
@@ -69,6 +69,10 @@ $effectivePrice = $inv->effectivePurchasePrice($article->purchasePrice);
                             <span class="ml-1 text-xs font-normal text-slate-400 dark:text-slate-500">(abweichend vom Artikel)</span>
                         <?php endif; ?>
                     </dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-400 dark:text-slate-500">Soll-Lager</dt>
+                    <dd class="text-slate-800 dark:text-slate-200"><?= isset($warehouseName) && $warehouseName !== null ? e($warehouseName) : '–' ?></dd>
                 </div>
                 <div>
                     <dt class="text-xs text-slate-400 dark:text-slate-500">Lagerort</dt>

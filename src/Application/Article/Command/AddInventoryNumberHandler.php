@@ -28,6 +28,8 @@ use DateTimeImmutable;
  */
 final class AddInventoryNumberHandler implements CommandHandlerInterface
 {
+    use ResolvesUnitWarehouse;
+
     public function __construct(
         private readonly InventoryNumberRepositoryInterface $inventoryNumbers,
         private readonly ArticleRepositoryInterface $articles,
@@ -37,6 +39,7 @@ final class AddInventoryNumberHandler implements CommandHandlerInterface
         private readonly FirmwareVersionRepositoryInterface $firmwareVersions,
         // Migration 155: IP/MAC addresses of the interfaces.
         private readonly ?\App\Application\Network\InventoryNumberNetworkService $network = null,
+        private readonly ?\App\Domain\Warehouse\WarehouseRepositoryInterface $warehouses = null,
     ) {
     }
 
@@ -76,6 +79,8 @@ final class AddInventoryNumberHandler implements CommandHandlerInterface
         if ($storageLocation !== null && mb_strlen($storageLocation) > 255) {
             throw new ValidationException(['storageLocation' => 'Der Lagerort darf höchstens 255 Zeichen lang sein.']);
         }
+
+        $warehouseId = $this->resolveWarehouseId($command->warehouseId, $this->warehouses);
 
         // Validate addresses before anything is saved.
         $networkAssignments = $this->network !== null && $command->networkInterfaces !== null
@@ -141,6 +146,7 @@ final class AddInventoryNumberHandler implements CommandHandlerInterface
             installedFirmwareVersionId: $installedFirmwareVersionId,
             createdAt: $now,
             updatedAt: $now,
+            warehouseId: $warehouseId,
         );
 
         $this->inventoryNumbers->save($inventoryNumber);

@@ -310,6 +310,11 @@
    *  - inputId: bestehendes Scan-Textfeld (#scan-input), das befüllt wird
    *  - messages: { permission, noCamera, insecure, generic } — lokalisierte
    *              Fehlertexte (aus t(), siehe Aufrufer in den Views)
+   *  - onScan: optional callback(value) for continuous scanning (inventory
+   *            count, see public/assets/js/inventory-scan.js): the camera
+   *            keeps running and the dialog stays open after a hit; the same
+   *            code is ignored for REPEAT_COOLDOWN_MS. Without onScan the
+   *            value is put into the input and the form is submitted.
    */
   function attach(options) {
     var button = document.getElementById(options.buttonId);
@@ -318,10 +323,14 @@
     var flashEl = options.flashId ? document.getElementById(options.flashId) : null;
     var errorEl = options.errorId ? document.getElementById(options.errorId) : null;
     var cancelBtn = options.cancelId ? document.getElementById(options.cancelId) : null;
-    var input = document.getElementById(options.inputId);
+    var input = options.inputId ? document.getElementById(options.inputId) : null;
     var messages = options.messages || {};
+    var onScan = typeof options.onScan === 'function' ? options.onScan : null;
+    var REPEAT_COOLDOWN_MS = 2500;
+    var lastValue = null;
+    var lastValueAt = 0;
 
-    if (!button || !dialog || !video || !input) {
+    if (!button || !dialog || !video || (!input && !onScan)) {
       return;
     }
 
@@ -378,6 +387,17 @@
     }
 
     function submitScannedValue(value) {
+      if (onScan) {
+        var now = Date.now();
+        if (value === lastValue && now - lastValueAt < REPEAT_COOLDOWN_MS) {
+          return false;
+        }
+        lastValue = value;
+        lastValueAt = now;
+        flashSuccess();
+        onScan(value);
+        return false;
+      }
       input.value = value;
       flashSuccess();
 
@@ -399,6 +419,7 @@
           form.submit();
         }
       }, 300);
+      return true;
     }
 
     function processFrame(timestamp) {
@@ -449,6 +470,7 @@
 
         var decoded = decodeGrayscaleRow(gray);
         if (decoded) {
+          // In continuous mode the loop keeps running (rafHandle is already re-armed above).
           submitScannedValue(decoded);
           return;
         }

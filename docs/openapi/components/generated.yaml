@@ -233,6 +233,9 @@ InventoryNumber:
     - "current_value_updated_at"
     - "retired_at"
     - "retired_reason"
+    - "warehouse_id"
+    - "retirement_type"
+    - "retired_inventory_count_id"
   properties:
     id:
       type: "string"
@@ -283,6 +286,19 @@ InventoryNumber:
       format: "date-time"
       nullable: true
     retired_reason:
+      type: "string"
+      nullable: true
+    warehouse_id:
+      type: "string"
+      nullable: true
+    retirement_type:
+      type: "string"
+      enum:
+        - "verloren"
+        - "verschrottet"
+        - "sonstiges"
+      nullable: true
+    retired_inventory_count_id:
       type: "string"
       nullable: true
 ArticleSet:
@@ -2527,6 +2543,9 @@ InventoryNumberInput:
     installed_firmware_version_id:
       type: "string"
       nullable: true
+    warehouse_id:
+      type: "string"
+      nullable: true
 InventoryNumberPatch:
   type: "object"
   description: "Update inventory number (only the fields sent)"
@@ -2550,6 +2569,9 @@ InventoryNumberPatch:
       type: "string"
       nullable: true
     current_value:
+      type: "string"
+      nullable: true
+    warehouse_id:
       type: "string"
       nullable: true
 ArticleSetInput:

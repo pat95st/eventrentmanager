@@ -379,7 +379,7 @@ final class DamageController
         }
         $id = $request->param('id');
         try {
-            $this->commands->dispatch(new RetireInventoryNumber($id, $request->input('retired_at'), $request->input('retired_reason')));
+            $this->commands->dispatch(new RetireInventoryNumber($id, $request->input('retired_at'), $request->input('retired_reason'), $request->input('retirement_type')));
             Flash::success('Das Exemplar wurde ausgemustert.');
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));

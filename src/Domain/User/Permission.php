@@ -50,6 +50,10 @@ enum Permission: string
     // administration rights. The "Verlauf" of a single record is visible to
     // everyone who may open that record.
     case Aenderungsprotokoll = 'aenderungsprotokoll';
+    // Inventory counts (migration 201): start counts, scan, close and
+    // relocate units. Writing off missing units additionally needs the
+    // retirement rights ("Artikelverwaltung" or "Kautionen und Schäden").
+    case Inventur = 'inventur';
 
     public function label(): string
     {
@@ -66,12 +70,13 @@ enum Permission: string
             self::KautionenSchaeden => 'Kautionen und Schäden',
             self::Fremdanmietungen => 'Fremdanmietungen',
             self::Aenderungsprotokoll => 'Änderungsprotokoll einsehen',
+            self::Inventur => 'Inventur',
         };
     }
 
     /** @return Permission[] Alle Rechte in fester Anzeigereihenfolge. */
     public static function all(): array
     {
-        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten, self::KautionenSchaeden, self::Fremdanmietungen, self::Aenderungsprotokoll];
+        return [self::Administration, self::Artikelverwaltung, self::Kundenverwaltung, self::AusgabeRuecknahme, self::Minutenprogramme, self::Pruefungen, self::Techniker, self::Fahrer, self::FahrtenbuchVerwalten, self::KautionenSchaeden, self::Fremdanmietungen, self::Inventur, self::Aenderungsprotokoll];
     }
 }

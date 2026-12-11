@@ -122,7 +122,7 @@ if ($hideWrittenOff) {
                     <td class="px-4 py-2 text-right tabular-nums text-slate-800 dark:text-slate-100">
                         <span class="whitespace-nowrap"><?= $money($schedule->amountIn($year)) ?> €</span>
                         <?php if ($schedule->disposalDate !== null && (int) $schedule->disposalDate->format('Y') === $year): ?>
-                            <span class="block text-xs text-slate-400 dark:text-slate-500"><?= e(t('reporting.depreciation.sold', ['date' => $schedule->disposalDate->format('d.m.Y'), 'amount' => $money($disposal)])) ?></span>
+                            <span class="block text-xs text-slate-400 dark:text-slate-500"><?= e(t('reporting.depreciation.disposal', ['kind' => (string) $row->asset->disposalLabel(), 'date' => $schedule->disposalDate->format('d.m.Y'), 'amount' => $money($disposal)])) ?></span>
                         <?php endif; ?>
                     </td>
                     <td class="whitespace-nowrap px-4 py-2 text-right font-medium tabular-nums text-slate-800 dark:text-slate-100"><?= $money($schedule->bookValueAtEndOf($year)) ?> €</td>

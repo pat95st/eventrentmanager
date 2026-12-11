@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence\Pdo;
 
 use App\Domain\InventoryNumber\InventoryNumber;
 use App\Domain\InventoryNumber\InventoryNumberRepositoryInterface;
+use App\Domain\InventoryNumber\RetirementType;
 use DateTimeImmutable;
 use PDO;
 
@@ -18,14 +19,15 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
     public function save(InventoryNumber $inventoryNumber): void
     {
         $stmt = $this->pdo->prepare(
-            'INSERT INTO inventory_numbers (id, article_id, number, acquisition_date, supplier_id, receipt_id, purchase_price, storage_location, installed_firmware_version_id, current_value, current_value_source, current_value_note, current_value_updated_at, retired_at, retired_reason, created_at, updated_at)
-             VALUES (:id, :article_id, :number, :acquisition_date, :supplier_id, :receipt_id, :purchase_price, :storage_location, :installed_firmware_version_id, :current_value, :current_value_source, :current_value_note, :current_value_updated_at, :retired_at, :retired_reason, :created_at, :updated_at)
+            'INSERT INTO inventory_numbers (id, article_id, number, acquisition_date, supplier_id, receipt_id, purchase_price, storage_location, warehouse_id, installed_firmware_version_id, current_value, current_value_source, current_value_note, current_value_updated_at, retired_at, retired_reason, retirement_type, retired_inventory_count_id, created_at, updated_at)
+             VALUES (:id, :article_id, :number, :acquisition_date, :supplier_id, :receipt_id, :purchase_price, :storage_location, :warehouse_id, :installed_firmware_version_id, :current_value, :current_value_source, :current_value_note, :current_value_updated_at, :retired_at, :retired_reason, :retirement_type, :retired_inventory_count_id, :created_at, :updated_at)
              ON DUPLICATE KEY UPDATE number = :number2, acquisition_date = :acquisition_date2,
                 supplier_id = :supplier_id2, receipt_id = :receipt_id2, purchase_price = :purchase_price2,
-                storage_location = :storage_location2, installed_firmware_version_id = :installed_firmware_version_id2,
+                storage_location = :storage_location2, warehouse_id = :warehouse_id2, installed_firmware_version_id = :installed_firmware_version_id2,
                 current_value = :current_value2, current_value_source = :current_value_source2,
                 current_value_note = :current_value_note2, current_value_updated_at = :current_value_updated_at2,
-                retired_at = :retired_at2, retired_reason = :retired_reason2, updated_at = :updated_at2'
+                retired_at = :retired_at2, retired_reason = :retired_reason2, retirement_type = :retirement_type2,
+                retired_inventory_count_id = :retired_inventory_count_id2, updated_at = :updated_at2'
         );
 
         $acquisitionDate = $inventoryNumber->acquisitionDate?->format('Y-m-d');
@@ -41,6 +43,7 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
             'receipt_id' => $inventoryNumber->receiptId,
             'purchase_price' => $inventoryNumber->purchasePriceOverride,
             'storage_location' => $inventoryNumber->storageLocation,
+            'warehouse_id' => $inventoryNumber->warehouseId,
             'installed_firmware_version_id' => $inventoryNumber->installedFirmwareVersionId,
             'current_value' => $inventoryNumber->currentValue,
             'current_value_source' => $inventoryNumber->currentValueSource,
@@ -48,6 +51,8 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
             'current_value_updated_at' => $currentValueUpdatedAt,
             'retired_at' => $retiredAt,
             'retired_reason' => $inventoryNumber->retiredReason,
+            'retirement_type' => $inventoryNumber->retirementType?->value,
+            'retired_inventory_count_id' => $inventoryNumber->retiredInventoryCountId,
             'created_at' => $inventoryNumber->createdAt->format('Y-m-d H:i:s'),
             'updated_at' => $inventoryNumber->updatedAt->format('Y-m-d H:i:s'),
             'number2' => $inventoryNumber->number,
@@ -56,6 +61,7 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
             'receipt_id2' => $inventoryNumber->receiptId,
             'purchase_price2' => $inventoryNumber->purchasePriceOverride,
             'storage_location2' => $inventoryNumber->storageLocation,
+            'warehouse_id2' => $inventoryNumber->warehouseId,
             'installed_firmware_version_id2' => $inventoryNumber->installedFirmwareVersionId,
             'current_value2' => $inventoryNumber->currentValue,
             'current_value_source2' => $inventoryNumber->currentValueSource,
@@ -63,6 +69,8 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
             'current_value_updated_at2' => $currentValueUpdatedAt,
             'retired_at2' => $retiredAt,
             'retired_reason2' => $inventoryNumber->retiredReason,
+            'retirement_type2' => $inventoryNumber->retirementType?->value,
+            'retired_inventory_count_id2' => $inventoryNumber->retiredInventoryCountId,
             'updated_at2' => $inventoryNumber->updatedAt->format('Y-m-d H:i:s'),
         ]);
     }
@@ -201,6 +209,9 @@ final class MariadbInventoryNumberRepository implements InventoryNumberRepositor
             currentValueUpdatedAt: isset($row['current_value_updated_at']) ? new DateTimeImmutable((string) $row['current_value_updated_at']) : null,
             retiredAt: isset($row['retired_at']) ? new DateTimeImmutable((string) $row['retired_at']) : null,
             retiredReason: isset($row['retired_reason']) ? (string) $row['retired_reason'] : null,
+            warehouseId: isset($row['warehouse_id']) ? (string) $row['warehouse_id'] : null,
+            retirementType: isset($row['retirement_type']) ? RetirementType::tryFrom((string) $row['retirement_type']) : null,
+            retiredInventoryCountId: isset($row['retired_inventory_count_id']) ? (string) $row['retired_inventory_count_id'] : null,
         );
     }
 }

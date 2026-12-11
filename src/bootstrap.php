@@ -844,8 +844,8 @@ $commandBus->register(\App\Application\Article\Command\SetArticleActive::class, 
 $commandBus->register(\App\Application\Article\Command\AddArticleImage::class, new AddArticleImageHandler($articleRepository, $fileStorage, $uploadedImageOptimizer));
 $commandBus->register(\App\Application\Article\Command\DeleteArticleImage::class, new DeleteArticleImageHandler($articleRepository, $fileStorage));
 $commandBus->register(\App\Application\Article\Command\SetArticleDocumentImage::class, new \App\Application\Article\Command\SetArticleDocumentImageHandler($articleRepository));
-$commandBus->register(\App\Application\Article\Command\AddInventoryNumber::class, new AddInventoryNumberHandler($inventoryNumberRepository, $articleRepository, $manufacturerRepository, $supplierRepository, $receiptRepository, $firmwareVersionRepository, $inventoryNumberNetworkService));
-$commandBus->register(\App\Application\Article\Command\UpdateInventoryNumber::class, new UpdateInventoryNumberHandler($inventoryNumberRepository, $supplierRepository, $receiptRepository, $articleRepository, $firmwareVersionRepository, $inventoryNumberNetworkService));
+$commandBus->register(\App\Application\Article\Command\AddInventoryNumber::class, new AddInventoryNumberHandler($inventoryNumberRepository, $articleRepository, $manufacturerRepository, $supplierRepository, $receiptRepository, $firmwareVersionRepository, $inventoryNumberNetworkService, $warehouseRepository));
+$commandBus->register(\App\Application\Article\Command\UpdateInventoryNumber::class, new UpdateInventoryNumberHandler($inventoryNumberRepository, $supplierRepository, $receiptRepository, $articleRepository, $firmwareVersionRepository, $inventoryNumberNetworkService, $warehouseRepository));
 // Networks (migration 155)
 $networkSettingsHandler = new \App\Application\Network\Command\NetworkSettingsHandler($networkRepository, $categoryRepository);
 foreach ([\App\Application\Network\Command\SaveNetwork::class, \App\Application\Network\Command\DeleteNetwork::class, \App\Application\Network\Command\SaveNetworkCategoryRange::class, \App\Application\Network\Command\DeleteNetworkCategoryRange::class] as $networkCommand) {
@@ -1128,8 +1128,26 @@ $commandBus->register(\App\Application\Damage\Command\AttachDamageFile::class, n
 $commandBus->register(\App\Application\Damage\Command\DeleteDamageFile::class, new \App\Application\Damage\Command\DeleteDamageFileHandler($damageFileRepository, $fileStorage));
 $commandBus->register(\App\Application\Damage\Command\DeleteDamage::class, new \App\Application\Damage\Command\DeleteDamageHandler($damageRepository, $damageFileRepository, $fileStorage));
 $commandBus->register(\App\Application\Damage\Command\CreateDamageInvoice::class, new \App\Application\Damage\Command\CreateDamageInvoiceHandler($damageRepository, $rentalRepository, $invoiceRepository, $damageSettingsRepository, $damageLabels));
-$commandBus->register(\App\Application\Damage\Command\RetireInventoryNumber::class, new \App\Application\Damage\Command\RetireInventoryNumberHandler($inventoryNumberRepository, $rentalIssuedItemRepository));
-$commandBus->register(\App\Application\Damage\Command\UnretireInventoryNumber::class, new \App\Application\Damage\Command\UnretireInventoryNumberHandler($inventoryNumberRepository));
+$retireInventoryNumberHandler = new \App\Application\Damage\Command\RetireInventoryNumberHandler($inventoryNumberRepository, $rentalIssuedItemRepository, $auditLogger);
+$unretireInventoryNumberHandler = new \App\Application\Damage\Command\UnretireInventoryNumberHandler($inventoryNumberRepository, $auditLogger);
+$commandBus->register(\App\Application\Damage\Command\RetireInventoryNumber::class, $retireInventoryNumberHandler);
+$commandBus->register(\App\Application\Damage\Command\UnretireInventoryNumber::class, $unretireInventoryNumberHandler);
+
+// Inventory counts (migration 201)
+$inventoryCountRepository = new \App\Infrastructure\Persistence\Pdo\MariadbInventoryCountRepository($pdo);
+$inventoryCountReadModel = new \App\Infrastructure\Persistence\Pdo\MariadbInventoryCountReadModel($pdo);
+$inventoryCountReconciler = new \App\Application\InventoryCount\InventoryCountReconciler($inventoryCountRepository, $inventoryCountReadModel);
+$commandBus->register(\App\Application\InventoryCount\Command\StartInventoryCount::class, new \App\Application\InventoryCount\Command\StartInventoryCountHandler($inventoryCountRepository, $warehouseRepository, $auditLogger));
+$commandBus->register(\App\Application\InventoryCount\Command\RecordInventoryScans::class, new \App\Application\InventoryCount\Command\RecordInventoryScansHandler($inventoryCountRepository, $inventoryCountReadModel));
+$finishInventoryCountHandler = new \App\Application\InventoryCount\Command\FinishInventoryCountHandler($inventoryCountRepository, $inventoryCountReconciler, $auditLogger);
+$commandBus->register(\App\Application\InventoryCount\Command\CloseInventoryCount::class, $finishInventoryCountHandler);
+$commandBus->register(\App\Application\InventoryCount\Command\CancelInventoryCount::class, $finishInventoryCountHandler);
+$commandBus->register(\App\Application\InventoryCount\Command\ResolveInventoryCountItems::class, new \App\Application\InventoryCount\Command\ResolveInventoryCountItemsHandler($inventoryCountRepository, $inventoryNumberRepository, $retireInventoryNumberHandler, $unretireInventoryNumberHandler, $auditLogger));
+$commandBus->register(\App\Application\InventoryCount\Command\UpdateInventoryCountSettings::class, new \App\Application\InventoryCount\Command\UpdateInventoryCountSettingsHandler($inventoryCountRepository));
+$inventoryCountQueryHandler = new \App\Application\InventoryCount\Query\InventoryCountQueryHandler($inventoryCountRepository, $inventoryCountReadModel, $inventoryCountReconciler);
+foreach ([\App\Application\InventoryCount\Query\ListInventoryCounts::class, \App\Application\InventoryCount\Query\GetInventoryCount::class, \App\Application\InventoryCount\Query\GetInventoryScanSheet::class, \App\Application\InventoryCount\Query\GetNotSeenUnits::class] as $inventoryCountQuery) {
+    $queryBus->register($inventoryCountQuery, $inventoryCountQueryHandler);
+}
 $commandBus->register(\App\Application\Damage\Command\SetArticleReplacementValue::class, new \App\Application\Damage\Command\SetArticleReplacementValueHandler($articleRepository, $replacementValueRepository));
 $commandBus->register(\App\Application\Damage\Command\UpdateDamageSettings::class, new \App\Application\Damage\Command\UpdateDamageSettingsHandler($damageSettingsRepository));
 $queryBus->register(\App\Application\Damage\Query\ListDamages::class, new \App\Application\Damage\Query\ListDamagesHandler($damageRepository, $damageLabels));
@@ -1983,6 +2001,7 @@ $documentIntroTextSettingsController = new \App\Infrastructure\Http\Controllers\
 $laborTimeArticleController = new LaborTimeArticleController($commandBus, $queryBus);
 $articleController = new ArticleController($commandBus, $queryBus, $fileStorage, new PriceListPdfGenerator($fileStorage, $pdfAmountFormatter), new PriceListCsvExporter(), $saleStockLotRepository, $customerRepository, $articleBundleComponentRepository, $inspectionTypeRepository, $inspectionAssignmentRepository);
 $rmaController = new RmaController($commandBus, $queryBus, $fileStorage);
+$inventoryCountController = new \App\Infrastructure\Http\Controllers\InventoryCountController($commandBus, $queryBus, $inventoryCountRepository, new \App\Infrastructure\Csv\InventoryCountCsvExporter());
 $damageController = new \App\Infrastructure\Http\Controllers\DamageController($commandBus, $queryBus, $damageRepository, $damageSettingsRepository, $rentalRepository, $rentalIssuedItemRepository, $inventoryNumberRepository, $damageLabels, $fileStorage);
 $damageSettingsController = new \App\Infrastructure\Http\Controllers\DamageSettingsController($commandBus, $damageSettingsRepository, $depositSettingsRepository);
 $depositController = new \App\Infrastructure\Http\Controllers\DepositController($commandBus, $queryBus, $rentalRepository, $customerRepository, $depositRepository, $depositTransactionRepository, $depositOnlinePaymentRepository, $depositService, $depositUrlBuilder, $companySettingsRepository, new \App\Infrastructure\Pdf\DepositReceiptPdfGenerator());
@@ -2767,6 +2786,21 @@ $router->post('/veranstaltungsorte/{id}/buehnen/{stageId}/riser/{riserId}', $aut
 $router->post('/veranstaltungsorte/{id}/buehnen/{stageId}/riser/{riserId}/position', $auth->guard(Permission::AusgabeRuecknahme, [$venueController, 'moveRiser']));
 $router->post('/veranstaltungsorte/{id}/buehnen/{stageId}/riser/{riserId}/loeschen', $auth->guard(Permission::AusgabeRuecknahme, [$venueController, 'deleteRiser']));
 
+// Inventory counts (migration 201). Static paths before /inventuren/{id}.
+$router->get('/inventuren', $auth->guard(Permission::Inventur, [$inventoryCountController, 'index']));
+$router->post('/inventuren', $auth->guard(Permission::Inventur, [$inventoryCountController, 'store']));
+$router->get('/inventuren/lange-nicht-gesehen', $auth->guard(Permission::Inventur, [$inventoryCountController, 'notSeen']));
+$router->get('/inventuren/{id}', $auth->guard(Permission::Inventur, [$inventoryCountController, 'show']));
+$router->get('/inventuren/{id}/erfassen', $auth->guard(Permission::Inventur, [$inventoryCountController, 'scan']));
+$router->post('/inventuren/{id}/scans', $auth->guard(Permission::Inventur, [$inventoryCountController, 'recordScans']));
+$router->get('/inventuren/{id}/stand', $auth->guard(Permission::Inventur, [$inventoryCountController, 'state']));
+$router->post('/inventuren/{id}/abschliessen', $auth->guard(Permission::Inventur, [$inventoryCountController, 'close']));
+$router->post('/inventuren/{id}/abbrechen', $auth->guard(Permission::Inventur, [$inventoryCountController, 'cancel']));
+// Writing off and reinstating additionally check the retirement rights in the controller.
+$router->post('/inventuren/{id}/erledigen', $auth->guard(Permission::Inventur, [$inventoryCountController, 'resolve']));
+$router->get('/inventuren/{id}/protokoll.csv', $auth->guard(Permission::Inventur, [$inventoryCountController, 'exportCsv']));
+$router->get('/inventuren/{id}/drucken', $auth->guard(Permission::Inventur, [$inventoryCountController, 'printView']));
+$router->post('/einstellungen/inventur', $auth->guard(Permission::Administration, [$inventoryCountController, 'saveSettings']));
 $router->get('/lagerorte', $auth->guard(Permission::AusgabeRuecknahme, [$warehouseController, 'index']));
 $router->get('/lagerorte/neu', $auth->guard(Permission::AusgabeRuecknahme, [$warehouseController, 'create']));
 $router->post('/lagerorte', $auth->guard(Permission::AusgabeRuecknahme, [$warehouseController, 'store']));

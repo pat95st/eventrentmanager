@@ -30,6 +30,11 @@ final class AuditAction
     // Anchor written before entries older than the retention period are deleted.
     public const PURGED = 'purged';
     public const REDACTED = 'redacted';
+    // Inventory counts and retirements (migration 201).
+    public const CLOSED = 'closed';
+    public const ABORTED = 'aborted';
+    public const RETIRED = 'retired';
+    public const UNRETIRED = 'unretired';
 
     /** Actions that are highlighted in the history (legally relevant milestones). */
     public const HIGHLIGHTED = [self::FINALIZED, self::ISSUED, self::CANCELLED, self::DELETED, self::PURGED, self::BACKUP_RESTORED];
@@ -54,6 +59,10 @@ final class AuditAction
             self::BACKUP_RESTORED => 'Sicherung eingespielt',
             self::PURGED => 'alte Einträge bereinigt',
             self::REDACTED => 'personenbezogene Werte geschwärzt',
+            self::CLOSED => 'abgeschlossen',
+            self::ABORTED => 'abgebrochen',
+            self::RETIRED => 'ausgemustert',
+            self::UNRETIRED => 'Ausmusterung aufgehoben',
             default => $action,
         };
     }
@@ -62,7 +71,7 @@ final class AuditAction
     public static function options(): array
     {
         $options = [];
-        foreach ([self::CREATED, self::UPDATED, self::DELETED, self::RESTORED, self::FINALIZED, self::PAID, self::CANCELLED, self::ISSUED, self::SETTLED, self::EMAILED, self::MESSAGED, self::IMPERSONATION_STARTED, self::IMPERSONATION_ENDED, self::EXPORTED, self::BACKUP_RESTORED, self::PURGED, self::REDACTED] as $action) {
+        foreach ([self::CREATED, self::UPDATED, self::DELETED, self::RESTORED, self::FINALIZED, self::PAID, self::CANCELLED, self::ISSUED, self::SETTLED, self::EMAILED, self::MESSAGED, self::IMPERSONATION_STARTED, self::IMPERSONATION_ENDED, self::EXPORTED, self::BACKUP_RESTORED, self::PURGED, self::REDACTED, self::CLOSED, self::ABORTED, self::RETIRED, self::UNRETIRED] as $action) {
             $options[$action] = self::label($action);
         }
 

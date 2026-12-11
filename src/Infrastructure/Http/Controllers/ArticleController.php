@@ -631,6 +631,8 @@ final class ArticleController
         }
 
         echo View::page('articles/show', [
+            // Migration 201: home warehouse of the units (select in the add/edit forms).
+            'warehouses' => $this->queries->ask(new \App\Application\Warehouse\Query\ListWarehouses())->items,
             'detail' => $detail,
             'articleInspectionTypeNames' => $this->inspectionTypeNames([$detail->article->id])[$detail->article->id] ?? [],
             'inventoryPageEntries' => array_slice($detail->inventoryNumbers, ($inventoryPage - 1) * $inventoryPageSize, $inventoryPageSize),
@@ -1130,7 +1132,7 @@ final class ArticleController
         $created = 0;
         try {
             for ($i = 0; $i < $quantity; $i++) {
-                $this->commands->dispatch(new AddInventoryNumber($articleId, $acquisitionDate, $supplierId, $receiptId, $purchasePriceOverride, $storageLocation, $installedFirmwareVersionId, $networkInterfaces));
+                $this->commands->dispatch(new AddInventoryNumber($articleId, $acquisitionDate, $supplierId, $receiptId, $purchasePriceOverride, $storageLocation, $installedFirmwareVersionId, $networkInterfaces, $this->nullIfEmpty($request->input('warehouse_id'))));
                 $created++;
             }
             Flash::success($created === 1
@@ -1173,6 +1175,8 @@ final class ArticleController
                 currentValue: $request->input('current_value'),
                 updateCurrentValue: $request->input('current_value_section') === '1',
                 networkInterfaces: $this->networkInterfacesFromRequest($request),
+                warehouseId: $this->nullIfEmpty($request->input('warehouse_id')),
+                updateWarehouse: $request->input('warehouse_section') === '1',
             ));
             Flash::success('Inventurnummer wurde aktualisiert.');
         } catch (ValidationException $e) {

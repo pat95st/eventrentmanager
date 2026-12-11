@@ -27,18 +27,23 @@ final class MariadbInvoicePdfSettingsRepository implements InvoicePdfSettingsRep
         return new InvoicePdfSettings(
             introHtml: $row['intro_html'],
             closingHtml: $row['closing_html'],
+            paymentQrEnabled: (bool) ($row['payment_qr_enabled'] ?? true),
+            paymentQrPurpose: $row['payment_qr_purpose'] ?? null,
         );
     }
 
     public function save(InvoicePdfSettings $settings): void
     {
         $stmt = $this->pdo->prepare(
-            'UPDATE invoice_pdf_settings SET intro_html = :intro_html, closing_html = :closing_html WHERE id = 1'
+            'UPDATE invoice_pdf_settings SET intro_html = :intro_html, closing_html = :closing_html,'
+            . ' payment_qr_enabled = :payment_qr_enabled, payment_qr_purpose = :payment_qr_purpose WHERE id = 1'
         );
 
         $stmt->execute([
             'intro_html' => $settings->introHtml,
             'closing_html' => $settings->closingHtml,
+            'payment_qr_enabled' => $settings->paymentQrEnabled ? 1 : 0,
+            'payment_qr_purpose' => $settings->paymentQrPurpose,
         ]);
     }
 }

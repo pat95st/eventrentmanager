@@ -92,6 +92,9 @@ $content = [
     'info_lines' => ['lines' => $infoLines], // filled by infoContent() in the script
     'intro_text' => ['lines' => ['Sehr geehrte Damen und Herren,', 'vielen Dank für Ihre Anfrage. Gerne berechnen wir Ihnen die folgenden Leistungen für Ihre Veranstaltung:']],
     'closing_text' => ['lines' => ['Wir bedanken uns für Ihren Auftrag und freuen uns auf die weitere Zusammenarbeit.', 'Mit freundlichen Grüßen']],
+    // QR code blocks: caption next to the code, see App\Infrastructure\Pdf\QrCodePdfBlock
+    'payment_qr' => ['lines' => ['Bequem per Banking-App bezahlen', 'Betrag: 1.234,56 €', 'Verwendungszweck: Rechnung RE-2026-0042']],
+    'acceptance_qr' => ['lines' => ['Angebot online annehmen', 'QR-Code scannen oder Link aufrufen']],
 ];
 
 $pageSettings = $continuation ? $settings->continuation() : $settings;
@@ -111,7 +114,7 @@ foreach ($elements as $key => $definition) {
         'hidden' => $pageSettings->isHidden($key, $definition->hiddenByDefault),
         'x' => $position?->xMm ?? $definition->defaultXMm,
         'y' => $position?->yMm ?? $definition->defaultYMm,
-        'width' => $position !== null ? $position->widthMm : $definition->defaultWidthMm,
+        'width' => $position !== null || $definition->isQrCode ? $position?->widthMm : $definition->defaultWidthMm,
         'fontSize' => $position?->fontSize ?? $definition->defaultFontSize,
         'def' => [
             'x' => $definition->defaultXMm,
@@ -126,6 +129,7 @@ foreach ($elements as $key => $definition) {
         'lineHeightPt' => $definition->lineHeightPt,
         'resize' => $definition->resize,
         'flows' => $definition->flowsWhenAutomatic,
+        'qr' => $definition->isQrCode,
         'follows' => $definition->followsKey,
         'followOffsetPt' => $definition->followOffsetPt,
         'content' => $content[$key] ?? ['lines' => [$definition->label]],
@@ -304,6 +308,7 @@ $inputClass = 'w-full rounded-md border border-slate-300 px-2 py-1 text-sm focus
                 </div>
                 <button type="button" data-reset class="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"><?= e(t('settings.pdf_layout.reset_element')) ?></button>
                 <p data-flow-hint class="hidden text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.pdf_layout.flow_hint')) ?></p>
+                <p data-qr-hint class="hidden text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.pdf_layout.qr_hint')) ?></p>
             </div>
         </section>
 
@@ -588,15 +593,23 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         };
     }
 
+    // Width / height of an image-like block: the logo, or a square QR code.
+    function ratioOf(el) {
+        return el.qr ? 1 : logoRatio;
+    }
+
     function logoGeometry(el, x, y) {
         var w = el.width ? parseFloat(el.width) : null;
+        if (!w && el.qr) {
+            w = el.def.width;
+        }
         if (!w) {
             // fitted into 120 x 50 pt like fitBox() of the generators
             var maxW = 120 * PT;
             var maxH = 50 * PT;
             w = Math.min(maxW, maxH * logoRatio);
         }
-        var h = w / logoRatio;
+        var h = w / ratioOf(el);
 
         return { x: x, y: y, top: y, w: w, h: h, occupied: y + h };
     }
@@ -632,7 +645,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         // 3. body start below the lowest visible frame (page number does not count)
         var lowest = 0;
         Object.keys(geometry).forEach(function (key) {
-            if (key !== 'page_number' && !byKey[key].hidden) {
+            if (key !== 'page_number' && !byKey[key].hidden && !byKey[key].qr) {
                 lowest = Math.max(lowest, geometry[key].occupied);
             }
         });
@@ -658,9 +671,26 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         // sample table (header + 4 rows + totals)
         body.tableBottom = body.tableY + (18 + 4 * 15) * PT;
         body.totalsBottom = body.tableBottom + 4 * 14 * PT;
+        // invoice: payment QR code below the totals, before the closing text
+        var flowCursor = body.totalsBottom + 20 * PT;
+        var paymentQr = byKey.payment_qr;
+        if (paymentQr && isFlowing(paymentQr)) {
+            geometry.payment_qr = logoGeometry(paymentQr, margin, body.totalsBottom + 16 * PT);
+            if (!paymentQr.hidden) {
+                flowCursor = geometry.payment_qr.occupied + 22 * PT;
+            }
+        }
         var closing = byKey.closing_text;
         if (closing && isFlowing(closing)) {
-            geometry.closing_text = textGeometry(closing, margin, body.totalsBottom + 20 * PT);
+            geometry.closing_text = textGeometry(closing, margin, flowCursor);
+            if (!closing.hidden) {
+                flowCursor = geometry.closing_text.occupied + 10 * PT;
+            }
+        }
+        // offer: acceptance QR code after the closing text
+        var acceptanceQr = byKey.acceptance_qr;
+        if (acceptanceQr && isFlowing(acceptanceQr)) {
+            geometry.acceptance_qr = logoGeometry(acceptanceQr, margin, flowCursor);
         }
         geometry.__body = body;
     }
@@ -777,7 +807,9 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
             frame.style.opacity = '0.3';
             frame.title = el.label + ' – ' + config.labels.hidden;
         }
-        if (el.anchor === 'top') {
+        if (el.qr) {
+            renderQrSample(frame, el, g);
+        } else if (el.anchor === 'top') {
             if (config.logoUrl) {
                 var img = document.createElement('img');
                 img.src = config.logoUrl;
@@ -811,6 +843,81 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
                 h.dataset.handle = handle.name;
             });
         }
+    }
+
+    // Stylised QR code (finder patterns + pseudo-random modules) and the
+    // caption next to it, like App\Infrastructure\Pdf\QrCodePdfBlock.
+    function renderQrSample(frame, el, g) {
+        var n = 25;
+        var quiet = 2;
+        var module = g.w / (n + 2 * quiet);
+        var svgNs = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(svgNs, 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + (n + 2 * quiet) + ' ' + (n + 2 * quiet));
+        svg.setAttribute('class', 'absolute inset-0 h-full w-full pointer-events-none');
+        svg.style.background = '#fff';
+        function rect(x, y, w, h, fill) {
+            var r = document.createElementNS(svgNs, 'rect');
+            r.setAttribute('x', x + quiet);
+            r.setAttribute('y', y + quiet);
+            r.setAttribute('width', w);
+            r.setAttribute('height', h);
+            r.setAttribute('fill', fill);
+            svg.appendChild(r);
+        }
+        function finder(x, y) {
+            rect(x, y, 7, 7, '#111');
+            rect(x + 1, y + 1, 5, 5, '#fff');
+            rect(x + 2, y + 2, 3, 3, '#111');
+        }
+        var seed = 7;
+        for (var row = 0; row < n; row++) {
+            for (var col = 0; col < n; col++) {
+                var inFinder = (row < 8 && col < 8) || (row < 8 && col >= n - 8) || (row >= n - 8 && col < 8);
+                seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+                if (!inFinder && (seed >> 16) % 2 === 0) {
+                    rect(col, row, 1, 1, '#111');
+                }
+            }
+        }
+        finder(0, 0);
+        finder(n - 7, 0);
+        finder(0, n - 7);
+        frame.appendChild(svg);
+
+        // caption: right of the code, left of it when there is no room
+        var gap = 14 * PT;
+        var rightRoom = PAGE_W - margin - (g.x + g.w + gap);
+        var leftRoom = g.x - gap - margin;
+        var minText = 110 * PT;
+        var caption = div('absolute pointer-events-none whitespace-nowrap', {}, frame);
+        var captionWidth;
+        if (rightRoom >= minText) {
+            caption.style.left = px(g.w + gap);
+            caption.style.top = px(18 * PT - ASCENT * 11 * PT);
+            captionWidth = rightRoom;
+        } else if (leftRoom >= minText) {
+            captionWidth = Math.min(leftRoom, 220 * PT);
+            caption.style.left = px(-gap - captionWidth);
+            caption.style.top = px(18 * PT - ASCENT * 11 * PT);
+        } else {
+            captionWidth = Math.max(minText, PAGE_W - margin - g.x);
+            caption.style.left = '0px';
+            caption.style.top = px(g.w + 12 * PT - ASCENT * 11 * PT);
+        }
+        caption.style.width = px(captionWidth);
+        caption.style.overflow = 'hidden';
+        (el.content.lines || []).forEach(function (text, i) {
+            var size = i === 0 ? 11 : 8.5;
+            var line = div('', {
+                fontSize: px(size * PT),
+                lineHeight: px((i === 0 ? 16 : 11) * PT),
+                fontWeight: i === 0 ? '700' : '400',
+                color: '#111',
+                opacity: '0.75'
+            }, caption);
+            line.textContent = text;
+        });
     }
 
     function handlesFor(el) {
@@ -954,8 +1061,8 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
             }
         } else if (el.resize === 'proportional') {
             var grow = drag.handle.indexOf('e') !== -1 ? dx : -dx;
-            var w = Math.max(8, Math.min(PAGE_W, g.w + grow));
-            var h = w / logoRatio;
+            var w = Math.max(el.qr ? 15 : 8, Math.min(PAGE_W, g.w + grow));
+            var h = w / ratioOf(el);
             el.width = round(w);
             el.x = round(drag.handle.indexOf('w') !== -1 ? g.x + g.w - w : g.x);
             el.y = round(drag.handle.indexOf('n') !== -1 ? g.y + g.h - h : g.y);
@@ -1029,7 +1136,8 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
         form.querySelector('[data-field="width"]').disabled = !el.width && el.resize === 'width';
         form.querySelector('[data-font-row]').classList.toggle('hidden', !el.supportsFontSize);
         setValue('fontSize', fontSize(el));
-        form.querySelector('[data-flow-hint]').classList.toggle('hidden', !isFlowing(el));
+        form.querySelector('[data-flow-hint]').classList.toggle('hidden', !isFlowing(el) || !!el.qr);
+        form.querySelector('[data-qr-hint]').classList.toggle('hidden', !el.qr);
     }
 
     function setValue(field, value) {
@@ -1051,7 +1159,7 @@ $footerColumnError = static fn (int $i): ?string => $footerErrors['column_' . $i
             if (field === 'fontSize') {
                 el.fontSize = Math.max(4, Math.min(72, value));
             } else if (field === 'width') {
-                el.width = Math.max(8, Math.min(PAGE_W, value));
+                el.width = Math.max(el.qr ? 15 : 8, Math.min(PAGE_W, value));
             } else {
                 el[field] = value;
             }

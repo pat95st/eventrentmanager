@@ -39,6 +39,8 @@ final class InvoicePdfTemplateSettingsController
         $command = new UpdateInvoicePdfSettings(
             introHtml: $request->input('intro_html'),
             closingHtml: $request->input('closing_html'),
+            paymentQrEnabled: $request->input('payment_qr_enabled') === '1',
+            paymentQrPurpose: $request->input('payment_qr_purpose'),
         );
 
         try {

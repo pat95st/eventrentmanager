@@ -16,6 +16,8 @@ use App\Domain\Offer\OfferAcceptanceTokenRepositoryInterface;
 use App\Domain\Offer\OfferStatus;
 use App\Domain\Settings\IntegrationBaseSettings;
 use App\Domain\Settings\IntegrationBaseSettingsRepositoryInterface;
+use App\Domain\Settings\PdfLayout\PdfLayoutElementPosition;
+use App\Domain\Settings\PdfLayout\PdfLayoutSettings;
 use App\Infrastructure\FileStorage\LocalFileStorage;
 use App\Infrastructure\Pdf\OfferPdfGenerator;
 use App\Infrastructure\Pdf\RichTextPdfRenderer;
@@ -75,7 +77,20 @@ final class OfferAcceptanceQrCodeTest extends Unit
         self::assertSame([], $this->tokens);
     }
 
-    private function pdf(Offer $offer): string
+    public function testQrCodeFollowsItsLayoutPosition(): void
+    {
+        $layout = new PdfLayoutSettings(['acceptance_qr' => new PdfLayoutElementPosition(20.0, 150.0, 30.0)]);
+        $pdf = $this->pdf($this->offer(OfferStatus::Sent), $layout);
+
+        self::assertSame(1, preg_match('/([0-9.]+) ([0-9.]+) Td \(Angebot online annehmen\) Tj/', $pdf, $m));
+        self::assertEqualsWithDelta(50.0 * 2.83465 + 14.0, (float) $m[1], 0.01);
+        self::assertEqualsWithDelta(841.89 - 150.0 * 2.83465 - 18.0, (float) $m[2], 0.01);
+
+        $hidden = new PdfLayoutSettings([], hidden: ['acceptance_qr' => true]);
+        self::assertStringNotContainsString('Angebot online annehmen', $this->pdf($this->offer(OfferStatus::Sent), $hidden));
+    }
+
+    private function pdf(Offer $offer, ?PdfLayoutSettings $layout = null): string
     {
         $generator = new OfferPdfGenerator(
             new LocalFileStorage(sys_get_temp_dir()),
@@ -83,7 +98,7 @@ final class OfferAcceptanceQrCodeTest extends Unit
             acceptanceQrLink: $this->link(),
         );
 
-        return $generator->generate(new OfferDetail($offer, $this->detail()->customer, [], []), $this->company());
+        return $generator->generate(new OfferDetail($offer, $this->detail()->customer, [], []), $this->company(), layout: $layout);
     }
 
     private function offer(OfferStatus $status): Offer

@@ -46,6 +46,8 @@ final class PdfLayoutElementDefinition
         public readonly float $followOffsetPt = 0.0,
         // Not printed unless switched on in the editor (logo on continuation pages).
         public readonly bool $hiddenByDefault = false,
+        // Square QR code with a caption next to it (migrations 205/207).
+        public readonly bool $isQrCode = false,
     ) {
     }
 }

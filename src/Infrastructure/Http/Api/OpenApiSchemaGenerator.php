@@ -90,7 +90,7 @@ final class OpenApiSchemaGenerator
             'ArticleInput' => [$ns . 'Article\\Command\\CreateArticle', $special, [], 'New article. Articles of the mixing console category need "mixing_console". Other special details (power distributor, cable, stagebox) only via the web interface.', false],
             'ArticlePatch' => [$ns . 'Article\\Command\\UpdateArticle', array_merge(['id'], $special), [], 'Update article (only the fields sent; "mixing_console" replaces the whole mixing console)', true],
             'InventoryNumberInput' => [$ns . 'Article\\Command\\AddInventoryNumber', ['articleId', 'networkInterfaces'], [], 'New inventory number (the number is assigned automatically)', false],
-            'InventoryNumberPatch' => [$ns . 'Article\\Command\\UpdateInventoryNumber', ['id', 'networkInterfaces', 'updateCurrentValue'], [], 'Update inventory number (only the fields sent)', true],
+            'InventoryNumberPatch' => [$ns . 'Article\\Command\\UpdateInventoryNumber', ['id', 'networkInterfaces', 'updateCurrentValue', 'updateWarehouse'], [], 'Update inventory number (only the fields sent)', true],
             'ArticleSetInput' => [$ns . 'ArticleSet\\Command\\CreateArticleSet', [], [], 'New set', false],
             'ArticleSetPatch' => [$ns . 'ArticleSet\\Command\\UpdateArticleSet', ['id'], [], 'Update set (only the fields sent)', true],
             'CategoryInput' => [$ns . 'Category\\Command\\CreateCategory', [], [], 'New category', false],

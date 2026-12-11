@@ -19,6 +19,8 @@ use DateTimeImmutable;
 
 final class UpdateInventoryNumberHandler implements CommandHandlerInterface
 {
+    use ResolvesUnitWarehouse;
+
     public function __construct(
         private readonly InventoryNumberRepositoryInterface $inventoryNumbers,
         private readonly SupplierRepositoryInterface $suppliers,
@@ -27,6 +29,7 @@ final class UpdateInventoryNumberHandler implements CommandHandlerInterface
         private readonly FirmwareVersionRepositoryInterface $firmwareVersions,
         // Migration 155: IP/MAC addresses of the interfaces.
         private readonly ?\App\Application\Network\InventoryNumberNetworkService $network = null,
+        private readonly ?\App\Domain\Warehouse\WarehouseRepositoryInterface $warehouses = null,
     ) {
     }
 
@@ -66,6 +69,10 @@ final class UpdateInventoryNumberHandler implements CommandHandlerInterface
             throw new ValidationException(['storageLocation' => 'Der Lagerort darf höchstens 255 Zeichen lang sein.']);
         }
 
+        $warehouseId = $command->updateWarehouse
+            ? $this->resolveWarehouseId($command->warehouseId, $this->warehouses)
+            : $inventoryNumber->warehouseId;
+
         $networkAssignments = $this->network !== null && $command->networkInterfaces !== null
             ? $this->network->validate($article, $inventoryNumber->id, $command->networkInterfaces)
             : null;
@@ -96,6 +103,7 @@ final class UpdateInventoryNumberHandler implements CommandHandlerInterface
         $inventoryNumber->receiptId = $receiptId;
         $inventoryNumber->purchasePriceOverride = $purchasePriceOverride;
         $inventoryNumber->storageLocation = $storageLocation;
+        $inventoryNumber->warehouseId = $warehouseId;
         $inventoryNumber->installedFirmwareVersionId = $installedFirmwareVersionId;
         $inventoryNumber->updatedAt = new DateTimeImmutable();
 

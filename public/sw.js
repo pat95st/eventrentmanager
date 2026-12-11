@@ -30,7 +30,7 @@
 // nächsten Seitenaufruf einen neuen Cache an und räumt in activate() den
 // alten auf, statt auf die (im Hintergrund laufende, also nicht sofort
 // sichtbare) Stale-while-revalidate-Aktualisierung zu warten.
-var CACHE_VERSION = 'static-v4';
+var CACHE_VERSION = 'static-v5';
 
 // Firmenlogo/Hintergrund/Favicon mit Versionsparameter (?v=…, ändert sich bei
 // jedem Upload, siehe CompanyBranding::versioned()). Eigener Cache, der beim
@@ -46,6 +46,7 @@ var PRECACHE_URLS = [
   '/assets/js/load-errors.js',
   '/assets/css/app.css',
   '/assets/js/barcode-scanner.js',
+  '/assets/js/inventory-scan.js',
   '/manifest.webmanifest',
   '/favicon.ico',
   '/assets/img/icons/favicon-16.png',

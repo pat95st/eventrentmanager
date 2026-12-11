@@ -281,6 +281,11 @@ $card = 'rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 d
                         <input type="hidden" name="retired_reason" value="<?= e('Verlust/Totalschaden: ' . $damage->title) ?>">
                         <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Ausmustern am</label>
                         <input type="date" name="retired_at" value="<?= e((new DateTimeImmutable('today'))->format('Y-m-d')) ?>" class="rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
+                        <select name="retirement_type" class="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700" aria-label="Abgangsart">
+                        <?php foreach (\App\Domain\InventoryNumber\RetirementType::all() as $retirementTypeOption): ?>
+                            <option value="<?= e($retirementTypeOption->value) ?>" <?= $retirementTypeOption === \App\Domain\InventoryNumber\RetirementType::Verschrottet ? 'selected' : '' ?>><?= e($retirementTypeOption->label()) ?></option>
+                        <?php endforeach; ?>
+                    </select>
                         <button type="submit" class="<?= $btn ?>">Exemplar ausmustern</button>
                     </form>
                 <?php endif; ?>

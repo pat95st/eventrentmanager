@@ -3232,4 +3232,9 @@ return [
     'subrentals.return.hint' => 'Subrented material is taken back by quantity only, without inventory numbers. The return to the supplier is booked in the subrental.',
     'subrentals.return.missing' => '{count} missing',
     'subrentals.return.submit' => 'Take back',
+    'reporting.depreciation.disposal' => 'Disposal ({kind}) on {date}, book value {amount} € written off',
+    'nav.inventory_counts' => 'Stocktaking',
+    'inventory_counts.title' => 'Stocktaking',
+    'articles.show.warehouse' => 'Home warehouse',
+    'articles.show.warehouse_none' => '– no warehouse –',
 ];

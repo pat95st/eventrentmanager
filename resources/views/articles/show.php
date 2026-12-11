@@ -984,6 +984,11 @@ $sectionClose = '</div></details>';
                                     <?php if ($effectivePrice !== null): ?>
                                         · <?= e(t('articles.show.purchase_price_short')) ?>: <?= e($effectivePrice) ?> €<?= $inv->purchasePriceOverride !== null ? ' (' . e(t('articles.show.deviating')) . ')' : '' ?>
                                     <?php endif; ?>
+                                    <?php if ($inv->warehouseId !== null): ?>
+                                        <?php foreach ($warehouses ?? [] as $warehouseOption): ?>
+                                            <?php if ($warehouseOption->id === $inv->warehouseId): ?>· <?= e(t('articles.show.warehouse')) ?>: <?= e($warehouseOption->name) ?><?php endif; ?>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
                                     <?php if ($inv->storageLocation !== null): ?>
                                         · <?= e(t('articles.show.storage_location')) ?>: <?= e($inv->storageLocation) ?>
                                     <?php endif; ?>
@@ -1108,6 +1113,17 @@ $sectionClose = '</div></details>';
                                 <label for="inv-new-location" class="<?= $invLabel ?>"><?= e(t('articles.show.storage_location')) ?></label>
                                 <input id="inv-new-location" type="text" name="storage_location" maxlength="255" placeholder="<?= e(t('articles.show.storage_location_placeholder')) ?>" class="<?= $invInput ?>">
                             </div>
+                            <?php if (($warehouses ?? []) !== []): ?>
+                            <div>
+                                <label for="inv-new-warehouse" class="<?= $invLabel ?>"><?= e(t('articles.show.warehouse')) ?></label>
+                                <select id="inv-new-warehouse" name="warehouse_id" class="<?= $invInput ?>">
+                                    <option value=""><?= e(t('articles.show.warehouse_none')) ?></option>
+                                    <?php foreach ($warehouses as $warehouseOption): ?>
+                                        <option value="<?= e($warehouseOption->id) ?>" <?= count($warehouses) === 1 ? 'selected' : '' ?>><?= e($warehouseOption->name) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <?php endif; ?>
                             <div>
                                 <label for="inv-new-receipt" class="<?= $invLabel ?>"><?= e(t('articles.show.receipt')) ?></label>
                                 <select id="inv-new-receipt" name="receipt_id" class="js-receipt-select <?= $invInput ?>">
@@ -1188,6 +1204,18 @@ $sectionClose = '</div></details>';
                                 <input id="inv-edit-location" type="text" name="storage_location" maxlength="255" placeholder="<?= e(t('articles.show.storage_location_placeholder')) ?>"
                                        value="<?= e($inv->storageLocation ?? '') ?>" class="<?= $editInput ?>">
                             </div>
+                            <?php if (($warehouses ?? []) !== []): ?>
+                            <div>
+                                <input type="hidden" name="warehouse_section" value="1">
+                                <label for="inv-edit-warehouse" class="<?= $editLabel ?>"><?= e(t('articles.show.warehouse')) ?></label>
+                                <select id="inv-edit-warehouse" name="warehouse_id" class="<?= $editInput ?>">
+                                    <option value=""><?= e(t('articles.show.warehouse_none')) ?></option>
+                                    <?php foreach ($warehouses as $warehouseOption): ?>
+                                        <option value="<?= e($warehouseOption->id) ?>" <?= $inv->warehouseId === $warehouseOption->id ? 'selected' : '' ?>><?= e($warehouseOption->name) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <?php endif; ?>
                             <div>
                                 <label for="inv-edit-receipt" class="<?= $editLabel ?>"><?= e(t('articles.show.receipt')) ?></label>
                                 <select id="inv-edit-receipt" name="receipt_id" class="js-receipt-select <?= $editInput ?>">

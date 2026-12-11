@@ -13,6 +13,10 @@ final class RetireInventoryNumber implements CommandInterface
         public readonly string $inventoryNumberId,
         public readonly ?string $retiredAt,
         public readonly ?string $reason,
+        // Migration 202: kind of disposal (App\Domain\InventoryNumber\RetirementType, null = sonstiges)
+        // and the inventory count a loss is written off from.
+        public readonly ?string $retirementType = null,
+        public readonly ?string $inventoryCountId = null,
     ) {
     }
 }

@@ -23,6 +23,9 @@ final class UpdateInventoryNumber implements CommandInterface
         public readonly bool $updateCurrentValue = false,
         // Migration 155: network[<interface key>][network_id|ipv4|ipv6|mac]; null = leave unchanged.
         public readonly ?array $networkInterfaces = null,
+        // Migration 202: home warehouse; only taken over if updateWarehouse is set (field was in the form).
+        public readonly ?string $warehouseId = null,
+        public readonly bool $updateWarehouse = false,
     ) {
     }
 }

@@ -3233,4 +3233,9 @@ return [
     'subrentals.return.hint' => 'Fremd angemietetes Material wird ohne Inventarnummer nur über die Menge zurückgenommen. Die Rückgabe an den Lieferanten wird in der Fremdanmietung gebucht.',
     'subrentals.return.missing' => '{count} fehlen',
     'subrentals.return.submit' => 'Zurücknehmen',
+    'reporting.depreciation.disposal' => 'Abgang ({kind}) am {date}, Restbuchwert {amount} € ausgebucht',
+    'nav.inventory_counts' => 'Inventur',
+    'inventory_counts.title' => 'Inventur',
+    'articles.show.warehouse' => 'Soll-Lager',
+    'articles.show.warehouse_none' => '– kein Lager –',
 ];

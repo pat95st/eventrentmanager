@@ -8,6 +8,7 @@ use App\Domain\Depreciation\DepreciationAsset;
 use App\Domain\Depreciation\DepreciationFirstYearMode;
 use App\Domain\Depreciation\DepreciationRepositoryInterface;
 use App\Domain\Depreciation\DepreciationSettings;
+use App\Domain\InventoryNumber\RetirementType;
 use DateTimeImmutable;
 use PDO;
 
@@ -77,7 +78,7 @@ final class MariadbDepreciationRepository implements DepreciationRepositoryInter
 
     public function findAssets(?string $inventoryNumberId = null): array
     {
-        $sql = 'SELECT i.id, i.number, i.acquisition_date, COALESCE(i.purchase_price, a.purchase_price) AS price,
+        $sql = 'SELECT i.id, i.number, i.acquisition_date, i.retired_at, i.retirement_type, COALESCE(i.purchase_price, a.purchase_price) AS price,
                        a.id AS article_id, a.name AS article_name, a.category_id,
                        m.name AS manufacturer_name, c.name AS category_name,
                        (SELECT MIN(s.sold_at) FROM sales s WHERE s.inventory_number_id = i.id) AS sold_at
@@ -106,6 +107,8 @@ final class MariadbDepreciationRepository implements DepreciationRepositoryInter
                 purchasePrice: $row['price'] !== null ? (string) $row['price'] : null,
                 acquisitionDate: $row['acquisition_date'] !== null ? new DateTimeImmutable((string) $row['acquisition_date']) : null,
                 soldAt: $row['sold_at'] !== null ? new DateTimeImmutable((string) $row['sold_at']) : null,
+                retiredAt: $row['retired_at'] !== null ? new DateTimeImmutable((string) $row['retired_at']) : null,
+                retirementType: $row['retirement_type'] !== null ? RetirementType::tryFrom((string) $row['retirement_type']) : null,
             );
         }
 

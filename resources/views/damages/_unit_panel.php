@@ -38,7 +38,7 @@ $csrfToken = \App\Infrastructure\Http\Csrf::token();
 
     <div class="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
         <?php if ($inv->isRetired()): ?>
-            <p class="mb-2 text-red-700 dark:text-red-400">Ausgemustert am <?= e($inv->retiredAt?->format('d.m.Y') ?? '') ?><?= $inv->retiredReason !== null ? ': ' . e($inv->retiredReason) : '' ?></p>
+            <p class="mb-2 text-red-700 dark:text-red-400">Ausgemustert am <?= e($inv->retiredAt?->format('d.m.Y') ?? '') ?><?= $inv->retirementType !== null ? ' (' . e($inv->retirementType->label()) . ')' : '' ?><?= $inv->retiredReason !== null ? ': ' . e($inv->retiredReason) : '' ?></p>
             <form method="post" action="/inventurnummern/<?= e($inv->id) ?>/ausmusterung-aufheben">
                 <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
                 <button type="submit" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-400">Ausmusterung aufheben</button>
@@ -49,6 +49,11 @@ $csrfToken = \App\Infrastructure\Http\Csrf::token();
                 <form method="post" action="/inventurnummern/<?= e($inv->id) ?>/ausmustern" class="mt-2 space-y-2" data-confirm-key="inventory.retire" data-confirm-style="danger" data-confirm="Exemplar wirklich ausmustern? Es steht dann nicht mehr für die Vermietung zur Verfügung.">
                     <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
                     <input type="date" name="retired_at" value="<?= e((new DateTimeImmutable('today'))->format('Y-m-d')) ?>" class="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
+                    <select name="retirement_type" class="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700" aria-label="Abgangsart">
+                        <?php foreach (\App\Domain\InventoryNumber\RetirementType::all() as $retirementTypeOption): ?>
+                            <option value="<?= e($retirementTypeOption->value) ?>" <?= $retirementTypeOption === \App\Domain\InventoryNumber\RetirementType::Sonstiges ? 'selected' : '' ?>><?= e($retirementTypeOption->label()) ?></option>
+                        <?php endforeach; ?>
+                    </select>
                     <input type="text" name="retired_reason" maxlength="500" placeholder="Grund, z. B. Totalschaden, verschrottet" class="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
                     <button type="submit" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">Ausmustern</button>
                 </form>

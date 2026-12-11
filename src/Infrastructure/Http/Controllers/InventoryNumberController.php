@@ -75,6 +75,10 @@ final class InventoryNumberController
             'customers' => $customers,
             'saleErrors' => [],
             'depreciation' => $this->queries->ask(new \App\Application\Depreciation\GetInventoryNumberDepreciation($id)),
+            // Migration 202: home warehouse of the unit
+            'warehouseName' => $context->inventoryNumber->warehouseId !== null
+                ? $this->queries->ask(new \App\Application\Warehouse\Query\GetWarehouse($context->inventoryNumber->warehouseId))->name
+                : null,
             // Networks (migration 155): IP and MAC addresses
             'networkOverview' => $context->article->isBundle ? null : $this->queries->ask(new \App\Application\Network\Query\GetArticleNetworkOverview($context->article->id)),
         ], activeNav: 'articles', title: 'Inventurnummer: ' . $context->inventoryNumber->number);

@@ -254,7 +254,13 @@
   // Ohne Verbindung Formulare gar nicht erst abschicken (sonst bleibt die
   // App ohne Rückmeldung stehen bzw. zeigt eine leere Seite). Läuft vor der
   // Lösch-Rückfrage (Capture-Phase auf window).
+  // Forms marked data-offline-capable handle submits in JS and queue the data
+  // themselves (e.g. the inventory count scan form), so they are let through.
   window.addEventListener('submit', function (e) {
+    var target = e.target;
+    if (target && target.hasAttribute && target.hasAttribute('data-offline-capable')) {
+      return;
+    }
     if (navigator.onLine === false) {
       e.preventDefault();
       e.stopImmediatePropagation();

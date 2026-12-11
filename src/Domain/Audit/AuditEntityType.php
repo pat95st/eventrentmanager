@@ -35,6 +35,9 @@ final class AuditEntityType
     public const API_TOKEN = 'api_token';
     // Settings tables; entity_id is the table name (e.g. smtp_settings).
     public const SETTINGS = 'settings';
+    // Inventory counts and retirements of units (migration 202).
+    public const INVENTORY_COUNT = 'inventory_count';
+    public const INVENTORY_NUMBER = 'inventory_number';
 
     private const LABELS = [
         self::INVOICE => 'Rechnung',
@@ -60,6 +63,8 @@ final class AuditEntityType
         self::PAYMENT_METHOD => 'Zahlungsart',
         self::API_TOKEN => 'API-Token',
         self::SETTINGS => 'Einstellungen',
+        self::INVENTORY_COUNT => 'Inventur',
+        self::INVENTORY_NUMBER => 'Exemplar (Inventarnummer)',
     ];
 
     private const URLS = [
@@ -77,6 +82,8 @@ final class AuditEntityType
         self::ARTICLE => '/artikel/%s',
         self::LABOR_TIME_ARTICLE => '/arbeitszeit-artikel/%s/bearbeiten',
         self::ARTICLE_SET => '/sets/%s',
+        self::INVENTORY_COUNT => '/inventuren/%s',
+        self::INVENTORY_NUMBER => '/inventurnummern/%s',
         self::BANK_ACCOUNT => '/einstellungen/bankverbindungen/%s/bearbeiten',
         self::PAYMENT_METHOD => '/einstellungen/zahlungsarten/%s/bearbeiten',
     ];

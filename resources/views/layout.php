@@ -349,16 +349,16 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
   html[data-modal-frame] main > [data-modal-frame-notice]:first-child { padding-right: 1rem; margin-right: 3.5rem; }
   #mobile-nav { max-height: calc(100vh - 4rem); max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 </style>
-<script src="/assets/js/modal-fade.js"></script>
-<script src="/assets/js/loading-indicator.js"></script>
-<script src="/assets/js/sortable-tables.js" defer></script>
-<script src="/assets/js/pdf-viewer.js" defer></script>
-<script src="/assets/js/row-actions.js" defer></script>
-<script src="/assets/js/row-links.js" defer></script>
-<script src="/assets/js/responsive-tables.js" defer></script>
+<script src="/assets/js/modal-fade.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/modal-fade.js') ?: 1) ?>"></script>
+<script src="/assets/js/loading-indicator.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/loading-indicator.js') ?: 1) ?>"></script>
+<script src="/assets/js/sortable-tables.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/sortable-tables.js') ?: 1) ?>" defer></script>
+<script src="/assets/js/pdf-viewer.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/pdf-viewer.js') ?: 1) ?>" defer></script>
+<script src="/assets/js/row-actions.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/row-actions.js') ?: 1) ?>" defer></script>
+<script src="/assets/js/row-links.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/row-links.js') ?: 1) ?>" defer></script>
+<script src="/assets/js/responsive-tables.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/responsive-tables.js') ?: 1) ?>" defer></script>
 <?php if (($currentUser ?? null) !== null && !$modalFrame): /* Hinweis vor automatischer Abmeldung (Einstellungen › Sicherheit) */ ?>
 <script>window.SESSION_TIMEOUT_SECONDS = <?= (int) \App\Infrastructure\Http\Auth\SessionTimeout::seconds() ?>;</script>
-<script src="/assets/js/session-timeout.js" defer></script>
+<script src="/assets/js/session-timeout.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/session-timeout.js') ?: 1) ?>" defer></script>
 <?php endif; ?>
 <?php require __DIR__ . '/_pwa_head.php'; ?>
 <script>
@@ -1900,16 +1900,16 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
        App\Infrastructure\Http\renderLiveSearchField() — global geladen
        (statt pro View), da die Komponente auf vielen, unterschiedlichen
        Seiten verwendet wird. -->
-  <script src="/assets/js/live-search.js" defer></script>
+  <script src="/assets/js/live-search.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/live-search.js') ?: 1) ?>" defer></script>
   <!-- Artikel-Mehrfachauswahl-Modal, siehe public/assets/js/article-picker.js
        und App\Infrastructure\Http\renderArticlePickerModal() — global
        geladen aus demselben Grund wie live-search.js direkt darüber. -->
-  <script src="/assets/js/article-picker.js" defer></script>
-  <script src="/assets/js/dry-hire.js" defer></script>
+  <script src="/assets/js/article-picker.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/article-picker.js') ?: 1) ?>" defer></script>
+  <script src="/assets/js/dry-hire.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/dry-hire.js') ?: 1) ?>" defer></script>
   <!-- Set-Auswahl in Angebot/AB/Rechnung (Migration 113), siehe public/assets/js/set-picker.js -->
-  <script src="/assets/js/set-picker.js" defer></script>
+  <script src="/assets/js/set-picker.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/set-picker.js') ?: 1) ?>" defer></script>
   <?php if ($modalFrame): ?>
-    <script src="/assets/js/form-modal-frame.js" defer></script>
+    <script src="/assets/js/form-modal-frame.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/form-modal-frame.js') ?: 1) ?>" defer></script>
   <?php else: ?>
     <script>window.FORM_MODAL_I18N = <?= json_encode([
         'close' => t('common.close'),
@@ -1917,7 +1917,7 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
         'discardQuestion' => t('form_modal.discard_question'),
         'discardOk' => t('form_modal.discard_ok'),
     ], JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
-    <script src="/assets/js/form-modal.js" defer></script>
+    <script src="/assets/js/form-modal.js?v=<?= (string) (@filemtime(dirname(__DIR__, 2) . '/public/assets/js/form-modal.js') ?: 1) ?>" defer></script>
     <?php /* Global search dialog (Ctrl+K) */ require __DIR__ . '/partials/global_search.php'; ?>
     <?php /* Onboarding tour after the first login (migration 161) */ require __DIR__ . '/partials/onboarding_tour.php'; ?>
   <?php endif; ?>

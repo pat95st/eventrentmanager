@@ -582,9 +582,11 @@ final class InvoiceController
         $unitPrices = $request->post['unit_price'] ?? [];
         $lineNotes = $request->post['line_note'] ?? [];
         $sortOrders = $request->post['sort_order'] ?? [];
-        // Checkbox je Zeile (siehe invoices/form.php) — "1" wenn angehakt
-        // (Mietposition, Default), fehlt im POST-Array ansonsten (Verkauf/
-        // Sonstiges), siehe ValidatesInvoiceInput::validateInvoiceInput().
+        // One hidden value per row (see invoices/form.php, mirrored from the
+        // unnamed checkbox): "1" = rental item (default), "0" = sale/other.
+        // Must stay aligned with article_id[] by index, so the form must never
+        // submit a bare checkbox here (unchecked ones would be dropped and
+        // shift the flags), see ValidatesInvoiceInput::validateInvoiceInput().
         $isRentalItems = $request->post['is_rental_item'] ?? [];
 
         if (!is_array($articleIds)) {

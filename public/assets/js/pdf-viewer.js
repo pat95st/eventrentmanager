@@ -8,8 +8,8 @@
 // Lösung: Links auf PDFs/Dateien werden in der App abgefangen und in einem
 // Vollbild-Overlay mit „Zurück“-Leiste angezeigt (Darstellung mit pdf.js,
 // public/assets/vendor/pdfjs). Bilder werden direkt angezeigt, andere
-// Dateitypen lassen sich über „Teilen/Sichern“ speichern. PDFs und Bilder
-// lassen sich außerdem direkt drucken. Im normalen
+// Dateitypen lassen sich über „Teilen/Sichern“ speichern. Jede Datei lässt
+// sich außerdem direkt herunterladen, PDFs und Bilder direkt drucken. Im normalen
 // Browser-Tab bleibt alles wie bisher.
 //
 // Erkannt werden gleiche-Domain-Links, deren Pfad auf .pdf, /pdf, /download,
@@ -138,6 +138,10 @@
     share.disabled = true;
     share.addEventListener('click', shareFile);
 
+    var download = button('Herunterladen');
+    download.disabled = true;
+    download.addEventListener('click', downloadFile);
+
     // Schmale Bildschirme: Dateiname in eine eigene Zeile, Buttons kompakter.
     if (window.innerWidth < 520) {
       bar.style.flexWrap = 'wrap';
@@ -145,7 +149,7 @@
       title.style.flexBasis = '100%';
       title.style.fontSize = '0.75rem';
       bar.style.gap = '0.35rem';
-      [back, zoomOut, zoomIn, print, share].forEach(function (b) {
+      [back, zoomOut, zoomIn, print, share, download].forEach(function (b) {
         b.style.padding = '0.4rem 0.5rem';
         b.style.fontSize = '0.8125rem';
       });
@@ -162,6 +166,7 @@
     bar.appendChild(zoomIn);
     bar.appendChild(print);
     bar.appendChild(share);
+    bar.appendChild(download);
 
     var pages = document.createElement('div');
     pages.setAttribute('style', 'flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0.75rem;padding-bottom:calc(0.75rem + env(safe-area-inset-bottom));');
@@ -171,7 +176,7 @@
     document.body.appendChild(overlay);
     document.documentElement.style.overflow = 'hidden';
 
-    return { title: title, pages: pages, share: share, print: print, zoomIn: zoomIn, zoomOut: zoomOut };
+    return { title: title, pages: pages, share: share, download: download, print: print, zoomIn: zoomIn, zoomOut: zoomOut };
   }
 
   function message(text, withSave) {
@@ -223,6 +228,7 @@
       current.blob = result.blob;
       current.ui.title.textContent = current.filename;
       current.ui.share.disabled = false;
+      current.ui.download.disabled = false;
 
       if (result.type.indexOf('pdf') !== -1) {
         current.kind = 'pdf';
@@ -431,6 +437,14 @@
 
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       navigator.share({ files: [file], title: state.filename }).catch(function () { /* abgebrochen */ });
+      return;
+    }
+    downloadFile();
+  }
+
+  // Saves the already loaded file directly via a temporary download link.
+  function downloadFile() {
+    if (!state || !state.blob) {
       return;
     }
     var link = document.createElement('a');

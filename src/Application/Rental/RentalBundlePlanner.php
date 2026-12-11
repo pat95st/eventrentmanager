@@ -81,8 +81,9 @@ final class RentalBundlePlanner
 
         if (($from === null || $to === null) && $rentalId !== '' && $this->rentals !== null) {
             $rental = $this->rentals->findById($rentalId);
-            $from ??= $rental?->startDate;
-            $to ??= $rental?->endDate;
+            // Occupied period incl. earlier pickup and later return (same as the shortage check).
+            $from ??= $rental?->occupiedFrom();
+            $to ??= $rental?->occupiedUntil();
         }
         $usedElsewhere = $this->usageInOverlappingRentals($rentalId, $from, $to);
 
@@ -230,8 +231,15 @@ final class RentalBundlePlanner
         }
 
         $usage = [];
-        foreach ($this->rentals->findOverlapping($from, $to) as $rental) {
-            if ($rental->id === $rentalId) {
+        $from = $from->setTime(0, 0);
+        $to = $to->setTime(0, 0);
+        // Other events count with their occupied period (pickup until return);
+        // findOverlapping() only knows start/end, hence the margin.
+        $margin = \App\Application\Overbooking\OverbookingOverviewService::LOOKAROUND_DAYS;
+        foreach ($this->rentals->findOverlapping($from->modify("-{$margin} days"), $to->modify("+{$margin} days")) as $rental) {
+            if ($rental->id === $rentalId
+                || $rental->occupiedFrom()->setTime(0, 0) > $to
+                || $rental->occupiedUntil()->setTime(0, 0) < $from) {
                 continue;
             }
             foreach ($this->rentalItems->findByRental($rental->id) as $item) {

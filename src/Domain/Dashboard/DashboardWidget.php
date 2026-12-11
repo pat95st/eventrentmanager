@@ -31,6 +31,7 @@ enum DashboardWidget: string
     case DamagesToAssess = 'damages_to_assess';
     case DepositsToRefund = 'deposits_to_refund';
     case SubrentalReturnsDue = 'subrental_returns_due';
+    case Overbookings = 'overbookings';
     case IncomeExpense = 'income_expense';
 
     public function label(): string
@@ -47,6 +48,7 @@ enum DashboardWidget: string
             self::DamagesToAssess => 'Schäden zu bewerten',
             self::DepositsToRefund => 'Kautionen zu erstatten',
             self::SubrentalReturnsDue => 'Rückgaben an Lieferanten',
+            self::Overbookings => 'Überbuchungen',
             self::IncomeExpense => 'Einnahmen & Ausgaben (dieser Monat)',
         };
     }
@@ -65,6 +67,7 @@ enum DashboardWidget: string
             self::OpenRma => 'RMA-Vorgänge, die noch nicht als "Abgeschlossen" markiert sind.',
             self::DamagesToAssess => 'Gemeldete Schäden, für die Haftung und Kosten noch festzulegen sind.',
             self::SubrentalReturnsDue => 'Fremdangemietetes Material, dessen Rückgabefrist beim Lieferanten bald erreicht oder bereits überschritten ist.',
+            self::Overbookings => 'Veranstaltungen der nächsten 90 Tage, bei denen eingeplantes Material nicht reicht.',
             self::DepositsToRefund => 'Kautionen von Veranstaltungen, deren Material vollständig zurück ist, die aber noch nicht erstattet oder verrechnet sind.',
             self::IncomeExpense => 'Einnahmen, Ausgaben und Saldo des aktuellen Kalendermonats.',
         };
@@ -84,8 +87,23 @@ enum DashboardWidget: string
             self::OpenRma => Permission::Artikelverwaltung,
             self::DamagesToAssess,
             self::DepositsToRefund => Permission::KautionenSchaeden,
-            self::SubrentalReturnsDue => Permission::Fremdanmietungen,
+            self::SubrentalReturnsDue,
+            self::Overbookings => Permission::Fremdanmietungen,
             self::IncomeExpense => Permission::Administration,
+        };
+    }
+
+    /**
+     * Further permissions that each also unlock this area (any one of
+     * requiredPermission() and these is enough).
+     *
+     * @return Permission[]
+     */
+    public function alternativePermissions(): array
+    {
+        return match ($this) {
+            self::Overbookings => [Permission::Artikelverwaltung, Permission::AusgabeRuecknahme],
+            default => [],
         };
     }
 
@@ -104,6 +122,7 @@ enum DashboardWidget: string
             self::DamagesToAssess,
             self::DepositsToRefund,
             self::SubrentalReturnsDue,
+            self::Overbookings,
             self::IncomeExpense,
         ];
     }

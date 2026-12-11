@@ -37,6 +37,10 @@ final class PartnerQueryHandler implements QueryHandlerInterface
         private readonly PartnerRentalGatewayInterface $gateway,
         private readonly IncomingRequestAcceptor $acceptor,
         private readonly ?CustomerRepositoryInterface $customers = null,
+        // Migration 201: links of requested partner articles to our own articles.
+        private readonly ?\App\Domain\Federation\PartnerRequestItemLinkRepositoryInterface $itemLinks = null,
+        private readonly ?\App\Domain\Article\ArticleRepositoryInterface $articles = null,
+        private readonly ?\App\Domain\Manufacturer\ManufacturerRepositoryInterface $manufacturers = null,
     ) {
     }
 
@@ -110,7 +114,48 @@ final class PartnerQueryHandler implements QueryHandlerInterface
             $pending && $request->kind === PartnerRequestKind::Material ? $this->acceptor->shortages($request) : [],
             $pending && $request->kind === PartnerRequestKind::Technician ? $this->gateway->listTechnicians() : [],
             $pending && $request->kind === PartnerRequestKind::Technician ? $this->gateway->listTrades() : [],
+            !$request->isIncoming() && $request->kind === PartnerRequestKind::Material ? $this->links($request) : [],
         );
+    }
+
+    /**
+     * Own article per requested partner article: the saved link or, while
+     * none is saved, an active single article with exactly the same name.
+     *
+     * @return array<string, array{articleId: string, label: string, suggested: bool}>
+     */
+    private function links(PartnerRequest $request): array
+    {
+        if ($this->itemLinks === null || $this->articles === null) {
+            return [];
+        }
+        $saved = $this->itemLinks->findByRequest($request->id);
+        $result = [];
+        foreach ($request->items as $item) {
+            $articleId = $saved[$item->articleId] ?? null;
+            $suggested = false;
+            if ($articleId === null && $saved === [] && $item->name !== '') {
+                foreach ($this->articles->search($item->name, null, [], 10, 0, onlyActive: true, excludeBundles: true) as $candidate) {
+                    if (mb_strtolower(trim($candidate->name)) === mb_strtolower(trim($item->name))) {
+                        $articleId = $candidate->id;
+                        $suggested = true;
+                        break;
+                    }
+                }
+            }
+            $article = $articleId !== null ? $this->articles->findById($articleId) : null;
+            if ($article === null) {
+                continue;
+            }
+            $manufacturer = $article->manufacturerId !== null ? $this->manufacturers?->findById($article->manufacturerId) : null;
+            $result[$item->articleId] = [
+                'articleId' => $article->id,
+                'label' => \App\Domain\Article\ArticleDisplayName::of($article, $manufacturer),
+                'suggested' => $suggested,
+            ];
+        }
+
+        return $result;
     }
 
     private function pool(BrowsePartnerPool $query): PartnerPool

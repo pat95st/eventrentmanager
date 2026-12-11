@@ -21,6 +21,13 @@ final class SendPartnerMaterialRequest implements CommandInterface
         public readonly array $quantities,
         public readonly ?string $contactName = null,
         public readonly ?string $contactEmail = null,
+        /**
+         * Own article per requested partner article (migration 201), e.g. when
+         * asking from the overbooking overview.
+         *
+         * @var array<string, string> partner article id => own article id
+         */
+        public readonly array $localArticleIds = [],
     ) {
     }
 }

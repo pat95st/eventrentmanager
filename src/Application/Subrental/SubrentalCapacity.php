@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Subrental;
 
+use App\Application\Federation\PartnerMaterialCoverage;
 use App\Domain\Subrental\Subrental;
 use App\Domain\Subrental\SubrentalItem;
 use App\Domain\Subrental\SubrentalRepositoryInterface;
@@ -15,11 +16,17 @@ use DateTimeImmutable;
  * ordered quantity of their article positions for every day of their
  * rental period (rent_from to rent_until). Drafts and cancelled
  * subrentals never count.
+ *
+ * Accepted partner material requests whose items are linked to our
+ * articles (migration 201, see PartnerMaterialCoverage) count the same way
+ * in foreignByDay*(); they never become covering items for foreign issues.
  */
 final class SubrentalCapacity
 {
-    public function __construct(private readonly SubrentalRepositoryInterface $subrentals)
-    {
+    public function __construct(
+        private readonly SubrentalRepositoryInterface $subrentals,
+        private readonly ?PartnerMaterialCoverage $partnerCoverage = null,
+    ) {
     }
 
     /**
@@ -50,6 +57,11 @@ final class SubrentalCapacity
                 $key = $day->format('Y-m-d');
                 $result[$item->articleId][$key] = ($result[$item->articleId][$key] ?? 0) + $item->quantity;
                 $day = $day->modify('+1 day');
+            }
+        }
+        foreach ($this->partnerCoverage?->coveredByDayForArticles($articleIds, $from, $until) ?? [] as $articleId => $byDay) {
+            foreach ($byDay as $key => $quantity) {
+                $result[$articleId][$key] = ($result[$articleId][$key] ?? 0) + $quantity;
             }
         }
 

@@ -50,6 +50,17 @@ final class InMemoryPartnerRequestRepository implements PartnerRequestRepository
         return count(array_filter($this->requests, static fn ($r) => $r->isIncoming() && $r->status === PartnerRequestStatus::Pending));
     }
 
+    public function findOpenOutgoingMaterialOverlapping(\DateTimeImmutable $from, \DateTimeImmutable $until): array
+    {
+        $result = array_values(array_filter($this->requests, static fn (PartnerRequest $r) => !$r->isIncoming()
+            && $r->kind === \App\Domain\Federation\PartnerRequestKind::Material
+            && in_array($r->status, [PartnerRequestStatus::Pending, PartnerRequestStatus::Accepted], true)
+            && $r->startDate->format('Y-m-d') <= $until->format('Y-m-d')
+            && $r->endDate->format('Y-m-d') >= $from->format('Y-m-d')));
+
+        return array_map(static fn (PartnerRequest $r) => clone $r, $result);
+    }
+
     public function only(): PartnerRequest
     {
         \PHPUnit\Framework\Assert::assertCount(1, $this->requests);

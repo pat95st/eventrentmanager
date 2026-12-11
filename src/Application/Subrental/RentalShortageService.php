@@ -14,7 +14,8 @@ use App\Domain\Rental\RentalRepositoryInterface;
 
 /**
  * Checks per planned article of an event whether own stock plus foreign
- * (subrented) material covers the planned quantity on every day of the
+ * material (subrentals and accepted, linked partner requests, see
+ * SubrentalCapacity) covers the planned quantity on every day of the
  * occupied period (incl. pickup and return, Rental::occupiedFrom/Until),
  * taking what other events plan for the same days into account. Planning
  * more than available is allowed (overbooking with a warning) so that the

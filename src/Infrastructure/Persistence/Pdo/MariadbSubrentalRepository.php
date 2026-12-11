@@ -172,6 +172,30 @@ final class MariadbSubrentalRepository implements SubrentalRepositoryInterface
         return $result;
     }
 
+    public function findLatestPositionsForArticles(array $articleIds, int $limitPerArticle): array
+    {
+        $result = [];
+        $stmt = $this->pdo->prepare(
+            "SELECT sr.*, si.id AS item_id, si.subrental_id, si.sort_order, si.article_id, si.description, si.quantity,
+                    si.pricing_mode, si.unit_price, si.received_quantity, si.returned_quantity, si.supplier_serials
+             FROM subrental_items si
+             JOIN subrentals sr ON sr.id = si.subrental_id
+             WHERE si.article_id = :article_id AND sr.status <> 'cancelled'
+             ORDER BY sr.rent_from DESC, sr.created_at DESC
+             LIMIT :limit"
+        );
+        foreach (array_values(array_unique($articleIds)) as $articleId) {
+            $stmt->bindValue('article_id', $articleId);
+            $stmt->bindValue('limit', max(1, $limitPerArticle), PDO::PARAM_INT);
+            $stmt->execute();
+            foreach ($stmt->fetchAll() as $row) {
+                $result[$articleId][] = [$this->hydrate($row), $this->hydrateItem(['id' => $row['item_id']] + $row)];
+            }
+        }
+
+        return $result;
+    }
+
     public function findItemById(string $id): ?SubrentalItem
     {
         $stmt = $this->pdo->prepare('SELECT * FROM subrental_items WHERE id = :id');

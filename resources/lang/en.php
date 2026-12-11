@@ -3209,6 +3209,7 @@ return [
 
     // Subrentals (migration 199)
     'nav.subrentals' => 'Subrentals',
+    'nav.overbookings' => 'Overbookings',
     'subrentals.article.no_own_stock' => 'No own stock: this article is subrented, inventory numbers are optional.',
     'subrentals.availability.foreign_hint' => 'incl. {count} subrented',
     'subrentals.availability.legend' => 'Blue outline: includes subrented material',

@@ -548,6 +548,32 @@ final class ArticleController
         }
     }
 
+    /**
+     * Amortisation box (migration 204): administrators only, not for bundles.
+     *
+     * @return array{profitability: ?\App\Application\Costing\Profitability\ArticleProfitability, profitabilityToday: ?\DateTimeImmutable, profitabilityPeriodLabel: string}
+     */
+    private function profitabilityBox(\App\Domain\Article\Article $article): array
+    {
+        $box = ['profitability' => null, 'profitabilityToday' => null, 'profitabilityPeriodLabel' => ''];
+        if ($article->isBundle || CurrentUser::get()?->isAdministrator() !== true) {
+            return $box;
+        }
+        try {
+            $report = $this->queries->ask(new \App\Application\Costing\Query\GetArticleProfitability(articleId: $article->id));
+        } catch (\Throwable $e) {
+            error_log('Article profitability failed: ' . $e->getMessage());
+
+            return $box;
+        }
+
+        return [
+            'profitability' => $report->find($article->id),
+            'profitabilityToday' => $report->today,
+            'profitabilityPeriodLabel' => 'seit ' . $report->from->format('d.m.Y'),
+        ];
+    }
+
     public function show(Request $request): void
     {
         $id = $request->param('id');
@@ -680,6 +706,7 @@ final class ArticleController
             'saleStockErrors' => [],
             'errors' => [],
             'old' => [],
+            ...$this->profitabilityBox($detail->article),
         ], activeNav: 'articles', title: t('articles.title') . ': ' . \App\Domain\Article\ArticleDisplayName::of($detail->article, $detail->manufacturer));
     }
 

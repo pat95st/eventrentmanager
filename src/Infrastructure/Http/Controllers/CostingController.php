@@ -62,6 +62,10 @@ final class CostingController
                 $request->input('default_hourly_rate', '') ?? '',
                 $request->input('default_daily_rate', '') ?? '',
                 $request->input('standard_hours_per_day', '') ?? '',
+                $request->input('profitability_months', '') ?? '',
+                $request->input('sell_threshold_percent', '') ?? '',
+                $request->input('buy_threshold_percent', '') ?? '',
+                $request->input('buy_payback_months', '') ?? '',
             ));
             Flash::success('Die Einstellungen der Auswertungen wurden gespeichert.');
             Response::redirect('/einstellungen/auswertungen');

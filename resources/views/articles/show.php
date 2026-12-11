@@ -1400,6 +1400,8 @@ $sectionClose = '</div></details>';
             <?php endif; ?>
         </div>
 
+        <?php require __DIR__ . '/_amortisation.php'; ?>
+
         <!-- Secondary sections: collapsed by default, opened state is remembered per browser -->
         <div class="space-y-2">
             <h2 class="px-1 pt-2 text-xs font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500"><?= e(t('articles.show.more_sections')) ?></h2>

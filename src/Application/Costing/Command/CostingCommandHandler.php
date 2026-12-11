@@ -71,10 +71,25 @@ final class CostingCommandHandler implements CommandHandlerInterface
         if (!is_numeric($hours) || (float) $hours <= 0 || (float) $hours > CostingSettings::MAX_HOURS_PER_DAY) {
             $errors['standard_hours_per_day'] = 'Bitte eine Stundenzahl zwischen 0,5 und 24 angeben.';
         }
+        $months = $this->wholeNumber($command->profitabilityMonths, 1, 120, 'profitability_months', 'Bitte einen Zeitraum zwischen 1 und 120 Monaten angeben.', $errors);
+        $payback = $this->wholeNumber($command->buyPaybackMonths, 1, 240, 'buy_payback_months', 'Bitte eine Anzahl zwischen 1 und 240 Monaten angeben.', $errors);
+        $sell = $this->percent($command->sellThresholdPercent, 'sell_threshold_percent', $errors);
+        $buy = $this->percent($command->buyThresholdPercent, 'buy_threshold_percent', $errors);
+        if ($sell !== null && $buy !== null && (float) $sell >= (float) $buy) {
+            $errors['buy_threshold_percent'] = 'Die Schwelle für Kaufkandidaten muss über der für Verkaufskandidaten liegen.';
+        }
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
-        $this->settings->save(new CostingSettings($hourly, $daily, number_format((float) $hours, 2, '.', '')));
+        $this->settings->save(new CostingSettings(
+            $hourly,
+            $daily,
+            number_format((float) $hours, 2, '.', ''),
+            (int) $months,
+            (string) $sell,
+            (string) $buy,
+            (int) $payback,
+        ));
 
         return null;
     }
@@ -213,4 +228,31 @@ final class CostingCommandHandler implements CommandHandlerInterface
             return null;
         }
     }
+
+    /** @param array<string, string> $errors */
+    private function wholeNumber(string $value, int $min, int $max, string $field, string $message, array &$errors): ?int
+    {
+        $value = trim($value);
+        if (!ctype_digit($value) || (int) $value < $min || (int) $value > $max) {
+            $errors[$field] = $message;
+
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    /** @param array<string, string> $errors */
+    private function percent(string $value, string $field, array &$errors): ?string
+    {
+        $value = str_replace(',', '.', trim($value));
+        if (!is_numeric($value) || (float) $value < 0 || (float) $value > 100) {
+            $errors[$field] = 'Bitte einen Wert zwischen 0 und 100 % angeben.';
+
+            return null;
+        }
+
+        return number_format((float) $value, 2, '.', '');
+    }
+
 }

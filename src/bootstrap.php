@@ -573,6 +573,9 @@ $articleChannelPublisherRegistry = new \App\Application\Article\Channel\ArticleC
     new \App\Application\Article\Channel\WhatsappChannelPublisher($whatsappBusinessSettingsRepository, $whatsappCatalogApiClient),
 ]);
 $legalSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingLegalSettingsRepository(new MariadbLegalSettingsRepository($pdo), $pdo, $auditLogger);
+// Migration 205: immutable versions of the rental terms.
+$rentalTermsVersionRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalTermsVersionRepository($pdo);
+$rentalTermsVersioning = new \App\Application\Settings\RentalTermsVersioning($rentalTermsVersionRepository);
 $offerPdfSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingOfferPdfSettingsRepository(new MariadbOfferPdfSettingsRepository($pdo), $pdo, $auditLogger);
 $pdfDesignSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingPdfDesignSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbPdfDesignSettingsRepository($pdo), $pdo, $auditLogger);
 $pdfLayoutSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbPdfLayoutSettingsRepository($pdo);
@@ -585,6 +588,12 @@ $labelPrinterRepository = new MariadbLabelPrinterRepository($pdo);
 $labelPrinterDrivers = new LabelPrinterDriverRegistry();
 $printerTransport = new TcpPrinterTransport();
 $offerRepository = new \App\Infrastructure\Persistence\Audit\AuditingOfferRepository(new MariadbOfferRepository($pdo), $pdo, $auditLogger);
+// Online offer acceptance (Migration 205)
+$offerAcceptanceSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOfferAcceptanceSettingsRepository($pdo);
+$offerAcceptanceTokenRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOfferAcceptanceTokenRepository($pdo);
+$offerCustomerResponseRepository = new \App\Infrastructure\Persistence\Pdo\MariadbOfferCustomerResponseRepository($pdo);
+$offerAcceptanceTokenIssuer = new \App\Application\Offer\OnlineAcceptance\OfferAcceptanceTokenIssuer($offerAcceptanceTokenRepository);
+$offerAcceptanceUrlBuilder = new \App\Application\Offer\OnlineAcceptance\OfferAcceptanceUrlBuilder($integrationBaseSettingsRepository);
 $invoiceRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceRepository(new MariadbInvoiceRepository($pdo), $auditLogger);
 
 // Damages (migration 192), see App\Domain\Damage\Damage.
@@ -1036,7 +1045,7 @@ $commandBus->register(\App\Application\Rental\Command\DeleteRentalItem::class, n
 $commandBus->register(\App\Application\Rental\Command\RemoveRentalSetBooking::class, new \App\Application\Rental\Command\RemoveRentalSetBookingHandler($rentalSetBookingRepository, $rentalSetPlanner));
 $commandBus->register(\App\Application\Rental\Command\RemoveRentalBundle::class, new \App\Application\Rental\Command\RemoveRentalBundleHandler($rentalBundleRepository, $rentalBundlePlanner));
 $commandBus->register(\App\Application\Rental\Command\IssueRentalItem::class, new IssueRentalItemHandler($rentalIssuedItemRepository, $rentalItemRepository, $rentalRepository, $inventoryNumberRepository, $articleAccessoryRepository, $articlePreIssueCheckRepository, $saleRepository, $customerRepository, $rentalInspectionGate, $damageIssueGate, $depositIssueGate));
-$commandBus->register(\App\Application\Rental\Command\SignRentalTerms::class, new \App\Application\Rental\Command\SignRentalTermsHandler($rentalRepository, $fileStorage));
+$commandBus->register(\App\Application\Rental\Command\SignRentalTerms::class, new \App\Application\Rental\Command\SignRentalTermsHandler($rentalRepository, $fileStorage, $legalSettingsRepository, $rentalTermsVersioning));
 $commandBus->register(\App\Application\Rental\Command\ConfirmCustomerIdChecked::class, new \App\Application\Rental\Command\ConfirmCustomerIdCheckedHandler($customerRepository));
 
 // Route planning (migration 178)
@@ -1256,7 +1265,7 @@ foreach (['SetArticleDryHirePrice', 'SetCustomerDryHire', 'SaveDryHireTiers', 'S
     $commandBus->register('App\\Application\\DryHire\\Command\\' . $dhCommand, $dryHireHandler);
 }
 $commandBus->register(\App\Application\Settings\Command\UpdateCompanySettings::class, new UpdateCompanySettingsHandler($companySettingsRepository));
-$commandBus->register(\App\Application\Settings\Command\UpdateLegalSettings::class, new UpdateLegalSettingsHandler($legalSettingsRepository));
+$commandBus->register(\App\Application\Settings\Command\UpdateLegalSettings::class, new UpdateLegalSettingsHandler($legalSettingsRepository, $rentalTermsVersioning));
 $htmlSanitizer = new HtmlSanitizer();
 $commandBus->register(\App\Application\CaseItem\Command\UpdateCaseInventoryNotice::class, new \App\Application\CaseItem\Command\UpdateCaseInventoryNoticeHandler($caseInventoryNumberRepository, $htmlSanitizer));
 $commandBus->register(\App\Application\ClosingTextTemplate\Command\CreateClosingTextTemplate::class, new \App\Application\ClosingTextTemplate\Command\CreateClosingTextTemplateHandler($closingTextTemplateRepository, $closingTextTemplateFolderRepository, $htmlSanitizer));
@@ -1281,13 +1290,14 @@ $commandBus->register(\App\Application\Printing\Command\DeleteLabelPrinter::clas
 $commandBus->register(\App\Application\Printing\Command\SendTestPrint::class, new SendTestPrintHandler($labelPrinterRepository, $labelPrinterDrivers));
 $commandBus->register(\App\Application\Printing\Command\PrintInventoryNumberLabel::class, new PrintInventoryNumberLabelHandler($inventoryNumberRepository, $labelPrinterRepository, $labelPrinterDrivers, $printerTransport));
 
-$commandBus->register(\App\Application\Offer\Command\CreateOffer::class, new CreateOfferHandler($offerRepository, $customerRepository, $venueRepository, $articleRepository, $pricingSettingsRepository, $laborTimeArticleRepository, $inventoryNumberRepository, $saleRepository, $userRepository, $documentNumberSequence, $pdo, $htmlSanitizer, $rentalRepository, $customerContactRepository, $paymentMethodRepository, setPositions: $setPositionValidator));
+$commandBus->register(\App\Application\Offer\Command\CreateOffer::class, new CreateOfferHandler($offerRepository, $customerRepository, $venueRepository, $articleRepository, $pricingSettingsRepository, $laborTimeArticleRepository, $inventoryNumberRepository, $saleRepository, $userRepository, $documentNumberSequence, $pdo, $htmlSanitizer, $rentalRepository, $customerContactRepository, $paymentMethodRepository, setPositions: $setPositionValidator, acceptanceSettings: $offerAcceptanceSettingsRepository));
 $commandBus->register(\App\Application\Offer\Command\UpdateOffer::class, new UpdateOfferHandler($offerRepository, $customerRepository, $venueRepository, $articleRepository, $pricingSettingsRepository, $laborTimeArticleRepository, $inventoryNumberRepository, $saleRepository, $userRepository, $htmlSanitizer, $rentalRepository, $customerContactRepository, $paymentMethodRepository, setPositions: $setPositionValidator));
 $commandBus->register(\App\Application\Offer\Command\MarkOfferSent::class, new MarkOfferSentHandler($offerRepository));
 $commandBus->register(\App\Application\Offer\Command\MarkOfferAccepted::class, new MarkOfferAcceptedHandler($offerRepository));
 $commandBus->register(\App\Application\Offer\Command\MarkOfferDeclined::class, new MarkOfferDeclinedHandler($offerRepository));
 $commandBus->register(\App\Application\Offer\Command\DeleteOffer::class, new DeleteOfferHandler($offerRepository));
-$commandBus->register(\App\Application\Offer\Command\ConvertOfferToRental::class, new ConvertOfferToRentalHandler($offerRepository, $rentalRepository, $rentalItemRepository, $inventoryNumberRepository, $articleRepository, $rentalBundlePlanner, setPlanner: $rentalSetPlanner, articleSets: $articleSetRepository, schedule: $rentalScheduleRules, vehicleSettings: $vehicleSettingsRepository));
+$convertOfferToRentalHandler = new ConvertOfferToRentalHandler($offerRepository, $rentalRepository, $rentalItemRepository, $inventoryNumberRepository, $articleRepository, $rentalBundlePlanner, setPlanner: $rentalSetPlanner, articleSets: $articleSetRepository, schedule: $rentalScheduleRules, vehicleSettings: $vehicleSettingsRepository);
+$commandBus->register(\App\Application\Offer\Command\ConvertOfferToRental::class, $convertOfferToRentalHandler);
 $offerPdfGenerator = new OfferPdfGenerator($fileStorage, $richTextPdfRenderer, $documentFooter, $pdfAmountFormatter, introTexts: $documentIntroTextRenderer);
 $orderConfirmationRepository = new \App\Infrastructure\Persistence\Audit\AuditingOrderConfirmationRepository(new \App\Infrastructure\Persistence\Pdo\MariadbOrderConfirmationRepository($pdo), $pdo, $auditLogger);
 $documentTravelCostService = new \App\Application\TravelCost\DocumentTravelCostService($travelCostSectionRepository, $tourTravelCostCalculator, $offerRepository, $orderConfirmationRepository, $invoiceRepository, $rentalRepository, $plannedTripService, new \App\Application\TravelCost\ActualTravelCostCalculator($logbookEntryRepository, $vehicleRepository, $vehicleSettingsRepository), $vehicleSettingsRepository);
@@ -1304,6 +1314,8 @@ $commandBus->register(\App\Application\Offer\Command\EmailOfferPdf::class, new E
     $mailer,
     $emailTemplateRenderer,
     $documentStoragePusher,
+    $offerAcceptanceTokenIssuer,
+    $offerAcceptanceUrlBuilder,
 ));
 
 // --- Auftragsbestätigungen (Order Confirmations) -----------------------
@@ -1321,13 +1333,14 @@ $commandBus->register(\App\Application\OrderConfirmation\Command\CreateOrderConf
     $paymentMethodRepository,
     setPositions: $setPositionValidator,
 ));
-$commandBus->register(\App\Application\OrderConfirmation\Command\CreateOrderConfirmationFromOffer::class, new \App\Application\OrderConfirmation\Command\CreateOrderConfirmationFromOfferHandler(
+$createOrderConfirmationFromOfferHandler = new \App\Application\OrderConfirmation\Command\CreateOrderConfirmationFromOfferHandler(
     $offerRepository,
     $orderConfirmationRepository,
     $documentNumberSequence,
     $pdo,
     $documentTravelCostService,
-));
+);
+$commandBus->register(\App\Application\OrderConfirmation\Command\CreateOrderConfirmationFromOffer::class, $createOrderConfirmationFromOfferHandler);
 $commandBus->register(\App\Application\OrderConfirmation\Command\UpdateOrderConfirmation::class, new \App\Application\OrderConfirmation\Command\UpdateOrderConfirmationHandler(
     $orderConfirmationRepository,
     $customerRepository,
@@ -1344,8 +1357,42 @@ $commandBus->register(\App\Application\OrderConfirmation\Command\DeleteOrderConf
 $commandBus->register(\App\Application\OrderConfirmation\Command\MarkOrderConfirmationSent::class, new \App\Application\OrderConfirmation\Command\MarkOrderConfirmationSentHandler($orderConfirmationRepository));
 $commandBus->register(\App\Application\OrderConfirmation\Command\MarkOrderConfirmationConfirmed::class, new \App\Application\OrderConfirmation\Command\MarkOrderConfirmationConfirmedHandler($orderConfirmationRepository));
 $commandBus->register(\App\Application\OrderConfirmation\Command\MarkOrderConfirmationCancelled::class, new \App\Application\OrderConfirmation\Command\MarkOrderConfirmationCancelledHandler($orderConfirmationRepository));
-$queryBus->register(\App\Application\OrderConfirmation\Query\GetOrderConfirmation::class, new \App\Application\OrderConfirmation\Query\GetOrderConfirmationHandler($orderConfirmationRepository, $customerRepository, $articleRepository, $manufacturerRepository, $customerContactRepository, $paymentMethodRepository, $bundleComponentResolver, $invoiceSettingsRepository, setContents: $setContentsResolver, travelCosts: $travelCostSectionRepository));
+$getOrderConfirmationHandler = new \App\Application\OrderConfirmation\Query\GetOrderConfirmationHandler($orderConfirmationRepository, $customerRepository, $articleRepository, $manufacturerRepository, $customerContactRepository, $paymentMethodRepository, $bundleComponentResolver, $invoiceSettingsRepository, setContents: $setContentsResolver, travelCosts: $travelCostSectionRepository, laborTimeArticles: $laborTimeArticleRepository, users: $userRepository, inventoryNumbers: $inventoryNumberRepository);
+$queryBus->register(\App\Application\OrderConfirmation\Query\GetOrderConfirmation::class, $getOrderConfirmationHandler);
 $queryBus->register(\App\Application\OrderConfirmation\Query\ListOrderConfirmations::class, new \App\Application\OrderConfirmation\Query\ListOrderConfirmationsHandler($orderConfirmationRepository, $customerRepository));
+
+// --- Online offer acceptance (Migration 205) ----------------------------
+$offerResponseNotifier = new \App\Application\Offer\OnlineAcceptance\OfferResponseNotifier(
+    $getOfferHandler,
+    $getOrderConfirmationHandler,
+    $offerAcceptanceSettingsRepository,
+    $companySettingsRepository,
+    $pdfDesignSettingsRepository,
+    $pdfLayoutSettingsRepository,
+    $orderConfirmationPdfGenerator,
+    $mailer,
+    $emailTemplateRenderer,
+    $integrationBaseSettingsRepository,
+    $offerAcceptanceUrlBuilder,
+);
+$commandBus->register(\App\Application\Offer\OnlineAcceptance\AcceptOfferOnline::class, new \App\Application\Offer\OnlineAcceptance\AcceptOfferOnlineHandler(
+    $offerAcceptanceTokenRepository,
+    $offerRepository,
+    $getOfferHandler,
+    $offerCustomerResponseRepository,
+    $legalSettingsRepository,
+    $rentalTermsVersioning,
+    $orderConfirmationRepository,
+    $createOrderConfirmationFromOfferHandler,
+    $convertOfferToRentalHandler,
+    $pdo,
+    $offerResponseNotifier,
+));
+$commandBus->register(\App\Application\Offer\OnlineAcceptance\RespondToOfferOnline::class, new \App\Application\Offer\OnlineAcceptance\RespondToOfferOnlineHandler($offerAcceptanceTokenRepository, $offerRepository, $offerCustomerResponseRepository, $offerResponseNotifier));
+$commandBus->register(\App\Application\Offer\OnlineAcceptance\SetOfferOnlineAcceptance::class, new \App\Application\Offer\OnlineAcceptance\SetOfferOnlineAcceptanceHandler($offerRepository));
+$commandBus->register(\App\Application\Offer\OnlineAcceptance\UpdateOfferAcceptanceSettings::class, new \App\Application\Offer\OnlineAcceptance\UpdateOfferAcceptanceSettingsHandler($offerAcceptanceSettingsRepository));
+$queryBus->register(\App\Application\Offer\OnlineAcceptance\GetOfferAcceptancePage::class, new \App\Application\Offer\OnlineAcceptance\GetOfferAcceptancePageHandler($offerAcceptanceTokenRepository, $getOfferHandler, $offerCustomerResponseRepository, $rentalTermsVersionRepository, $orderConfirmationRepository, $companySettingsRepository));
+$queryBus->register(\App\Application\Offer\OnlineAcceptance\GetOfferOnlineAcceptanceStatus::class, new \App\Application\Offer\OnlineAcceptance\GetOfferOnlineAcceptanceStatusHandler($offerRepository, $offerAcceptanceTokenIssuer, $offerAcceptanceUrlBuilder, $offerCustomerResponseRepository, $rentalTermsVersionRepository));
 
 // --- Rechnungen (Invoices) --------------------------------------------
 $commandBus->register(\App\Application\Invoice\Command\CreateInvoice::class, new CreateInvoiceHandler($invoiceRepository, $customerRepository, $venueRepository, $articleRepository, $pricingSettingsRepository, $laborTimeArticleRepository, $userRepository, $htmlSanitizer, $rentalRepository, $customerContactRepository, $paymentMethodRepository, $bankAccountRepository, setPositions: $setPositionValidator));
@@ -2162,6 +2209,8 @@ $queryBus->register(\App\Application\Rental\Query\GetRentalCustomerChecklist::cl
     $manufacturerRepository,
 ));
 $customerChecklistController = new \App\Infrastructure\Http\Controllers\CustomerChecklistController($queryBus, $commandBus);
+$offerAcceptanceController = new \App\Infrastructure\Http\Controllers\OfferAcceptanceController($queryBus, $commandBus, $offerPdfGenerator, $orderConfirmationPdfGenerator);
+$offerOnlineAcceptanceController = new \App\Infrastructure\Http\Controllers\OfferOnlineAcceptanceController($commandBus, $offerRepository, $offerAcceptanceTokenIssuer, $offerAcceptanceSettingsRepository);
 
 // --- Backup-Export/-Import -----------------------------------------------
 $commandBus->register(\App\Application\Backup\Command\ExportBackup::class, new \App\Application\Backup\Command\ExportBackupHandler($backupArchiveBuilder));
@@ -2324,7 +2373,7 @@ $cardDavAuthGuard = new \App\Infrastructure\Http\Auth\CardDavAuthGuard($userRepo
 $cardDavController = new \App\Infrastructure\Http\CardDav\CardDavController($cardDavAuthGuard, $queryBus);
 $publicProductController = new \App\Infrastructure\Http\Controllers\PublicProductController($queryBus, $fileStorage);
 $emailTemplateSettingsController = new EmailTemplateSettingsController($commandBus, $queryBus, $emailTemplateRepository);
-$legalSettingsController = new LegalSettingsController($commandBus, $queryBus);
+$legalSettingsController = new LegalSettingsController($commandBus, $queryBus, $rentalTermsVersionRepository);
 $offerPdfTemplateSettingsController = new OfferPdfTemplateSettingsController($commandBus, $queryBus);
 $pdfDesignSettingsController = new \App\Infrastructure\Http\Controllers\PdfDesignSettingsController($commandBus, $queryBus);
 $pdfLayoutSettingsController = new \App\Infrastructure\Http\Controllers\PdfLayoutSettingsController($commandBus, $queryBus, $documentFooterSettingsRepository, $documentFooter);
@@ -3125,6 +3174,11 @@ $router->get('/angebote/{id}/angebot.pdf', $auth->guard(Permission::AusgabeRueck
 $router->post('/angebote/{id}/email', $auth->guard(Permission::AusgabeRuecknahme, [$offerController, 'emailPdf']));
 $router->post('/angebote/{id}/rechnung-erstellen', $auth->guard(Permission::AusgabeRuecknahme, [$offerController, 'createInvoice']));
 $router->post('/angebote/{id}/auftragsbestaetigung-erstellen', $auth->guard(Permission::AusgabeRuecknahme, [$orderConfirmationController, 'createFromOffer']));
+// Online offer acceptance (Migration 205)
+$router->post('/angebote/{id}/online-annahme/link', $auth->guard(Permission::AusgabeRuecknahme, [$offerOnlineAcceptanceController, 'createLink']));
+$router->post('/angebote/{id}/online-annahme/link/erneuern', $auth->guard(Permission::AusgabeRuecknahme, [$offerOnlineAcceptanceController, 'regenerateLink']));
+$router->post('/angebote/{id}/online-annahme/aktivieren', $auth->guard(Permission::AusgabeRuecknahme, [$offerOnlineAcceptanceController, 'enable']));
+$router->post('/angebote/{id}/online-annahme/deaktivieren', $auth->guard(Permission::AusgabeRuecknahme, [$offerOnlineAcceptanceController, 'disable']));
 
 $router->get('/auftragsbestaetigungen', $auth->guard(Permission::AusgabeRuecknahme, [$orderConfirmationController, 'index']));
 $router->get('/auftragsbestaetigungen/neu', $auth->guard(Permission::AusgabeRuecknahme, [$orderConfirmationController, 'create']));
@@ -3441,6 +3495,15 @@ $router->post('/api/payments/sumup/deposit-webhook', [$depositPaymentController,
 $router->get('/kundencheckliste/{token}', [$customerChecklistController, 'show']);
 $router->post('/kundencheckliste/{token}/{item}', [$customerChecklistController, 'toggle']);
 
+// Öffentlich (kein Login): Online-Annahme von Angeboten (Migration 205), siehe OfferAcceptanceController.
+$router->get('/angebot/{token}', [$offerAcceptanceController, 'show']);
+$router->get('/angebot/{token}/angebot.pdf', [$offerAcceptanceController, 'offerPdf']);
+$router->get('/angebot/{token}/auftragsbestaetigung.pdf', [$offerAcceptanceController, 'orderConfirmationPdf']);
+$router->get('/angebot/{token}/vermietbedingungen', [$offerAcceptanceController, 'terms']);
+$router->post('/angebot/{token}/annehmen', [$offerAcceptanceController, 'accept']);
+$router->post('/angebot/{token}/ablehnen', [$offerAcceptanceController, 'decline']);
+$router->post('/angebot/{token}/aenderung', [$offerAcceptanceController, 'requestChange']);
+
 // Minutenprogramm-Freigabe-Links: öffentlich, unangemeldet erreichbar (siehe MinuteProgramShareController).
 $router->get('/minutenprogramm/freigabe/{token}', [$minuteProgramShareController, 'show']);
 $router->get('/minutenprogramm/freigabe/{token}/vollbild', [$minuteProgramShareController, 'fullscreen']);
@@ -3483,6 +3546,8 @@ foreach (['/api/display/v1/state', '/api/display/v1/delay', '/api/display/v1/ite
 
 $router->get('/einstellungen/rechtliches', $auth->guard(Permission::Administration, [$legalSettingsController, 'edit']));
 $router->post('/einstellungen/rechtliches', $auth->guard(Permission::Administration, [$legalSettingsController, 'update']));
+$router->get('/einstellungen/online-annahme', $auth->guard(Permission::Administration, [$offerOnlineAcceptanceController, 'editSettings']));
+$router->post('/einstellungen/online-annahme', $auth->guard(Permission::Administration, [$offerOnlineAcceptanceController, 'updateSettings']));
 
 // Angebotsvorlage (PDF-Einleitungs-/Schlusstext, nur Administration).
 $router->get('/einstellungen/angebotsvorlage', $auth->guard(Permission::Administration, [$offerPdfTemplateSettingsController, 'edit']));

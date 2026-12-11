@@ -48,6 +48,8 @@ final class AuditingOrderConfirmationRepository implements OrderConfirmationRepo
                 'items' => ['table' => 'order_confirmation_items', 'fk' => 'order_confirmation_id', 'order' => 'sort_order, id', 'ignore' => ['id']],
                 'free_text_items' => ['table' => 'order_confirmation_free_text_items', 'fk' => 'order_confirmation_id', 'order' => 'sort_order, id', 'ignore' => ['id']],
                 'section_texts' => ['table' => 'order_confirmation_section_texts', 'fk' => 'order_confirmation_id', 'order' => 'sort_order, id', 'ignore' => ['id']],
+                'labor_items' => ['table' => 'order_confirmation_labor_items', 'fk' => 'order_confirmation_id', 'order' => 'sort_order, id', 'ignore' => ['id']],
+                'sale_items' => ['table' => 'order_confirmation_sale_items', 'fk' => 'order_confirmation_id', 'order' => 'sort_order, id', 'ignore' => ['id']],
             ],
             transitions: [
                 ['order_confirmation_number', null, AuditAction::FINALIZED],
@@ -147,5 +149,30 @@ final class AuditingOrderConfirmationRepository implements OrderConfirmationRepo
     public function findSourceOfferIds(): array
     {
         return $this->inner->findSourceOfferIds();
+    }
+
+    public function findLaborItemsByOrderConfirmation(string $orderConfirmationId): array
+    {
+        return $this->inner->findLaborItemsByOrderConfirmation($orderConfirmationId);
+    }
+
+    public function replaceLaborItems(string $orderConfirmationId, array $items): void
+    {
+        $this->table->saveChildren('labor_items', $orderConfirmationId, fn () => $this->inner->replaceLaborItems($orderConfirmationId, $items));
+    }
+
+    public function findSaleItemsByOrderConfirmation(string $orderConfirmationId): array
+    {
+        return $this->inner->findSaleItemsByOrderConfirmation($orderConfirmationId);
+    }
+
+    public function replaceSaleItems(string $orderConfirmationId, array $items): void
+    {
+        $this->table->saveChildren('sale_items', $orderConfirmationId, fn () => $this->inner->replaceSaleItems($orderConfirmationId, $items));
+    }
+
+    public function findBySourceOfferId(string $offerId): array
+    {
+        return $this->inner->findBySourceOfferId($offerId);
     }
 }

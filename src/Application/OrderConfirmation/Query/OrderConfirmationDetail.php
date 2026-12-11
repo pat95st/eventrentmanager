@@ -45,6 +45,11 @@ final class OrderConfirmationDetail
         public readonly ?string $vatRatePercent = null,
         // Travel costs of a tour (migration 182), null = none.
         public readonly ?\App\Domain\TravelCost\TravelCostSection $travelCosts = null,
+        // Labor time and sale positions copied from the offer (Migration 205).
+        /** @var OrderConfirmationLaborItemWithArticle[] */
+        public readonly array $laborItems = [],
+        /** @var OrderConfirmationSaleItemWithArticle[] */
+        public readonly array $saleItems = [],
     ) {
     }
 
@@ -76,6 +81,18 @@ final class OrderConfirmationDetail
         return $total;
     }
 
+    /** Sum of all labor time positions (after the discount, see totals()). */
+    public function laborTimeTotal(): float
+    {
+        return array_sum(array_map(static fn (OrderConfirmationLaborItemWithArticle $entry) => $entry->lineTotal(), $this->laborItems));
+    }
+
+    /** Sum of all sale positions (after the discount, see totals()). */
+    public function saleTotal(): float
+    {
+        return array_sum(array_map(static fn (OrderConfirmationSaleItemWithArticle $entry) => $entry->lineTotal(), $this->saleItems));
+    }
+
     /**
      * Vollständige Summenberechnung, siehe App\Domain\Pricing\
      * DocumentTotals. Eine Auftragsbestätigung kennt (wie ein Angebot) kein
@@ -91,7 +108,7 @@ final class OrderConfirmationDetail
             accessoryFlatRatePercent: $this->orderConfirmation->accessoryFlatRatePercent,
             discountType: $this->orderConfirmation->discountType,
             discountValue: $this->orderConfirmation->discountValue,
-            laborTimeTotal: 0.0, // Auftragsbestätigungen kennen keine Arbeitszeit-Positionen
+            laborTimeTotal: $this->laborTimeTotal(),
             isSmallBusiness: $this->isSmallBusiness ?? true,
             vatRatePercent: $this->vatRatePercent ?? '0',
             // Freitext-Posten gehören wie bei Angebot/Rechnung zur Basis für
@@ -101,6 +118,7 @@ final class OrderConfirmationDetail
             // Live-Summe im Formular.
             freeTextTotal: $this->freeTextTotal(),
             travelCostTotal: $this->travelCostTotal(),
+            saleTotal: $this->saleTotal(),
         );
     }
 

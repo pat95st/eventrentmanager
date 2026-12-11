@@ -21,10 +21,10 @@ use Throwable;
 
 /**
  * Übernimmt die Kopfdaten (Kunde, Veranstaltungsort, Zeitraum, Zubehör-
- * pauschale/Kombirabatt) und regulären Mietpositionen eines bestehenden
- * Angebots 1:1 in eine neue Auftragsbestätigung — Arbeitszeit- und
- * Verkaufspositionen werden NICHT übernommen (OrderConfirmation kennt sie
- * nicht, siehe Klassen-Doc). $sourceOfferId dokumentiert die Herkunft, ohne
+ * pauschale/Kombirabatt) und alle Positionen eines bestehenden Angebots 1:1
+ * in eine neue Auftragsbestätigung. Since migration 205 labor time and sale
+ * positions are copied as well, so the order confirmation confirms the same
+ * total as the offer. $sourceOfferId dokumentiert die Herkunft, ohne
  * das Angebot selbst zu verändern (anders als
  * CreateInvoiceFromOfferHandler, das Verkaufspositionen als abgerechnet
  * markiert — hier gibt es keine vergleichbare Gegenbuchung).
@@ -65,7 +65,7 @@ final class CreateOrderConfirmationFromOfferHandler implements CommandHandlerInt
                 venueId: $offer->venueId,
                 startDate: $offer->startDate,
                 endDate: $offer->endDate,
-                status: OrderConfirmationStatus::Draft,
+                status: $command->status,
                 note: $offer->note,
                 sourceOfferId: $offer->id,
                 createdAt: $now,
@@ -118,6 +118,37 @@ final class CreateOrderConfirmationFromOfferHandler implements CommandHandlerInt
                 setUpgradeId: $item->setUpgradeId,
             ),
             $this->offers->findFreeTextItemsByOffer($offer->id),
+        ));
+        // Labor time and sale positions (Migration 205).
+        $laborItems = $this->offers->findLaborItemsByOffer($offer->id);
+        $saleItems = $this->offers->findSaleItemsByOffer($offer->id);
+        $this->orderConfirmations->replaceLaborItems($orderConfirmation->id, array_map(
+            static fn ($item, $index) => new \App\Domain\OrderConfirmation\OrderConfirmationLaborItem(
+                id: Uuid::v4(),
+                orderConfirmationId: $orderConfirmation->id,
+                laborTimeArticleId: $item->laborTimeArticleId,
+                userId: $item->userId,
+                hours: $item->hours,
+                unitRatePerHour: $item->unitRatePerHour,
+                billingUnit: $item->billingUnit,
+                sortOrder: $index,
+            ),
+            $laborItems,
+            array_keys($laborItems),
+        ));
+        $this->orderConfirmations->replaceSaleItems($orderConfirmation->id, array_map(
+            static fn ($item, $index) => new \App\Domain\OrderConfirmation\OrderConfirmationSaleItem(
+                id: Uuid::v4(),
+                orderConfirmationId: $orderConfirmation->id,
+                articleId: $item->articleId,
+                inventoryNumberId: $item->inventoryNumberId,
+                quantity: $item->quantity,
+                unitPrice: $item->unitPrice,
+                lineNote: $item->lineNote,
+                sortOrder: $index,
+            ),
+            $saleItems,
+            array_keys($saleItems),
         ));
         $this->travelCosts?->copy(\App\Domain\TravelCost\TravelCostDocumentType::Offer, $offer->id, \App\Domain\TravelCost\TravelCostDocumentType::OrderConfirmation, $orderConfirmation->id);
 

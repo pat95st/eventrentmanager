@@ -716,6 +716,7 @@ Rental:
     - "route_profile"
     - "travel_costs_enabled"
     - "travel_costs_mode"
+    - "terms_version_id"
   properties:
     id:
       type: "string"
@@ -784,6 +785,9 @@ Rental:
       type: "boolean"
     travel_costs_mode:
       type: "string"
+    terms_version_id:
+      type: "string"
+      nullable: true
 RentalItem:
   type: "object"
   description: "Scheduled item of an event"
@@ -933,6 +937,7 @@ Offer:
     - "source_rental_id"
     - "contact_id"
     - "payment_method_id"
+    - "online_acceptance_enabled"
   properties:
     id:
       type: "string"
@@ -1002,6 +1007,8 @@ Offer:
     payment_method_id:
       type: "string"
       nullable: true
+    online_acceptance_enabled:
+      type: "boolean"
 OrderConfirmation:
   type: "object"
   description: "Order confirmation"

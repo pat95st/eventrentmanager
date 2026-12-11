@@ -165,11 +165,11 @@ final class GetRevenueForecastHandler implements QueryHandlerInterface
             accessoryFlatRatePercent: $orderConfirmation->accessoryFlatRatePercent,
             discountType: $orderConfirmation->discountType,
             discountValue: $orderConfirmation->discountValue,
-            // Auftragsbestätigungen kennen weder Arbeitszeit-/Verkaufspositionen
-            // noch ein eigenes Steuerfeld (siehe Klassen-Doc).
-            laborTimeTotal: 0.0,
+            // Labor time and sale positions since migration 205; no own tax field.
+            laborTimeTotal: $this->sumLineTotals($this->orderConfirmations->findLaborItemsByOrderConfirmation($orderConfirmation->id)),
             isSmallBusiness: true,
             vatRatePercent: '0',
+            saleTotal: $this->sumLineTotals($this->orderConfirmations->findSaleItemsByOrderConfirmation($orderConfirmation->id)),
             freeTextTotal: $freeTextTotal,
             travelCostTotal: $this->travelCostTotal(\App\Domain\TravelCost\TravelCostDocumentType::OrderConfirmation, $orderConfirmation->id),
         );

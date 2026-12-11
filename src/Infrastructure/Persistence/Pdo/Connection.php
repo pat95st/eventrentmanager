@@ -24,7 +24,7 @@ final class Connection
 
         $dsn = "mysql:host={$host};port={$port};dbname={$database};charset={$charset}";
 
-        return new PDO($dsn, $user, $password, self::buildOptions($config));
+        return new NestingPdo($dsn, $user, $password, self::buildOptions($config));
     }
 
     /**

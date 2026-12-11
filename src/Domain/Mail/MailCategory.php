@@ -34,6 +34,9 @@ enum MailCategory: string
     case InspectionNotification = 'inspection_notification';
     case SubrentalOrder = 'subrental_order';
     case SubrentalReminder = 'subrental_reminder';
+    // Online offer acceptance (Migration 205)
+    case OrderConfirmationAccepted = 'order_confirmation_accepted';
+    case OfferCustomerResponse = 'offer_customer_response';
 
     public function label(): string
     {
@@ -58,6 +61,8 @@ enum MailCategory: string
             self::InspectionNotification => 'Prüfungen: nicht bestanden und Wochenübersicht',
             self::SubrentalOrder => 'Fremdanmietung: Bestellung an den Lieferanten',
             self::SubrentalReminder => 'Fremdanmietung: Rückgabe an den Lieferanten fällig',
+            self::OrderConfirmationAccepted => 'Auftragsbestätigung nach Online-Annahme',
+            self::OfferCustomerResponse => 'Intern: Rückmeldung eines Kunden zu einem Angebot',
         };
     }
 }

@@ -66,6 +66,8 @@ final class Rental
         public string $travelCostsMode = 'summary',
         // Migration 186: the default planned trips (events that are not tours) were created once.
         public bool $plannedTripsInitialized = false,
+        // Migration 205: rental terms version signed at issue (see RentalTermsVersion).
+        public ?string $termsVersionId = null,
     ) {
     }
 

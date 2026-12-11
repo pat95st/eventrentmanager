@@ -30,6 +30,10 @@ final class GetOrderConfirmationHandler implements QueryHandlerInterface
         private readonly ?InvoiceSettingsRepositoryInterface $invoiceSettings = null,
         private readonly ?\App\Application\ArticleSet\SetContentsResolver $setContents = null,
         private readonly ?\App\Domain\TravelCost\TravelCostSectionRepositoryInterface $travelCosts = null,
+        // Labor time and sale positions (Migration 205).
+        private readonly ?\App\Domain\LaborTime\LaborTimeArticleRepositoryInterface $laborTimeArticles = null,
+        private readonly ?\App\Domain\User\UserRepositoryInterface $users = null,
+        private readonly ?\App\Domain\InventoryNumber\InventoryNumberRepositoryInterface $inventoryNumbers = null,
     ) {
     }
 
@@ -70,8 +74,28 @@ final class GetOrderConfirmationHandler implements QueryHandlerInterface
         $freeTextItems = $this->orderConfirmations->findFreeTextItemsByOrderConfirmation($orderConfirmation->id);
         $sectionTexts = $this->orderConfirmations->findSectionTextsByOrderConfirmation($orderConfirmation->id);
 
+        $laborItems = [];
+        if ($this->laborTimeArticles !== null) {
+            foreach ($this->orderConfirmations->findLaborItemsByOrderConfirmation($orderConfirmation->id) as $laborItem) {
+                $laborTimeArticle = $this->laborTimeArticles->findById($laborItem->laborTimeArticleId);
+                if ($laborTimeArticle !== null) {
+                    $user = $laborItem->userId !== null ? $this->users?->findById($laborItem->userId) : null;
+                    $laborItems[] = new OrderConfirmationLaborItemWithArticle($laborItem, $laborTimeArticle, $user);
+                }
+            }
+        }
+
+        $saleItems = [];
+        foreach ($this->orderConfirmations->findSaleItemsByOrderConfirmation($orderConfirmation->id) as $saleItem) {
+            $article = $this->articles->findById($saleItem->articleId);
+            if ($article !== null) {
+                $inventoryNumber = $saleItem->inventoryNumberId !== null ? $this->inventoryNumbers?->findById($saleItem->inventoryNumberId) : null;
+                $saleItems[] = new OrderConfirmationSaleItemWithArticle($saleItem, $article, $inventoryNumber, $manufacturerFor($article->manufacturerId ?? ''));
+            }
+        }
+
         $taxSettings = $this->invoiceSettings?->get();
         $bundleComponents = $this->bundleResolver?->resolve(array_map(static fn ($entry) => $entry->article, $items)) ?? [];
-        return new OrderConfirmationDetail($orderConfirmation, $customer, $items, $freeTextItems, $sectionTexts, $contact, $paymentMethod, bundleComponents: $bundleComponents, setContents: $this->setContents?->resolve($freeTextItems) ?? [], isSmallBusiness: $taxSettings?->isSmallBusiness, vatRatePercent: $taxSettings?->vatRatePercent, travelCosts: $this->travelCosts?->findFor(\App\Domain\TravelCost\TravelCostDocumentType::OrderConfirmation, $orderConfirmation->id));
+        return new OrderConfirmationDetail($orderConfirmation, $customer, $items, $freeTextItems, $sectionTexts, $contact, $paymentMethod, bundleComponents: $bundleComponents, setContents: $this->setContents?->resolve($freeTextItems) ?? [], isSmallBusiness: $taxSettings?->isSmallBusiness, vatRatePercent: $taxSettings?->vatRatePercent, travelCosts: $this->travelCosts?->findFor(\App\Domain\TravelCost\TravelCostDocumentType::OrderConfirmation, $orderConfirmation->id), laborItems: $laborItems, saleItems: $saleItems);
     }
 }

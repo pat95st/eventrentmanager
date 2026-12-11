@@ -54,4 +54,23 @@ interface OrderConfirmationRepositoryInterface
      * @return string[]
      */
     public function findSourceOfferIds(): array;
+
+    /** @return OrderConfirmationLaborItem[] sorted by sortOrder (Migration 205) */
+    public function findLaborItemsByOrderConfirmation(string $orderConfirmationId): array;
+
+    /** @param OrderConfirmationLaborItem[] $items */
+    public function replaceLaborItems(string $orderConfirmationId, array $items): void;
+
+    /** @return OrderConfirmationSaleItem[] sorted by sortOrder (Migration 205) */
+    public function findSaleItemsByOrderConfirmation(string $orderConfirmationId): array;
+
+    /** @param OrderConfirmationSaleItem[] $items */
+    public function replaceSaleItems(string $orderConfirmationId, array $items): void;
+
+    /**
+     * Order confirmations created from the given offer (OrderConfirmation::$sourceOfferId), newest first.
+     *
+     * @return OrderConfirmation[]
+     */
+    public function findBySourceOfferId(string $offerId): array;
 }

@@ -155,6 +155,19 @@ final class OrderConfirmationPdfGenerator
 
             return $this->drawHeader($writer, $detail, null, null, null, $pageWidth, $pageHeight, $pageNumber, continuation: true, pdfDesignSettings: $pdfDesignSettings) - 20;
         };
+        // Labor time and sale positions copied from the offer (migration 205)
+        // as their own tables, like on the offer PDF.
+        $hasExtraTables = false;
+        $laborRows = $this->buildLaborRows($detail);
+        if ($laborRows !== []) {
+            $y = $this->drawTableSection($writer, $y, $pageWidth, 'Arbeitszeit', ['Leistung', 'Menge', 'Einzelpreis', 'Summe'], $laborRows, $travelPage, $pdfDesignSettings);
+            $hasExtraTables = true;
+        }
+        $saleRows = $this->buildSaleRows($detail);
+        if ($saleRows !== []) {
+            $y = $this->drawTableSection($writer, $y, $pageWidth, 'Verkaufspositionen', ['Artikel', 'Menge', 'Einzelpreis', 'Summe'], $saleRows, $travelPage, $pdfDesignSettings);
+            $hasExtraTables = true;
+        }
         $travelCostRows = $detail->travelCosts !== null
             ? TravelCostPdfRows::build($detail->travelCosts, $this->columnLayout()['article']['width'], self::TABLE_FONT_SIZE, fn (string $text, float $width, float $fontSize): array => $this->wrapText($text, $width, $fontSize), fn (float $amount): string => $this->formatAmount($amount))
             : [];
@@ -171,7 +184,7 @@ final class OrderConfirmationPdfGenerator
                 $y -= 4;
             }
         }
-        if ($travelCostRows !== []) {
+        if ($travelCostRows !== [] || $hasExtraTables) {
             if ($y - 80 < self::CONTENT_BOTTOM) {
                 $y = $travelPage();
             }
@@ -648,6 +661,53 @@ final class OrderConfirmationPdfGenerator
     }
 
     /** @return array{article: array{x: float, width: float}, quantity: array{x: float, width: float}, unitPrice: array{x: float, width: float}, lineTotal: array{x: float, width: float}} */
+    /** @return array<int, array{nameLines: string[], quantity: string, unitPrice: string, lineTotal: string, isSection: bool}> */
+    private function buildLaborRows(OrderConfirmationDetail $detail): array
+    {
+        $columns = $this->columnLayout();
+        $rows = [];
+        foreach ($detail->laborItems as $laborEntry) {
+            $name = $laborEntry->laborTimeArticle->name
+                . ($laborEntry->user !== null ? ' – ' . $laborEntry->user->displayName() : '');
+            $rows[] = [
+                'nameLines' => $this->wrapText($name, $columns['article']['width'], self::TABLE_FONT_SIZE),
+                'quantity' => number_format((float) $laborEntry->item->hours, 2, ',', '.') . ' ' . $laborEntry->item->billingUnit->shortLabel(),
+                'unitPrice' => $this->formatAmount((float) $laborEntry->item->unitRatePerHour),
+                'lineTotal' => $this->formatAmount($laborEntry->lineTotal()),
+                'isSection' => false,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /** @return array<int, array{nameLines: string[], quantity: string, unitPrice: string, lineTotal: string, isSection: bool}> */
+    private function buildSaleRows(OrderConfirmationDetail $detail): array
+    {
+        $columns = $this->columnLayout();
+        $rows = [];
+        foreach ($detail->saleItems as $saleEntry) {
+            $nameColumn = $this->articleRow()->nameColumn(
+                $saleEntry->article,
+                [$saleEntry->displayName()],
+                $columns['article']['width'],
+                self::TABLE_FONT_SIZE,
+                fn (string $text, float $width, float $fontSize): array => $this->wrapText($text, $width, $fontSize),
+            );
+            $rows[] = [
+                'nameLines' => $nameColumn['nameLines'],
+                'shortTextLines' => $nameColumn['shortTextLines'],
+                'image' => $nameColumn['image'],
+                'quantity' => (string) $saleEntry->item->quantity,
+                'unitPrice' => $this->formatAmount((float) $saleEntry->item->unitPrice),
+                'lineTotal' => $this->formatAmount($saleEntry->lineTotal()),
+                'isSection' => false,
+            ];
+        }
+
+        return $rows;
+    }
+
     private function columnLayout(): array
     {
         return [

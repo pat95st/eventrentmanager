@@ -22,6 +22,7 @@ return [
     'common.search' => 'Search',
     'common.route' => 'Route',
     'common.filter' => 'Filter',
+    'common.filter_active' => 'active',
     'common.actions' => 'Actions',
     'common.disabled' => 'Disabled',
     'common.status' => 'Status',

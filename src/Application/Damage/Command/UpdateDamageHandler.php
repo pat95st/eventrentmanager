@@ -55,6 +55,17 @@ final class UpdateDamageHandler implements CommandHandlerInterface
             }
         }
 
+        $deadline = $damage->accessoryReturnDeadline;
+        if ($command->accessoryReturnDeadline !== null && $damage->isAccessoryDamage()) {
+            $deadlineRaw = trim($command->accessoryReturnDeadline);
+            $parsed = $deadlineRaw === '' ? null : \DateTimeImmutable::createFromFormat('!Y-m-d', $deadlineRaw);
+            if ($parsed === false) {
+                $errors['accessory_return_deadline'] = 'Bitte ein gültiges Datum für die Nachlieferfrist angeben.';
+            } else {
+                $deadline = $parsed;
+            }
+        }
+
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
@@ -67,6 +78,7 @@ final class UpdateDamageHandler implements CommandHandlerInterface
         $damage->estimatedAmount = $estimated;
         $damage->finalAmount = $final;
         $damage->blocksUnit = $damage->inventoryNumberId !== null && $command->blocksUnit;
+        $damage->accessoryReturnDeadline = $deadline;
         $damage->updatedAt = new DateTimeImmutable();
         $this->damages->save($damage);
 

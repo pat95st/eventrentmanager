@@ -464,6 +464,9 @@ return [
     'articles.show.accessories_none' => 'No accessories yet.',
     'articles.show.accessory_quantity' => 'Quantity',
     'articles.show.accessory_description' => 'Name',
+    'articles.show.accessory_replacement_value' => 'Replacement value per piece (€)',
+    'articles.show.accessory_replacement_value_short' => 'replacement value {amount}/piece',
+    'articles.show.accessory_replacement_value_hint' => 'Suggested as the amount when pieces are missing at return.',
     'articles.show.confirm_delete_accessory' => 'Delete this accessory?',
 
     'articles.show.pre_issue_checks_title' => 'Pre-Issue Checks',

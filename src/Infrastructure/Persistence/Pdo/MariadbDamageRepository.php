@@ -19,6 +19,7 @@ final class MariadbDamageRepository implements DamageRepositoryInterface
         'title', 'description', 'status', 'liability', 'is_total_loss', 'estimated_amount', 'final_amount',
         'blocks_unit', 'rma_id', 'invoice_id', 'reported_by_user_id', 'reported_by_name', 'reported_at',
         'discard_reason', 'updated_at',
+        'accessory_id', 'accessory_description', 'accessory_quantity', 'accessory_unit_value', 'accessory_return_deadline',
     ];
 
     public function __construct(private readonly PDO $pdo)
@@ -57,6 +58,11 @@ final class MariadbDamageRepository implements DamageRepositoryInterface
             'reported_at' => $damage->reportedAt->format('Y-m-d H:i:s'),
             'discard_reason' => $damage->discardReason,
             'updated_at' => $damage->updatedAt->format('Y-m-d H:i:s'),
+            'accessory_id' => $damage->accessoryId,
+            'accessory_description' => $damage->accessoryDescription,
+            'accessory_quantity' => $damage->accessoryQuantity,
+            'accessory_unit_value' => $damage->accessoryUnitValue,
+            'accessory_return_deadline' => $damage->accessoryReturnDeadline?->format('Y-m-d'),
         ]);
     }
 
@@ -77,6 +83,11 @@ final class MariadbDamageRepository implements DamageRepositoryInterface
     public function findByInventoryNumber(string $inventoryNumberId): array
     {
         return $this->findBy('inventory_number_id', $inventoryNumberId);
+    }
+
+    public function findByIssuedItem(string $issuedItemId): array
+    {
+        return $this->findBy('issued_item_id', $issuedItemId);
     }
 
     public function findByInvoice(string $invoiceId): array
@@ -139,13 +150,17 @@ final class MariadbDamageRepository implements DamageRepositoryInterface
             $conditions[] = 'd.status = :status';
             $params['status'] = $filter->status->value;
         } elseif ($filter->openOnly) {
-            $conditions[] = "d.status IN ('gemeldet', 'bewertet', 'abgerechnet')";
+            $conditions[] = "d.status IN ('vorlaeufig', 'gemeldet', 'bewertet', 'abgerechnet')";
         }
         foreach (['liability' => $filter->liability?->value, 'customer_id' => $filter->customerId, 'article_id' => $filter->articleId, 'rental_id' => $filter->rentalId, 'inventory_number_id' => $filter->inventoryNumberId] as $column => $value) {
             if ($value !== null && $value !== '') {
                 $conditions[] = "d.$column = :$column";
                 $params[$column] = $value;
             }
+        }
+        if ($filter->returnOverdueOn !== null) {
+            $conditions[] = "d.status = 'vorlaeufig' AND d.accessory_return_deadline IS NOT NULL AND d.accessory_return_deadline < :overdue_on";
+            $params['overdue_on'] = $filter->returnOverdueOn->format('Y-m-d');
         }
         $term = trim((string) $filter->searchTerm);
         if ($term !== '') {
@@ -188,6 +203,11 @@ final class MariadbDamageRepository implements DamageRepositoryInterface
             discardReason: $row['discard_reason'] !== null ? (string) $row['discard_reason'] : null,
             createdAt: new DateTimeImmutable((string) $row['created_at']),
             updatedAt: new DateTimeImmutable((string) $row['updated_at']),
+            accessoryId: $row['accessory_id'] !== null ? (string) $row['accessory_id'] : null,
+            accessoryDescription: $row['accessory_description'] !== null ? (string) $row['accessory_description'] : null,
+            accessoryQuantity: $row['accessory_quantity'] !== null ? (int) $row['accessory_quantity'] : null,
+            accessoryUnitValue: $row['accessory_unit_value'] !== null ? (string) $row['accessory_unit_value'] : null,
+            accessoryReturnDeadline: $row['accessory_return_deadline'] !== null ? new DateTimeImmutable((string) $row['accessory_return_deadline']) : null,
         );
     }
 }

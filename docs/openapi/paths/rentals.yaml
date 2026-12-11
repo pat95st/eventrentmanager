@@ -565,6 +565,7 @@
     description: |
       Records the return of an issued unit (Rückgabe-Checkliste) with the result of the function test. A failed function test reports
       a damage (status `gemeldet`, see `/damages`) and opens an RMA for the unit (unless `create_rma` is `false`).
+      Missing accessories are given in `accessories` and become damages with the replacement value, provisional by default.
 
       Units with hour counters (routine maintenance) take the readings in `counter_readings`; counters marked "required on return"
       must be given. A reading lower than the last one needs `reset: true`; more hours than passed since the issue need
@@ -615,6 +616,43 @@
                 type: boolean
                 default: false
                 description: Accept readings with more hours than passed since the issue.
+              accessories:
+                type: array
+                description: |
+                  Returned pieces per accessory line of the article (see the `accessories` of the event items). Lines that are
+                  not listed count as complete. For every line with missing pieces a damage is created with the replacement
+                  value (missing pieces × value per piece).
+                items:
+                  type: object
+                  required:
+                  - accessory_id
+                  - returned
+                  properties:
+                    accessory_id:
+                      type: string
+                    returned:
+                      type: integer
+                      minimum: 0
+                      description: Pieces returned, at most the quantity of the accessory line.
+                    replacement_value:
+                      type: string
+                      description: Replacement value per piece (e.g. `12.50`), overrides the value of the accessory line.
+              accessories_provisional:
+                type: boolean
+                default: true
+                description: |
+                  The accessory damages are provisional (status `vorlaeufig`): the customer may still bring the pieces until
+                  the deadline from the damage settings. Provisional damages are not billable until they are confirmed.
+              accessories_block_unit:
+                type: boolean
+                default: false
+                description: Block the unit for rentals while an accessory damage is open.
+              accessories_rma_kind:
+                type: string
+                enum:
+                - eigenreparatur
+                - extern
+                description: Also open one RMA for the unit (e.g. to replace the accessory). Omitted = no RMA.
     responses:
       '200':
         description: Success.
@@ -636,6 +674,11 @@
                         type: string
                         nullable: true
                         description: Damage reported for a failed function test.
+                      accessory_damage_ids:
+                        type: array
+                        items:
+                          type: string
+                        description: Open damages for missing accessories of this unit.
                       maintenance_notices:
                         type: array
                         items:

@@ -40,6 +40,7 @@ enum MailCategory: string
     // Customer portal (Migration 206)
     case CustomerPortalLogin = 'customer_portal_login';
     case InquiryReceived = 'inquiry_received';
+    case MissingAccessories = 'missing_accessories';
 
     public function label(): string
     {
@@ -68,6 +69,7 @@ enum MailCategory: string
             self::OfferCustomerResponse => 'Intern: Rückmeldung eines Kunden zu einem Angebot',
             self::CustomerPortalLogin => 'Anmeldelink zum Kundenportal',
             self::InquiryReceived => 'Intern: Neue Anfrage',
+            self::MissingAccessories => 'Fehlendes Zubehör nach der Rückgabe',
         };
     }
 }

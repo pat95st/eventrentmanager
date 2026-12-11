@@ -38,6 +38,8 @@ enum EmailTemplateKey: string
     // Kundenportal (Migration 206)
     case CustomerPortalLogin = 'customer_portal_login';
     case InquiryReceived = 'inquiry_received';
+    // Missing accessories at return (migration 209)
+    case MissingAccessories = 'missing_accessories';
 
     public function label(): string
     {
@@ -62,6 +64,7 @@ enum EmailTemplateKey: string
             self::OfferCustomerResponse => 'Intern: Rückmeldung eines Kunden zu einem Angebot',
             self::CustomerPortalLogin => 'Anmeldelink zum Kundenportal',
             self::InquiryReceived => 'Intern: Neue Anfrage',
+            self::MissingAccessories => 'Fehlendes Zubehör nach der Rückgabe',
         };
     }
 
@@ -88,6 +91,7 @@ enum EmailTemplateKey: string
             self::OfferCustomerResponse => 'Wird an die interne Adresse aus Einstellungen › Online-Annahme verschickt, wenn ein Kunde ein Angebot online annimmt, ablehnt oder eine Änderung wünscht.',
             self::CustomerPortalLogin => 'Wird verschickt, wenn ein Kunde im Kundenportal einen Anmeldelink anfordert.',
             self::InquiryReceived => 'Wird an die interne Adresse aus Einstellungen › Online-Annahme verschickt, sobald über das Kundenportal oder das Anfrageformular eine neue Anfrage eingeht.',
+            self::MissingAccessories => 'Listet das bei der Rückgabe fehlende Zubehör mit Ersatzwert und Nachlieferfrist auf — manuell über die Veranstaltungs-Detailseite verschickt.',
         };
     }
 
@@ -223,6 +227,13 @@ enum EmailTemplateKey: string
                 'company_name' => 'Name Ihrer Firma',
                 'valid_minutes' => 'Gültigkeitsdauer des Links in Minuten',
             ],
+            self::MissingAccessories => [
+                'customer_name' => 'Name des Kunden',
+                'event_name' => 'Name der Veranstaltung',
+                'items_html' => 'Tabelle des fehlenden Zubehörs (Material, Anzahl, Ersatzwert, Nachlieferfrist) als HTML',
+                'total_amount' => 'Summe der Ersatzwerte, formatiert mit Euro-Zeichen',
+                'deadline_line' => 'Absatz mit der frühesten Nachlieferfrist, oder leer, falls keine Frist läuft',
+            ],
             self::InquiryReceived => [
                 'name' => 'Name bzw. Firma des Anfragenden',
                 'source' => 'Herkunft ("Kundenportal" oder "Anfrageformular")',
@@ -257,6 +268,7 @@ enum EmailTemplateKey: string
             self::OfferCustomerResponse => 'Angebot {{offer_number}}: {{response}} ({{customer_name}})',
             self::CustomerPortalLogin => 'Ihr Anmeldelink zum Kundenportal',
             self::InquiryReceived => 'Neue Anfrage: {{name}}',
+            self::MissingAccessories => 'Fehlendes Zubehör: {{event_name}}',
         };
     }
 
@@ -282,6 +294,7 @@ enum EmailTemplateKey: string
             self::OrderConfirmationAccepted => "<p>Guten Tag{{customer_name}},</p>\n<p>vielen Dank für Ihren Auftrag! {{signer_name}} hat unser Angebot {{offer_number}} online angenommen. Im Anhang finden Sie die Auftragsbestätigung {{order_confirmation_number}}.</p>\n<p>{{location_line}}Zeitraum: {{date_range}}</p>\n<p>Angebot und Auftragsbestätigung können Sie jederzeit hier abrufen:<br><a href=\"{{link}}\">{{link}}</a></p>\n{{portal_link_html}}\n<p>Mit freundlichen Grüßen</p>",
             self::OfferCustomerResponse => "<p>Rückmeldung zu Angebot {{offer_number}}: <strong>{{response}}</strong></p>\n<p>Kunde: {{customer_name}}<br>{{signer_name_line}}{{order_confirmation_line}}</p>\n{{message_html}}\n<p><a href=\"{{link}}\">{{link}}</a></p>",
             self::CustomerPortalLogin => "<p>Guten Tag,</p>\n<p>über folgenden Link melden Sie sich im Kundenportal von {{company_name}} an ({{customer_name}}):</p>\n<p><a href=\"{{link}}\">{{link}}</a></p>\n<p>Der Link ist {{valid_minutes}} Minuten gültig und kann nur einmal verwendet werden. Falls Sie keinen Anmeldelink angefordert haben, können Sie diese E-Mail ignorieren.</p>\n<p>Mit freundlichen Grüßen</p>",
+            self::MissingAccessories => "<p>Guten Tag {{customer_name}},</p>\n<p>vielen Dank für die Rückgabe des Materials zu Ihrer Veranstaltung {{event_name}}. Bei der Rücknahme haben wir festgestellt, dass folgendes Zubehör fehlt:</p>\n{{items_html}}\n<p>Summe der Ersatzwerte: <strong>{{total_amount}}</strong></p>\n{{deadline_line}}\n<p>Sollte das Zubehör nicht zurückkommen, stellen wir Ihnen den Ersatzwert in Rechnung bzw. verrechnen ihn mit Ihrer Kaution.</p>\n<p>Mit freundlichen Grüßen<br>{{company_name}}</p>",
             self::InquiryReceived => "<p>Neue Anfrage über {{source}}: <strong>{{name}}</strong></p>\n{{details_html}}\n{{items_html}}\n{{message_html}}\n<p><a href=\"{{link}}\">{{link}}</a></p>",
         };
     }

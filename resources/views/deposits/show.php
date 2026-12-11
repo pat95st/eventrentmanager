@@ -27,6 +27,15 @@ $manualPool = $ledger->securedManually();
 $now = new DateTimeImmutable();
 $activeOnline = array_values(array_filter($overview->onlinePayments, static fn ($p) => $p->status->holdsMoney()));
 $offsettable = $detail->offsettableInvoices();
+// Damages (migrations 192/209): refunding or releasing while damages are still open
+// (provisional ones included) asks for a confirmation.
+$openDamages = array_values(array_filter(
+    \App\Infrastructure\Http\DamageLookup::forRental($rental->id),
+    static fn ($d) => $d->status->isOpen(),
+));
+$openDamageWarning = $openDamages !== []
+    ? 'Für diese Veranstaltung ' . (count($openDamages) === 1 ? 'ist noch 1 Schaden' : 'sind noch ' . count($openDamages) . ' Schäden') . ' offen (z. B. fehlendes Zubehör, das noch nachgeliefert werden kann). '
+    : '';
 ?>
 
 <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -128,12 +137,12 @@ $offsettable = $detail->offsettableInvoices();
                                 <?php if ($payment->isExpired($now)): ?><span class="block text-xs text-red-600 dark:text-red-400">Die Vorautorisierung ist abgelaufen – PayPal hält den Betrag nicht mehr.</span><?php endif; ?>
                             </div>
                             <?php if ($canManage && $payment->status === DepositOnlinePaymentStatus::Authorized): ?>
-                                <form method="post" action="/kautionen/online/<?= e($payment->id) ?>/freigeben" data-confirm-key="deposits.online.release" data-confirm="Vorautorisierung freigeben? Der Kunde wird nicht belastet.">
+                                <form method="post" action="/kautionen/online/<?= e($payment->id) ?>/freigeben" data-confirm-key="deposits.online.release" data-confirm="<?= e($openDamageWarning) ?>Vorautorisierung freigeben? Der Kunde wird nicht belastet.">
                                     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                                     <button type="submit" class="<?= $secondary ?>">Freigeben</button>
                                 </form>
                             <?php elseif ($canManage && $payment->status === DepositOnlinePaymentStatus::Completed && $remaining > 0): ?>
-                                <form method="post" action="/kautionen/online/<?= e($payment->id) ?>/erstatten" class="flex items-center gap-2" data-confirm-key="deposits.online.refund" data-confirm="Betrag jetzt über SumUp an den Kunden erstatten?">
+                                <form method="post" action="/kautionen/online/<?= e($payment->id) ?>/erstatten" class="flex items-center gap-2" data-confirm-key="deposits.online.refund" data-confirm="<?= e($openDamageWarning) ?>Betrag jetzt über SumUp an den Kunden erstatten?">
                                     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                                     <input type="text" name="amount" inputmode="decimal" value="<?= e($input($remaining)) ?>" class="w-28 rounded-md border border-slate-300 px-2 py-1.5 text-right text-sm dark:border-slate-700" aria-label="Betrag">
                                     <button type="submit" class="<?= $secondary ?>">Erstatten</button>
@@ -245,7 +254,12 @@ $offsettable = $detail->offsettableInvoices();
                     <p class="text-sm text-slate-500 dark:text-slate-400">Es ist keine bar, per Überweisung oder am Terminal kassierte Kaution offen.</p>
                 <?php else: ?>
                     <p class="mb-3 rounded-md bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"><?= e($detail->settings->refundHintText()) ?></p>
-                    <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/kaution/erstatten" class="space-y-3">
+                    <?php if ($openDamages !== []): ?>
+                        <p class="mb-3 rounded-md bg-orange-50 p-2 text-xs text-orange-800 ring-1 ring-inset ring-orange-300 dark:bg-orange-950/40 dark:text-orange-300 dark:ring-orange-700">
+                            <?= e($openDamageWarning) ?><a href="/veranstaltungen/<?= e($rental->id) ?>/schaeden" class="underline">Schäden ansehen</a> – ggf. erst abrechnen und mit der Kaution verrechnen.
+                        </p>
+                    <?php endif; ?>
+                    <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/kaution/erstatten" class="space-y-3"<?php if ($openDamages !== []): ?> data-confirm-key="deposits.refund.open_damages" data-confirm-style="danger" data-confirm="<?= e($openDamageWarning) ?>Kaution trotzdem erstatten?"<?php endif; ?>>
                         <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                         <label class="<?= $label ?>">Betrag (€)
                             <input type="text" name="amount" inputmode="decimal" required value="<?= e($input($manualPool)) ?>" class="<?= $field ?>">

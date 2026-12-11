@@ -62,6 +62,10 @@ $billable = array_values(array_filter($damages, static fn ($d) => $d->isBillable
                             <td class="px-4 py-3">
                                 <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium <?= $damage->status->badgeClasses() ?>"><?= e($damage->status->label()) ?></span>
                                 <?php if ($damage->invoiceId !== null): ?><a href="/rechnungen/<?= e($damage->invoiceId) ?>" class="ml-1 text-xs text-brand-700 hover:underline dark:text-brand-400">Abrechnung</a><?php endif; ?>
+                                <?php if ($damage->status === \App\Domain\Damage\DamageStatus::Vorlaeufig && $damage->accessoryReturnDeadline !== null): ?>
+                                    <?php // Missing accessories (migration 209): not billable until confirmed. ?>
+                                    <span class="block text-xs <?= $damage->isReturnOverdue(new DateTimeImmutable('today')) ? 'font-medium text-red-600 dark:text-red-400' : 'text-slate-500' ?>">Nachlieferung bis <?= e($damage->accessoryReturnDeadline->format('d.m.Y')) ?> – noch nicht abrechenbar</span>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

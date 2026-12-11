@@ -27,21 +27,23 @@ final class MariadbDamageSettingsRepository implements DamageSettingsRepositoryI
             invoiceTaxable: (bool) $row['invoice_taxable'],
             notTaxableNote: $row['not_taxable_note'] !== null ? (string) $row['not_taxable_note'] : null,
             blockUnitDefault: (bool) $row['block_unit_default'],
+            accessoryReturnDays: isset($row['accessory_return_days']) ? (int) $row['accessory_return_days'] : 14,
         );
     }
 
     public function save(DamageSettings $settings): void
     {
         $stmt = $this->pdo->prepare(
-            'INSERT INTO damage_settings (id, invoice_taxable, not_taxable_note, block_unit_default)
-             VALUES (1, :invoice_taxable, :not_taxable_note, :block_unit_default)
+            'INSERT INTO damage_settings (id, invoice_taxable, not_taxable_note, block_unit_default, accessory_return_days)
+             VALUES (1, :invoice_taxable, :not_taxable_note, :block_unit_default, :accessory_return_days)
              ON DUPLICATE KEY UPDATE invoice_taxable = VALUES(invoice_taxable), not_taxable_note = VALUES(not_taxable_note),
-                block_unit_default = VALUES(block_unit_default)'
+                block_unit_default = VALUES(block_unit_default), accessory_return_days = VALUES(accessory_return_days)'
         );
         $stmt->execute([
             'invoice_taxable' => $settings->invoiceTaxable ? 1 : 0,
             'not_taxable_note' => $settings->notTaxableNote,
             'block_unit_default' => $settings->blockUnitDefault ? 1 : 0,
+            'accessory_return_days' => $settings->accessoryReturnDays,
         ]);
         $this->cached = $settings;
     }

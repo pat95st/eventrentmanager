@@ -1438,6 +1438,11 @@ $sectionClose = '</div></details>';
                                     <input type="text" name="description" value="<?= e($accessory->description) ?>" required
                                            class="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
                                 </div>
+                                <div>
+                                    <label class="block text-xs text-slate-500 dark:text-slate-400" title="<?= e(t('articles.show.accessory_replacement_value_hint')) ?>"><?= e(t('articles.show.accessory_replacement_value')) ?></label>
+                                    <input type="text" inputmode="decimal" name="replacement_value" value="<?= $accessory->replacementValue !== null ? e(number_format((float) $accessory->replacementValue, 2, ',', '')) : '' ?>" placeholder="0,00"
+                                           class="mt-1 w-28 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
+                                </div>
                                 <button type="submit" class="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"><?= e(t('common.save')) ?></button>
                                 <a href="/artikel/<?= e($article->id) ?>" class="text-sm text-slate-500 hover:underline dark:text-slate-400"><?= e(t('common.cancel')) ?></a>
                             </form>
@@ -1446,6 +1451,9 @@ $sectionClose = '</div></details>';
                                 <p class="text-sm text-slate-700 dark:text-slate-300">
                                     <span class="font-mono text-slate-500 dark:text-slate-400"><?= $accessory->quantity ?>×</span>
                                     <?= e($accessory->description) ?>
+                                    <?php if ($accessory->replacementValue !== null): ?>
+                                        <span class="ml-1 text-xs text-slate-500 dark:text-slate-400" title="<?= e(t('articles.show.accessory_replacement_value_hint')) ?>"><?= e(t('articles.show.accessory_replacement_value_short', ['amount' => number_format((float) $accessory->replacementValue, 2, ',', '.') . ' €'])) ?></span>
+                                    <?php endif; ?>
                                 </p>
                                 <div class="flex items-center gap-3">
                                     <a href="/artikel/<?= e($article->id) ?>?edit_accessory=<?= e($accessory->id) ?>" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-400"><?= e(t('common.edit')) ?></a>
@@ -1470,6 +1478,10 @@ $sectionClose = '</div></details>';
                 <div>
                     <label class="block text-xs text-slate-500 dark:text-slate-400"><?= e(t('articles.show.accessory_description')) ?></label>
                     <input type="text" name="description" placeholder="z. B. Netzkabel" required class="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-500 dark:text-slate-400" title="<?= e(t('articles.show.accessory_replacement_value_hint')) ?>"><?= e(t('articles.show.accessory_replacement_value')) ?></label>
+                    <input type="text" inputmode="decimal" name="replacement_value" placeholder="0,00" class="mt-1 w-28 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
                 </div>
                 <button type="submit" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
                     <?= e(t('articles.show.add')) ?>

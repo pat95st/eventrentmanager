@@ -42,6 +42,13 @@ final class AddArticleAccessoryHandler implements CommandHandlerInterface
             $errors['description'] = 'Bitte eine Bezeichnung angeben.';
         }
 
+        try {
+            $replacementValue = \App\Shared\AmountInput::normalize($command->replacementValue, 9999999.99);
+        } catch (\InvalidArgumentException) {
+            $replacementValue = null;
+            $errors['replacement_value'] = 'Bitte einen gültigen Ersatzwert in Euro angeben, z. B. 12,50.';
+        }
+
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
@@ -54,6 +61,7 @@ final class AddArticleAccessoryHandler implements CommandHandlerInterface
             description: $description,
             createdAt: $now,
             updatedAt: $now,
+            replacementValue: $replacementValue,
         );
 
         $this->accessories->save($accessory);

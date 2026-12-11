@@ -88,6 +88,11 @@ final class DashboardController
                     // start page - and with it the login redirect - unusable.
                     try {
                         $sections[$key] = $this->buildSection($tile->widget);
+                        if ($tile->widget->hiddenWhenEmpty() && $sections[$key]['count'] === 0) {
+                            unset($sections[$key]);
+
+                            continue;
+                        }
                     } catch (\Throwable $e) {
                         error_log('Dashboard-Widget ' . $tile->widget->value . ': ' . $e->getMessage());
 
@@ -147,6 +152,7 @@ final class DashboardController
             DashboardWidget::OpenRma => $this->openRma(),
             DashboardWidget::RoutineMaintenanceDue => $this->routineMaintenanceDue(),
             DashboardWidget::DamagesToAssess => $this->damagesToAssess(),
+            DashboardWidget::AccessoryReturnsOverdue => $this->accessoryReturnsOverdue(),
             DashboardWidget::DepositsToRefund => $this->depositsToRefund(),
             DashboardWidget::SubrentalReturnsDue => $this->subrentalReturnsDue(),
             DashboardWidget::Overbookings => $this->overbookings(),
@@ -361,6 +367,30 @@ final class DashboardController
         }
 
         return ['count' => $result->total, 'items' => $items, 'href' => '/schaeden?status=gemeldet'];
+    }
+
+    /** Missing accessories (migration 209): provisional damages whose deadline for the late delivery has passed. */
+    private function accessoryReturnsOverdue(): array
+    {
+        $result = $this->queries->ask(new \App\Application\Damage\Query\ListDamages(
+            new \App\Domain\Damage\DamageFilter(returnOverdueOn: new DateTimeImmutable('today')),
+            1,
+            self::MAX_ITEMS_PER_WIDGET,
+        ));
+        $items = [];
+        foreach ($result->entries as $entry) {
+            $items[] = [
+                'label' => $entry->damage->title,
+                'sub' => implode(' · ', array_filter([
+                    $entry->rentalName,
+                    $entry->customerName,
+                    'Frist ' . ($entry->damage->accessoryReturnDeadline?->format('d.m.Y') ?? ''),
+                ])),
+                'href' => '/schaeden/' . $entry->damage->id,
+            ];
+        }
+
+        return ['count' => $result->total, 'items' => $items, 'href' => '/schaeden?status=nachlieferung-ueberfaellig'];
     }
 
     /** Deposits (migration 194) whose material is back but that still hold money. */

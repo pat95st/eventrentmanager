@@ -18,9 +18,10 @@ final class MariadbArticleAccessoryRepository implements ArticleAccessoryReposit
     public function save(ArticleAccessory $accessory): void
     {
         $stmt = $this->pdo->prepare(
-            'INSERT INTO article_accessories (id, article_id, quantity, description, created_at, updated_at)
-             VALUES (:id, :article_id, :quantity, :description, :created_at, :updated_at)
-             ON DUPLICATE KEY UPDATE quantity = :quantity2, description = :description2, updated_at = :updated_at2'
+            'INSERT INTO article_accessories (id, article_id, quantity, description, replacement_value, created_at, updated_at)
+             VALUES (:id, :article_id, :quantity, :description, :replacement_value, :created_at, :updated_at)
+             ON DUPLICATE KEY UPDATE quantity = :quantity2, description = :description2, replacement_value = :replacement_value2,
+                updated_at = :updated_at2'
         );
 
         $stmt->execute([
@@ -28,10 +29,12 @@ final class MariadbArticleAccessoryRepository implements ArticleAccessoryReposit
             'article_id' => $accessory->articleId,
             'quantity' => $accessory->quantity,
             'description' => $accessory->description,
+            'replacement_value' => $accessory->replacementValue,
             'created_at' => $accessory->createdAt->format('Y-m-d H:i:s'),
             'updated_at' => $accessory->updatedAt->format('Y-m-d H:i:s'),
             'quantity2' => $accessory->quantity,
             'description2' => $accessory->description,
+            'replacement_value2' => $accessory->replacementValue,
             'updated_at2' => $accessory->updatedAt->format('Y-m-d H:i:s'),
         ]);
     }
@@ -70,6 +73,7 @@ final class MariadbArticleAccessoryRepository implements ArticleAccessoryReposit
             description: $row['description'],
             createdAt: new DateTimeImmutable($row['created_at']),
             updatedAt: new DateTimeImmutable($row['updated_at']),
+            replacementValue: isset($row['replacement_value']) ? (string) $row['replacement_value'] : null,
         );
     }
 }

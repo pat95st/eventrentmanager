@@ -37,11 +37,12 @@ final class DamageSettingsController
             invoiceTaxable: $request->input('invoice_taxable') === '1',
             notTaxableNote: $request->input('not_taxable_note'),
             blockUnitDefault: $request->input('block_unit_default') === '1',
+            accessoryReturnDays: $request->input('accessory_return_days'),
         );
         try {
             $this->commands->dispatch($command);
         } catch (ValidationException $e) {
-            $this->render(new DamageSettings($command->invoiceTaxable, $command->notTaxableNote, $command->blockUnitDefault), $e->errors());
+            $this->render(new DamageSettings($command->invoiceTaxable, $command->notTaxableNote, $command->blockUnitDefault, $this->settings->get()->accessoryReturnDays), $e->errors());
 
             return;
         }

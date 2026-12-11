@@ -53,7 +53,15 @@ $money = static fn (?string $v): string => $v !== null ? number_format((float) $
                             <?= e($money($damage->billableAmount())) ?>
                             <?php if ($damage->finalAmount === null && $damage->estimatedAmount !== null): ?><span class="block text-xs text-slate-400">geschätzt</span><?php endif; ?>
                         </td>
-                        <td class="px-4 py-3"><span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium <?= $damage->status->badgeClasses() ?>"><?= e($damage->status->label()) ?></span></td>
+                        <td class="px-4 py-3">
+                            <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium <?= $damage->status->badgeClasses() ?>"><?= e($damage->status->label()) ?></span>
+                            <?php if ($damage->status === \App\Domain\Damage\DamageStatus::Vorlaeufig && $damage->accessoryReturnDeadline !== null): ?>
+                                <?php // Missing accessories (migration 209): deadline for the late delivery. ?>
+                                <span class="block text-xs <?= $damage->isReturnOverdue(new DateTimeImmutable('today')) ? 'font-medium text-red-600 dark:text-red-400' : 'text-slate-500' ?>">
+                                    <?= $damage->isReturnOverdue(new DateTimeImmutable('today')) ? 'Frist abgelaufen am ' : 'Nachlieferung bis ' ?><?= e($damage->accessoryReturnDeadline->format('d.m.Y')) ?>
+                                </span>
+                            <?php endif; ?>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

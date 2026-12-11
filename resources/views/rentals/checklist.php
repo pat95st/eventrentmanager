@@ -217,6 +217,24 @@ foreach ($detail->issuedItems as $issued) {
             ?>
             <?php $hasAccessories = $entry->accessories !== []; ?>
             <?php $hasPreIssueChecks = $entry->preIssueChecks !== []; ?>
+            <?php
+            // Missing accessories (migration 209): units whose accessory damage is still open are
+            // incomplete, so replacement pieces have to be added at issue.
+            $accessoryGaps = [];
+            if ($hasAccessories && \App\Infrastructure\Http\DamageLookup::isAvailable()) {
+                $gapUnits = array_merge(array_map(static fn ($i) => $i->inventoryNumber, $issued), $complete ? [] : $available);
+                foreach ($gapUnits as $gapUnit) {
+                    $gapDamages = \App\Infrastructure\Http\DamageLookup::openAccessoryDamages($gapUnit->id);
+                    if ($gapDamages !== []) {
+                        $accessoryGaps[$gapUnit->id] = ['number' => $gapUnit->number, 'damages' => $gapDamages];
+                    }
+                }
+            }
+            $accessoryGapText = static fn (array $gap): string => implode(', ', array_map(
+                static fn ($d) => $d->accessoryQuantity . '× ' . $d->accessoryDescription,
+                $gap['damages'],
+            )) . ' fehlt';
+            ?>
             <div class="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300"><?= e($entry->displayName()) ?></h2>
@@ -306,6 +324,9 @@ foreach ($detail->issuedItems as $issued) {
                         <?php foreach ($issued as $issuedEntry): ?>
                             <div class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                                 <span class="font-mono text-slate-700 dark:text-slate-300">✓ <?= e($issuedEntry->inventoryNumber->number) ?>
+                                <?php if (isset($accessoryGaps[$issuedEntry->inventoryNumber->id])): ?>
+                                    <a href="/schaeden/<?= e($accessoryGaps[$issuedEntry->inventoryNumber->id]['damages'][0]->id) ?>" class="ml-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 font-sans text-xs font-medium text-amber-800 ring-1 ring-amber-300 hover:underline dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700" title="Ersatz beilegen">Zubehör unvollständig: <?= e($accessoryGapText($accessoryGaps[$issuedEntry->inventoryNumber->id])) ?></a>
+                                <?php endif; ?>
                                 <?php if (isset($fixedRacks[$issuedEntry->inventoryNumber->id])): ?>
                                     <span class="ml-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 font-sans text-xs font-medium text-amber-800 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700" title="Fest zugeordnetes Rack – geht mit diesem Gerät mit">+ Rack <?= e($fixedRacks[$issuedEntry->inventoryNumber->id]->name) ?> (<?= e($fixedRacks[$issuedEntry->inventoryNumber->id]->rackNumber) ?>)</span>
                                 <?php endif; ?></span>
@@ -351,6 +372,17 @@ foreach ($detail->issuedItems as $issued) {
                             <?= t('rentals.checklist.no_available_numbers', ['link' => '<a href="/artikel" class="underline">' . e(t('rentals.checklist.create_inventory_number_link')) . '</a>']) ?>
                         </p>
                     <?php else: ?>
+                        <?php $availableGaps = array_intersect_key($accessoryGaps, array_flip(array_map(static fn ($inv) => $inv->id, $available))); ?>
+                        <?php if ($availableGaps !== []): ?>
+                            <div class="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800">
+                                <p class="font-medium">Zubehör unvollständig – bei Ausgabe Ersatz beilegen:</p>
+                                <ul class="mt-1 space-y-0.5 text-xs">
+                                    <?php foreach ($availableGaps as $gap): ?>
+                                        <li><span class="font-mono"><?= e($gap['number']) ?></span>: <?= e($accessoryGapText($gap)) ?> (<a href="/schaeden/<?= e($gap['damages'][0]->id) ?>" class="underline">Schaden</a>)</li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            </div>
+                        <?php endif; ?>
                         <?php if ($available !== []): ?>
                         <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/ausgabe" class="flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                           <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
@@ -371,7 +403,7 @@ foreach ($detail->issuedItems as $issued) {
                                             }
                                         }
                                         ?>
-                                        <option value="<?= e($inv->id) ?>"><?= e($inv->number) ?><?= isset($fixedRacks[$inv->id]) ? ' + Rack ' . e($fixedRacks[$inv->id]->name . ' ' . $fixedRacks[$inv->id]->rackNumber) : '' ?><?= e($inspectionMark) ?></option>
+                                        <option value="<?= e($inv->id) ?>"><?= e($inv->number) ?><?= isset($fixedRacks[$inv->id]) ? ' + Rack ' . e($fixedRacks[$inv->id]->name . ' ' . $fixedRacks[$inv->id]->rackNumber) : '' ?><?= e($inspectionMark) ?><?= isset($accessoryGaps[$inv->id]) ? ' – Zubehör unvollständig' : '' ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>

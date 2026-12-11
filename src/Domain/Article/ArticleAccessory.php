@@ -20,6 +20,9 @@ final class ArticleAccessory
         public string $description,
         public readonly DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
+        // Replacement value per piece (migration 209): suggested as amount of the
+        // damage when pieces are missing at return.
+        public ?string $replacementValue = null,
     ) {
     }
 }

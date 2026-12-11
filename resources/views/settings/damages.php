@@ -45,6 +45,13 @@ use function App\Infrastructure\Http\e;
             <span><span class="font-medium">Beschädigtes Exemplar standardmäßig sperren</span>
                 <span class="block text-xs text-slate-500 dark:text-slate-400">Vorbelegung beim Melden, auch bei „Funktionstest nicht bestanden“ in der Rückgabe-Checkliste.</span></span>
         </label>
+        <div>
+            <label for="accessory_return_days" class="block text-sm font-medium text-slate-700 dark:text-slate-300">Nachlieferfrist für fehlendes Zubehör (Tage)</label>
+            <input type="number" id="accessory_return_days" name="accessory_return_days" min="0" max="365" value="<?= e((string) $settings->accessoryReturnDays) ?>"
+                   class="mt-1 w-28 rounded-md border <?= isset($errors['accessory_return_days']) ? 'border-red-400 dark:border-red-600' : 'border-slate-300 dark:border-slate-700' ?> px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500">
+            <?php if (isset($errors['accessory_return_days'])): ?><p class="mt-1 text-xs text-red-600 dark:text-red-400"><?= e($errors['accessory_return_days']) ?></p><?php endif; ?>
+            <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">Fehlt bei der Rückgabe Zubehör, wird der Schaden standardmäßig vorläufig angelegt: Der Kunde kann es bis zu dieser Frist nachliefern. Überfällige Nachlieferungen erscheinen auf der Startseite.</p>
+        </div>
     </fieldset>
 
     <div class="border-t border-slate-100 pt-4 dark:border-slate-800">

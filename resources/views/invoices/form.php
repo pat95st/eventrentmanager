@@ -896,7 +896,11 @@ foreach ($laborArticles as $laborArticle) {
             <input type="text" name="line_note[]" class="invoice-item-note mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
         </div>
         <div class="flex items-center gap-1.5 pb-1.5">
-            <input type="checkbox" name="is_rental_item[]" value="1" checked class="invoice-item-is-rental h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600">
+            <?php // The checkbox has no name: unchecked checkboxes are not submitted, which would shift the
+                  // positional is_rental_item[] array against article_id[]. The hidden input below sends
+                  // exactly one value ("1"/"0") per row and is kept in sync by JS (see addRow()). ?>
+            <input type="hidden" name="is_rental_item[]" value="1" class="invoice-item-is-rental-value">
+            <input type="checkbox" value="1" checked class="invoice-item-is-rental h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600">
             <label class="text-xs text-slate-500 dark:text-slate-400"><?= e(t('invoices.form.item_is_rental')) ?></label>
         </div>
         <input type="hidden" name="sort_order[]" class="invoice-item-sort" data-row-sort value="0">
@@ -1103,7 +1107,14 @@ foreach ($laborArticles as $laborArticle) {
         }
         if (data.quantity) { quantityInput.value = data.quantity; }
         if (data.line_note) { noteInput.value = data.line_note; }
+        var isRentalValue = row.querySelector('.invoice-item-is-rental-value');
         if (isRentalInput) { isRentalInput.checked = data.is_rental_item === undefined || data.is_rental_item === '1' || data.is_rental_item === true; }
+        if (isRentalInput && isRentalValue) {
+            // Mirror the checkbox into the hidden per-row field that is actually submitted.
+            var syncIsRental = function () { isRentalValue.value = isRentalInput.checked ? '1' : '0'; };
+            syncIsRental();
+            isRentalInput.addEventListener('change', syncIsRental);
+        }
         sortInput.value = data.sort_order !== undefined ? data.sort_order : nextSortOrder++;
 
         if (data.unit_price !== undefined && data.unit_price !== '') {
@@ -1358,6 +1369,13 @@ foreach ($laborArticles as $laborArticle) {
             var order = 0;
             container.querySelectorAll('[data-row-sort]').forEach(function (input) {
                 input.value = order++;
+            });
+            // Final sync of the per-row rental flag (also covers programmatic
+            // checkbox changes that fired no change event).
+            container.querySelectorAll('.invoice-item-row').forEach(function (row) {
+                var checkbox = row.querySelector('.invoice-item-is-rental');
+                var hidden = row.querySelector('.invoice-item-is-rental-value');
+                if (checkbox && hidden) { hidden.value = checkbox.checked ? '1' : '0'; }
             });
         });
     }

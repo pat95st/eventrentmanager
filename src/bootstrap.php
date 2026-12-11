@@ -2044,6 +2044,11 @@ $costingQueryHandler = new \App\Application\Costing\Query\CostingQueryHandler(
 foreach (['GetCostingSettings', 'GetUserCostRate', 'GetRentalCostInputs', 'GetContributionMarginOverview'] as $costingQuery) {
     $queryBus->register('App\\Application\\Costing\\Query\\' . $costingQuery, $costingQueryHandler);
 }
+$queryBus->register(\App\Application\Costing\Query\GetArticleProfitability::class, new \App\Application\Costing\Query\ArticleProfitabilityQueryHandler(
+    new \App\Infrastructure\Costing\PdoProfitabilityDataReadModel($pdo),
+    $costingSettingsRepository,
+));
+$articleProfitabilityController = new \App\Infrastructure\Http\Controllers\ArticleProfitabilityController($queryBus);
 $costingController = new \App\Infrastructure\Http\Controllers\CostingController($commandBus, $queryBus, $customerRepository, $workTimeEntryRepository, $rentalExtraCostRepository);
 $revenueGoalSettingsController = new \App\Infrastructure\Http\Controllers\RevenueGoalSettingsController($commandBus, $queryBus);
 $depreciationSettingsController = new \App\Infrastructure\Http\Controllers\DepreciationSettingsController($commandBus, $queryBus, $categoryRepository);
@@ -3216,6 +3221,8 @@ $router->get('/berichte/abschreibungen.csv', $auth->guard(Permission::Administra
 // Contribution margin per event (migration 203).
 $router->get('/berichte/deckungsbeitrag', $auth->guard(Permission::Administration, [$costingController, 'overview']));
 $router->get('/berichte/deckungsbeitrag.csv', $auth->guard(Permission::Administration, [$costingController, 'overviewCsv']));
+$router->get('/berichte/artikel-rentabilitaet', $auth->guard(Permission::Administration, [$articleProfitabilityController, 'index']));
+$router->get('/berichte/artikel-rentabilitaet.csv', $auth->guard(Permission::Administration, [$articleProfitabilityController, 'csv']));
 $router->get('/einstellungen/auswertungen', $auth->guard(Permission::Administration, [$costingController, 'editSettings']));
 $router->post('/einstellungen/auswertungen', $auth->guard(Permission::Administration, [$costingController, 'updateSettings']));
 // Work time: administrators for every technician, technicians for themselves (checked in the controller).

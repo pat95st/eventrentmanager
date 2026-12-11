@@ -14,6 +14,10 @@
  *  - Tabellen, deren Zeilen nicht alle gleich viele Zellen haben
  *    (Gruppenüberschriften, "Keine Einträge", aufklappbare Detailzeilen).
  *
+ * Detail rows marked with data-sort-child (e.g. a full-width row with the
+ * units of an article) are ignored for these checks and always stay directly
+ * below the row they follow.
+ *
  * Eine Zelle kann mit data-sort-value="…" einen eigenen Sortierwert angeben.
  * Erkannt werden Datum (TT.MM.JJJJ [HH:MM]), Zahlen/Beträge im deutschen
  * Format (1.234,56 €, 12 %, 3 Stk.) und sonst Text (natürliche Sortierung).
@@ -31,7 +35,14 @@
     function bodyRows(table) {
         var rows = [];
         Array.prototype.forEach.call(table.tBodies, function (tbody) {
-            Array.prototype.forEach.call(tbody.rows, function (row) { rows.push(row); });
+            Array.prototype.forEach.call(tbody.rows, function (row) {
+                if (row.hasAttribute('data-sort-child')) {
+                    if (rows.length > 0) { rows[rows.length - 1].__sortChildren.push(row); }
+                    return;
+                }
+                row.__sortChildren = [];
+                rows.push(row);
+            });
         });
         return rows;
     }
@@ -140,7 +151,10 @@
             if (direction === 'desc' && a.key.type !== 3 && b.key.type !== 3) { result = -result; }
             return result || a.original - b.original;
         });
-        keyed.forEach(function (entry) { tbody.appendChild(entry.row); });
+        keyed.forEach(function (entry) {
+            tbody.appendChild(entry.row);
+            entry.row.__sortChildren.forEach(function (child) { tbody.appendChild(child); });
+        });
         indicate(table, th, direction);
     }
 

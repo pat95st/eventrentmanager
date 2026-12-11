@@ -127,6 +127,27 @@ final class CostingModuleTest extends Unit
         self::assertSame('32.50', $this->settings->get()->defaultHourlyRate);
         self::assertNull($this->settings->get()->defaultDailyRate);
         self::assertSame('8.00', $this->settings->get()->standardHoursPerDay);
+        self::assertSame(12, $this->settings->get()->profitabilityMonths);
+    }
+
+    public function testProfitabilityThresholdsAreValidated(): void
+    {
+        try {
+            $this->commands->handle(new SaveCostingSettings('', '', '10', '0', '80', '70', 'x'));
+            self::fail('Invalid thresholds must be rejected.');
+        } catch (ValidationException $e) {
+            self::assertArrayHasKey('profitability_months', $e->errors());
+            self::assertArrayHasKey('buy_threshold_percent', $e->errors(), 'Buy threshold must be above the sell threshold.');
+            self::assertArrayHasKey('buy_payback_months', $e->errors());
+        }
+
+        $this->commands->handle(new SaveCostingSettings('', '240', '10', '24', '5,5', '80', '36'));
+        $settings = $this->settings->get();
+        self::assertSame(24, $settings->profitabilityMonths);
+        self::assertSame('5.50', $settings->sellThresholdPercent);
+        self::assertSame('80.00', $settings->buyThresholdPercent);
+        self::assertSame(36, $settings->buyPaybackMonths);
+        self::assertSame(24.0, $settings->hourlyRate(), 'Day rate / standard hours when no hourly rate is set.');
     }
 
     public function testPersonnelCostsUsePlannedDaysUntilTimeIsRecorded(): void

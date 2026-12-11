@@ -27,11 +27,8 @@ final class OfferAcceptanceQrLink
     public function urlFor(Offer $offer): ?string
     {
         if (
-            !$offer->onlineAcceptanceEnabled
-            || $offer->customerId === null
-            || $offer->startDate === null
-            || $offer->endDate === null
-            || !in_array($offer->status, [OfferStatus::Draft, OfferStatus::Sent], true)
+            !OfferAcceptanceEligibility::canHaveLink($offer)
+            || $offer->status === OfferStatus::Accepted
             || !$this->settings->get()->pdfQrCodeEnabled
             || !$this->urls->isConfigured()
         ) {

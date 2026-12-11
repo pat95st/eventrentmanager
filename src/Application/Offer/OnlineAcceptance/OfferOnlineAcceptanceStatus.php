@@ -21,6 +21,8 @@ final class OfferOnlineAcceptanceStatus
         public readonly array $responses,
         /** @var array<string, RentalTermsVersion> terms versions referenced by the responses, by id */
         public readonly array $termsVersions,
+        // Draft offers already have a link, but customers only see it once the offer is sent.
+        public readonly bool $isDraft = false,
     ) {
     }
 }

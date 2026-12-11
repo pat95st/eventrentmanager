@@ -35,14 +35,24 @@ final class OfferOnlineAcceptanceController
     ) {
     }
 
-    public function createLink(Request $request): void
-    {
-        $this->issueLink($request->param('id'), false);
-    }
-
     public function regenerateLink(Request $request): void
     {
-        $this->issueLink($request->param('id'), true);
+        $offerId = $request->param('id');
+        $offer = $this->offers->findById($offerId);
+        if ($offer === null) {
+            Response::notFound();
+
+            return;
+        }
+
+        if (!OfferAcceptanceEligibility::canHaveLink($offer)) {
+            Flash::error(t('offers.online_acceptance.flash.link_not_possible'));
+        } else {
+            $this->issuer->issue($offer->id, true);
+            Flash::success(t('offers.online_acceptance.flash.link_regenerated'));
+        }
+
+        Response::redirect('/angebote/' . $offer->id);
     }
 
     public function enable(Request $request): void
@@ -83,24 +93,6 @@ final class OfferOnlineAcceptanceController
         }
     }
 
-    private function issueLink(string $offerId, bool $forceNew): void
-    {
-        $offer = $this->offers->findById($offerId);
-        if ($offer === null) {
-            Response::notFound();
-
-            return;
-        }
-
-        if (!OfferAcceptanceEligibility::canOfferLink($offer)) {
-            Flash::error(t('offers.online_acceptance.flash.link_not_possible'));
-        } else {
-            $this->issuer->issue($offer->id, $forceNew);
-            Flash::success(t($forceNew ? 'offers.online_acceptance.flash.link_regenerated' : 'offers.online_acceptance.flash.link_created'));
-        }
-
-        Response::redirect('/angebote/' . $offer->id);
-    }
 
     private function setEnabled(string $offerId, bool $enabled): void
     {

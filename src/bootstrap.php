@@ -3175,7 +3175,6 @@ $router->post('/angebote/{id}/email', $auth->guard(Permission::AusgabeRuecknahme
 $router->post('/angebote/{id}/rechnung-erstellen', $auth->guard(Permission::AusgabeRuecknahme, [$offerController, 'createInvoice']));
 $router->post('/angebote/{id}/auftragsbestaetigung-erstellen', $auth->guard(Permission::AusgabeRuecknahme, [$orderConfirmationController, 'createFromOffer']));
 // Online offer acceptance (Migration 205)
-$router->post('/angebote/{id}/online-annahme/link', $auth->guard(Permission::AusgabeRuecknahme, [$offerOnlineAcceptanceController, 'createLink']));
 $router->post('/angebote/{id}/online-annahme/link/erneuern', $auth->guard(Permission::AusgabeRuecknahme, [$offerOnlineAcceptanceController, 'regenerateLink']));
 $router->post('/angebote/{id}/online-annahme/aktivieren', $auth->guard(Permission::AusgabeRuecknahme, [$offerOnlineAcceptanceController, 'enable']));
 $router->post('/angebote/{id}/online-annahme/deaktivieren', $auth->guard(Permission::AusgabeRuecknahme, [$offerOnlineAcceptanceController, 'disable']));

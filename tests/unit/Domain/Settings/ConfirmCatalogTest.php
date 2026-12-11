@@ -97,6 +97,33 @@ final class ConfirmCatalogTest extends Unit
         self::assertSame([], $offenders, 'Use data-confirm with data-confirm-key instead of onsubmit="return confirm(...)".');
     }
 
+    /**
+     * The browser's confirm() dialog is not used anywhere: views with the
+     * layout use window.confirmModal / confirmGate / data-confirm, the
+     * standalone live pages partials/confirm_modal_live.php.
+     */
+    public function testNoNativeConfirmDialog(): void
+    {
+        $files = [];
+        foreach ($this->views() as $path => $content) {
+            $files['resources/views/' . $path] = $content;
+        }
+        foreach (glob(dirname(self::VIEWS, 2) . '/public/assets/js/*.js') ?: [] as $file) {
+            $files['public/assets/js/' . basename($file)] = (string) file_get_contents($file);
+        }
+
+        $offenders = [];
+        foreach ($files as $path => $content) {
+            // Comments may still mention confirm(); only code counts.
+            $code = (string) preg_replace(['~<!--.*?-->~s', '~/\*.*?\*/~s', '~(?<![:"\'\\\\])//[^\n]*~'], '', $content);
+            if (preg_match('/(?<![\w.$])(?:window\.)?confirm\s*\(/', $code) === 1) {
+                $offenders[] = $path;
+            }
+        }
+
+        self::assertSame([], $offenders, 'Use window.confirmModal / confirmGate (or partials/confirm_modal_live.php on standalone pages) instead of the native confirm().');
+    }
+
     public function testDefaultsAndOverrides(): void
     {
         $settings = new SecuritySettings();

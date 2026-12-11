@@ -93,6 +93,9 @@ final class CreateInvoiceHandler implements CommandHandlerInterface
         [$paymentErrors, $paymentMethodId, $bankAccountId] = PaymentSelection::validate($this->paymentMethods, $command->paymentMethodId, $this->bankAccounts, $command->bankAccountId);
         $errors = array_merge($errors, $paymentErrors);
 
+        [$orderDateErrors, $orderDate] = $this->validateOrderDate($command->orderDate);
+        $errors = array_merge($errors, $orderDateErrors);
+
         // Sets (Migration 113): Festpreis, Zeitregeln und Einsatztage der Set-Positionen.
         if ($this->setPositions !== null) {
             [$setErrors, $data['freeTextItems']] = $this->setPositions->apply($data['freeTextItems'], $data['startDate'], $data['endDate']);
@@ -138,6 +141,7 @@ final class CreateInvoiceHandler implements CommandHandlerInterface
             invoiceDate: null,
             dueDate: null,
             buyerReference: $data['buyerReference'],
+            orderDate: $orderDate,
             status: InvoiceStatus::Draft,
             isSmallBusiness: null,
             vatRatePercent: null,

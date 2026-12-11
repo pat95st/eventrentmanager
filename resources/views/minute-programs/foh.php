@@ -325,9 +325,11 @@ $origin = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
 <div class="toast" id="toast" role="status"></div>
 
 <?php require __DIR__ . '/../partials/confirm_shift_live.php'; ?>
+<?php require __DIR__ . '/../partials/confirm_modal_live.php'; ?>
 <script>
-    // Native confirm(), skipped when the click was made with Shift (see partial above).
-    function ask(text) { return window.skipConfirm() || confirm(text); }
+    // Confirmation dialog (partials/confirm_modal_live.php), skipped when the
+    // click was made with Shift (partials/confirm_shift_live.php). Resolves to true or false.
+    function ask(text) { return window.skipConfirm() ? Promise.resolve(true) : window.confirmModal(text); }
 (function () {
     'use strict';
     var BASE = <?= json_encode($basePath, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) ?>;
@@ -675,15 +677,23 @@ $origin = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
         } else if (b.dataset.msgClose) {
             var msg = (state.messages || []).filter(function (m) { return m.id === b.dataset.msgClose; })[0];
             if (msg && msg.fromFoh) { act('nachricht-ausblenden/' + encodeURIComponent(b.dataset.msgClose), {}, 'Nachricht zurückgezogen.'); return; }
-            if (msg && msg.stage && !ask('Nachricht ausblenden? Sie verschwindet auch vom Stagedisplay.')) { return; }
-            act('nachricht-ausblenden/' + encodeURIComponent(b.dataset.msgClose), {}, 'Nachricht ausgeblendet.');
+            var hide = function () { act('nachricht-ausblenden/' + encodeURIComponent(b.dataset.msgClose), {}, 'Nachricht ausgeblendet.'); };
+            if (msg && msg.stage) {
+                ask('Nachricht ausblenden? Sie verschwindet auch vom Stagedisplay.').then(function (ok) { if (ok) { hide(); } });
+            } else {
+                hide();
+            }
         } else if (b.dataset.preset) {
             var box = $('send-text'); box.value = b.dataset.preset; box.focus(); updateSendCount();
         } else if (b.dataset.start) {
             var it = itemById(b.dataset.start);
             var isNext = state.next && state.next.id === b.dataset.start;
-            if (!isNext && !ask('„' + (it ? it.name : '') + '“ jetzt starten? Der Verzug wird danach neu berechnet.')) { return; }
-            act('start/' + encodeURIComponent(b.dataset.start), {}, 'Gestartet: ' + (it ? it.name : ''));
+            var start = function () { act('start/' + encodeURIComponent(b.dataset.start), {}, 'Gestartet: ' + (it ? it.name : '')); };
+            if (isNext) {
+                start();
+            } else {
+                ask('„' + (it ? it.name : '') + '“ jetzt starten? Der Verzug wird danach neu berechnet.').then(function (ok) { if (ok) { start(); } });
+            }
         } else if (b.dataset.timeform) {
             openTimeForm = openTimeForm === b.dataset.timeform ? null : b.dataset.timeform;
             document.querySelectorAll('.tform').forEach(function (f) {
@@ -698,9 +708,9 @@ $origin = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : '
         } else if (b.id === 'adopt-btn') {
             act('verzug', { adopt: '1' }, 'Prognose als Verzug übernommen.');
         } else if (b.id === 'finish-btn' || b.dataset.action === 'finish') {
-            if (ask('Programm als beendet markieren?')) { act('ende', {}, 'Programm beendet.'); }
+            ask('Programm als beendet markieren?').then(function (ok) { if (ok) { act('ende', {}, 'Programm beendet.'); } });
         } else if (b.id === 'reset-btn') {
-            if (ask('Verzug, gestarteten Programmpunkt und Ende zurücksetzen? Danach gilt wieder der ursprüngliche Plan.')) { act('zuruecksetzen', {}, 'Zurückgesetzt.'); }
+            ask('Verzug, gestarteten Programmpunkt und Ende zurücksetzen? Danach gilt wieder der ursprüngliche Plan.').then(function (ok) { if (ok) { act('zuruecksetzen', {}, 'Zurückgesetzt.'); } });
         }
     });
 

@@ -6421,6 +6421,14 @@ INSERT IGNORE INTO document_numbering_settings (document_type, scheme, prefix, `
 UPDATE users SET permissions = CONCAT(permissions, ',fremdanmietungen')
 WHERE FIND_IN_SET('artikelverwaltung', permissions) > 0 AND FIND_IN_SET('fremdanmietungen', permissions) = 0;
 
+-- --- 200_invoice_order_date.sql ---
+-- Order date of an invoice: the date the customer placed the order.
+-- Optional and edited in the invoice form; the PDF info block offers it as
+-- the placeholder {auftragsdatum}.
+
+ALTER TABLE invoices
+    ADD COLUMN order_date DATE NULL DEFAULT NULL AFTER due_date;
+
 -- =======================================================================
 
 -- Stand dieses Snapshots (maschinell ausgewertet — NICHT entfernen).
@@ -6643,4 +6651,5 @@ INSERT INTO schema_migrations (migration, applied_at) VALUES
     ('196_document_footer.sql', NOW()),
     ('197_pdf_layout_untouched_defaults.sql', NOW()),
     ('198_pdf_layout_info_block_and_visibility.sql', NOW()),
-    ('199_subrentals.sql', NOW());
+    ('199_subrentals.sql', NOW()),
+    ('200_invoice_order_date.sql', NOW());

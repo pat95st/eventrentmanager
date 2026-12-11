@@ -88,6 +88,7 @@ final class InfoBlockSettings
                 'nummer' => 'Rechnungsnummer',
                 'datum' => 'Rechnungsdatum',
                 'faellig_am' => 'Fälligkeitsdatum',
+                'auftragsdatum' => 'Auftragsdatum',
                 'zahlungsziel' => 'Zahlungsziel in Tagen ("14 Tage" / "sofort")',
             ] + $event + [
                 'referenz' => 'Ihre Referenz (Bestellnummer des Kunden)',

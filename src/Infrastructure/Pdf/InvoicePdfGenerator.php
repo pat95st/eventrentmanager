@@ -647,6 +647,7 @@ final class InvoicePdfGenerator
             'nummer' => $invoice->invoiceNumber,
             'datum' => $invoice->invoiceDate?->format('d.m.Y') ?? $invoice->createdAt->format('d.m.Y') . ' (Entwurf)',
             'faellig_am' => $invoice->dueDate?->format('d.m.Y'),
+            'auftragsdatum' => $invoice->orderDate?->format('d.m.Y'),
             'zahlungsziel' => $termDays <= 0 ? 'sofort' : $termDays . ' Tage',
             'referenz' => $invoice->buyerReference,
             'anmerkung' => $invoice->note,

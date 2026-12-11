@@ -93,6 +93,7 @@ final class InvoiceApiController extends ApiController
             'note' => $invoice->note ?? '',
             'eventLocation' => $invoice->eventLocation ?? '',
             'buyerReference' => $invoice->buyerReference ?? '',
+            'orderDate' => $invoice->orderDate?->format('Y-m-d') ?? '',
             'logisticsDate1' => $invoice->logisticsDate1?->format('Y-m-d'),
             'logisticsDate2' => $invoice->logisticsDate2?->format('Y-m-d'),
         ];

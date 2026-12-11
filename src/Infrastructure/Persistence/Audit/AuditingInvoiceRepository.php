@@ -218,6 +218,7 @@ final class AuditingInvoiceRepository implements InvoiceRepositoryInterface
             'invoice_number' => $invoice->invoiceNumber,
             'invoice_date' => $invoice->invoiceDate?->format('Y-m-d'),
             'due_date' => $invoice->dueDate?->format('Y-m-d'),
+            'order_date' => $invoice->orderDate?->format('Y-m-d'),
             'buyer_reference' => $invoice->buyerReference,
             'status' => $invoice->status->value,
             'is_small_business' => $invoice->isSmallBusiness,

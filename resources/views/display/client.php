@@ -94,6 +94,7 @@
 <body>
 <div id="app" style="display:contents"></div>
 <?php require __DIR__ . '/../partials/confirm_shift_live.php'; ?>
+<?php require __DIR__ . '/../partials/confirm_modal_live.php'; ?>
 <script>
 (function () {
     'use strict';
@@ -173,8 +174,12 @@
         render(key !== lastKey); lastKey = key;
     }
     function act(path, body, confirmText) {
-        if (confirmText && !window.skipConfirm() && !confirm(confirmText)) { return; }
-        request('POST', path, body || {}).then(function (j) { accept(j); }).catch(function (e) { if (e.message !== 'auth') { alert(e.message); } });
+        function send() {
+            request('POST', path, body || {}).then(function (j) { accept(j); }).catch(function (e) { if (e.message !== 'auth') { alert(e.message); } });
+        }
+        // Shift skips the question (partials/confirm_shift_live.php); read it now, it only holds during the click.
+        if (!confirmText || window.skipConfirm()) { send(); return; }
+        window.confirmModal(confirmText).then(function (ok) { if (ok) { send(); } });
     }
 
     // --- rendering ------------------------------------------------------------

@@ -26,7 +26,7 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
         $stmt = $this->pdo->prepare(
             'INSERT INTO invoices (
                 id, customer_id, event_location, venue_id, start_date, end_date,
-                invoice_number, invoice_date, due_date, buyer_reference,
+                invoice_number, invoice_date, due_date, order_date, buyer_reference,
                 status, is_small_business, vat_rate_percent,
                 accessory_flat_rate_enabled, accessory_flat_rate_percent, discount_type, discount_value,
                 flat_rate_enabled, flat_rate_amount,
@@ -38,7 +38,7 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
                 created_at, updated_at
              ) VALUES (
                 :id, :customer_id, :event_location, :venue_id, :start_date, :end_date,
-                :invoice_number, :invoice_date, :due_date, :buyer_reference,
+                :invoice_number, :invoice_date, :due_date, :order_date, :buyer_reference,
                 :status, :is_small_business, :vat_rate_percent,
                 :accessory_flat_rate_enabled, :accessory_flat_rate_percent, :discount_type, :discount_value,
                 :flat_rate_enabled, :flat_rate_amount,
@@ -52,7 +52,7 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
              ON DUPLICATE KEY UPDATE
                 customer_id = :customer_id2, event_location = :event_location2, venue_id = :venue_id2,
                 start_date = :start_date2, end_date = :end_date2,
-                invoice_number = :invoice_number2, invoice_date = :invoice_date2, due_date = :due_date2,
+                invoice_number = :invoice_number2, invoice_date = :invoice_date2, due_date = :due_date2, order_date = :order_date2,
                 buyer_reference = :buyer_reference2, status = :status2,
                 is_small_business = :is_small_business2, vat_rate_percent = :vat_rate_percent2,
                 accessory_flat_rate_enabled = :accessory_flat_rate_enabled2,
@@ -85,6 +85,7 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
             'invoice_number' => $invoice->invoiceNumber,
             'invoice_date' => $invoiceDate,
             'due_date' => $dueDate,
+            'order_date' => $invoice->orderDate?->format('Y-m-d'),
             'buyer_reference' => $invoice->buyerReference,
             'status' => $invoice->status->value,
             'is_small_business' => $isSmallBusiness,
@@ -120,6 +121,7 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
             'invoice_number2' => $invoice->invoiceNumber,
             'invoice_date2' => $invoiceDate,
             'due_date2' => $dueDate,
+            'order_date2' => $invoice->orderDate?->format('Y-m-d'),
             'buyer_reference2' => $invoice->buyerReference,
             'status2' => $invoice->status->value,
             'is_small_business2' => $isSmallBusiness,
@@ -518,6 +520,7 @@ final class MariadbInvoiceRepository implements InvoiceRepositoryInterface
             paymentMethodId: $row['payment_method_id'] ?? null,
             kind: \App\Domain\Invoice\InvoiceKind::tryFrom((string) ($row['kind'] ?? '')) ?? \App\Domain\Invoice\InvoiceKind::Standard,
             notTaxable: (bool) ($row['not_taxable'] ?? false),
+            orderDate: ($row['order_date'] ?? null) !== null ? new DateTimeImmutable($row['order_date']) : null,
         );
     }
 

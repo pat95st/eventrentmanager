@@ -62,6 +62,18 @@ final class InfoBlockPdfTest extends Unit
         self::assertNull($this->find($pdf, 'Steuernummer: 241'));
     }
 
+    public function testOrderDatePlaceholder(): void
+    {
+        $layout = new PdfLayoutSettings([], new InfoBlockSettings(['Rechnungsnummer: {nummer}', 'Auftragsdatum: {auftragsdatum}']));
+
+        // no order date: the line is left out
+        self::assertNull($this->find($this->render($layout), 'Auftragsdatum:'));
+
+        $detail = $this->detail();
+        $detail->invoice->orderDate = new \DateTimeImmutable('2026-11-24');
+        self::assertNotNull($this->find($this->render($layout, $detail), 'Auftragsdatum: 24.11.2026'));
+    }
+
     public function testNumberAfterTheTitle(): void
     {
         $pdf = $this->render(new PdfLayoutSettings([], new InfoBlockSettings(numberInTitle: true)));

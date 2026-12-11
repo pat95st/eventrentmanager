@@ -125,6 +125,9 @@ final class Invoice
         // which is not taxable). Fixed when the invoice is created.
         public InvoiceKind $kind = InvoiceKind::Standard,
         public bool $notTaxable = false,
+        // Migration 200: date the customer placed the order, optional and
+        // free to edit; offered as {auftragsdatum} in the PDF info block.
+        public ?DateTimeImmutable $orderDate = null,
     ) {
     }
 

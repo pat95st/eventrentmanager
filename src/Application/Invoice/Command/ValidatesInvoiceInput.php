@@ -388,6 +388,25 @@ trait ValidatesInvoiceInput
         }
     }
 
+    /**
+     * Order date of the invoice (migration 200): empty = none.
+     *
+     * @return array{0: array<string, string>, 1: ?DateTimeImmutable}
+     */
+    private function validateOrderDate(string $rawOrderDate): array
+    {
+        $rawOrderDate = trim($rawOrderDate);
+        if ($rawOrderDate === '') {
+            return [[], null];
+        }
+        $orderDate = DateTimeImmutable::createFromFormat('!Y-m-d', $rawOrderDate);
+        if ($orderDate === false || $orderDate->format('Y-m-d') !== $rawOrderDate) {
+            return [['orderDate' => 'Bitte ein gültiges Auftragsdatum angeben.'], null];
+        }
+
+        return [[], $orderDate];
+    }
+
     /** Wie parseInvoiceDate(), aber für datetime-local-Eingaben (Logistik-Termine) und akzeptiert null. */
     private function parseInvoiceDateTime(?string $value): ?DateTimeImmutable
     {

@@ -427,7 +427,7 @@ foreach ($laborArticles as $laborArticle) {
         </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
             <label for="start_date" class="block text-xs font-medium text-slate-600 dark:text-slate-400"><?= e(t('invoices.form.start_date')) ?></label>
             <input type="date" id="start_date" name="start_date"
@@ -448,6 +448,14 @@ foreach ($laborArticles as $laborArticle) {
                    value="<?= e($val('buyer_reference', $invoice?->buyerReference)) ?>"
                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700">
             <p class="mt-1 text-xs text-slate-400 dark:text-slate-500"><?= e(t('invoices.form.buyer_reference_hint')) ?></p>
+        </div>
+        <div>
+            <label for="order_date" class="block text-xs font-medium text-slate-600 dark:text-slate-400"><?= e(t('invoices.form.order_date')) ?></label>
+            <input type="date" id="order_date" name="order_date"
+                   value="<?= e($val('order_date', $invoice?->orderDate?->format('Y-m-d'))) ?>"
+                   class="mt-1 w-full rounded-md border <?= isset($errors['orderDate']) ? 'border-red-400 dark:border-red-600' : 'border-slate-300 dark:border-slate-700' ?> px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500">
+            <?php if (isset($errors['orderDate'])): ?><p class="mt-1 text-xs text-red-600 dark:text-red-400"><?= e($errors['orderDate']) ?></p><?php endif; ?>
+            <p class="mt-1 text-xs text-slate-400 dark:text-slate-500"><?= e(t('invoices.form.order_date_hint')) ?></p>
         </div>
     </div>
 

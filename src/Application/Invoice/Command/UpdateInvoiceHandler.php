@@ -106,6 +106,9 @@ final class UpdateInvoiceHandler implements CommandHandlerInterface
         [$paymentErrors, $paymentMethodId, $bankAccountId] = PaymentSelection::validate($this->paymentMethods, $command->paymentMethodId, $this->bankAccounts, $command->bankAccountId);
         $errors = array_merge($errors, $paymentErrors);
 
+        [$orderDateErrors, $orderDate] = $this->validateOrderDate($command->orderDate);
+        $errors = array_merge($errors, $orderDateErrors);
+
         // Sets (Migration 113): Festpreis, Zeitregeln und Einsatztage der Set-Positionen.
         if ($this->setPositions !== null) {
             [$setErrors, $data['freeTextItems']] = $this->setPositions->apply($data['freeTextItems'], $data['startDate'], $data['endDate']);
@@ -122,6 +125,7 @@ final class UpdateInvoiceHandler implements CommandHandlerInterface
         $invoice->startDate = $data['startDate'];
         $invoice->endDate = $data['endDate'];
         $invoice->buyerReference = $data['buyerReference'];
+        $invoice->orderDate = $orderDate;
         $invoice->note = $data['note'];
         $invoice->discountType = $data['discountType'];
         $invoice->discountValue = $data['discountValue'];

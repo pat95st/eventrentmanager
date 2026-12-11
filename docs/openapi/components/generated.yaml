@@ -1113,6 +1113,7 @@ Invoice:
     - "payment_method_id"
     - "kind"
     - "not_taxable"
+    - "order_date"
   properties:
     id:
       type: "string"
@@ -1228,6 +1229,10 @@ Invoice:
         - "damage"
     not_taxable:
       type: "boolean"
+    order_date:
+      type: "string"
+      format: "date"
+      nullable: true
 InvoiceCorrection:
   type: "object"
   description: "Invoice correction"
@@ -3401,6 +3406,9 @@ InvoiceInput:
     bank_account_id:
       type: "string"
       nullable: true
+    order_date:
+      type: "string"
+      default: ""
 InvoicePatch:
   type: "object"
   description: "Update invoice draft"
@@ -3472,6 +3480,9 @@ InvoicePatch:
     bank_account_id:
       type: "string"
       nullable: true
+    order_date:
+      type: "string"
+      default: ""
 EmailInput:
   type: "object"
   description: "Send e-mail to the customer"

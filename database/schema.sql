@@ -6304,6 +6304,14 @@ ALTER TABLE pdf_layout_elements
     MODIFY y_mm DECIMAL(6, 2) NULL,
     ADD COLUMN hidden TINYINT(1) NULL DEFAULT NULL AFTER font_size;
 
+-- --- 199_invoice_order_date.sql ---
+-- Order date of an invoice: the date the customer placed the order.
+-- Optional and edited in the invoice form; the PDF info block offers it as
+-- the placeholder {auftragsdatum}.
+
+ALTER TABLE invoices
+    ADD COLUMN order_date DATE NULL DEFAULT NULL AFTER due_date;
+
 -- =======================================================================
 
 -- Stand dieses Snapshots (maschinell ausgewertet — NICHT entfernen).
@@ -6525,4 +6533,5 @@ INSERT INTO schema_migrations (migration, applied_at) VALUES
     ('195_audit_log.sql', NOW()),
     ('196_document_footer.sql', NOW()),
     ('197_pdf_layout_untouched_defaults.sql', NOW()),
-    ('198_pdf_layout_info_block_and_visibility.sql', NOW());
+    ('198_pdf_layout_info_block_and_visibility.sql', NOW()),
+    ('199_invoice_order_date.sql', NOW());

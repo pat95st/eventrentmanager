@@ -61,7 +61,7 @@ $sampleCommon = [
     'anmerkung' => null,
 ];
 $sampleValues = match ($documentType) {
-    PdfDocumentType::Invoice => ['nummer' => 'RE-2026-0042', 'datum' => '01.12.2026', 'faellig_am' => '15.12.2026', 'zahlungsziel' => '14 Tage', 'referenz' => 'PO-4711'] + $sampleCommon,
+    PdfDocumentType::Invoice => ['nummer' => 'RE-2026-0042', 'datum' => '01.12.2026', 'faellig_am' => '15.12.2026', 'auftragsdatum' => '24.11.2026', 'zahlungsziel' => '14 Tage', 'referenz' => 'PO-4711'] + $sampleCommon,
     PdfDocumentType::Offer => ['nummer' => 'AN-2026-0042', 'datum' => '01.12.2026', 'gueltig_bis' => '15.12.2026'] + $sampleCommon,
     PdfDocumentType::OrderConfirmation => ['nummer' => 'AB-2026-0042', 'datum' => '01.12.2026'] + $sampleCommon,
     PdfDocumentType::Dunning => ['nummer' => 'MA-2026-0007', 'datum' => '20.12.2026', 'mahnstufe' => '1. Mahnung', 'rechnungsnummer' => 'RE-2026-0042', 'rechnungsdatum' => '01.12.2026', 'faellig_am' => '15.12.2026'] + $sampleCommon,

@@ -44,6 +44,8 @@ final class UpdateInvoice implements CommandInterface
         // Zahlungsart/Bankverbindung (Migrationen 105/106), leer = Standard.
         public readonly ?string $paymentMethodId = null,
         public readonly ?string $bankAccountId = null,
+        // Order date 'Y-m-d' (migration 199), empty = none, see Invoice::$orderDate.
+        public readonly string $orderDate = '',
     ) {
     }
 }

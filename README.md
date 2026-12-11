@@ -98,6 +98,26 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   sonst Freigabe), SumUp belastet und erstattet über die Schnittstelle.
   Hinweis bzw. Sperre auf der Ausgabe-Checkliste, Hinweis auf Angebot,
   Auftragsbestätigung und Ladeliste. Eine Kaution ist kein Umsatz.
+- **Fremdanmietungen** (Migration 199, Menü „Einkauf“ → „Fremdanmietungen“,
+  Recht „Fremdanmietungen“): Material bei Dritten anmieten, die keine
+  Partner-Instanz sind. Bestellung beim Lieferanten (Lieferanten der Art
+  „Zumietung“ zuerst) mit Mietzeitraum, „Rückgabe bis“ (Datum und Uhrzeit),
+  Positionen aus dem Katalog (zählen zur Verfügbarkeit) oder als Freitext
+  (nur Kosten), Preis pauschal oder je Tag, Nebenkosten und Seriennummern
+  des Lieferanten; neue Artikel ohne eigenen Bestand lassen sich direkt
+  anlegen (Inventurnummern sind für sie optional). Ab „Bestellt“ zählt das
+  Material vom Mietbeginn bis zum Mietende zur Verfügbarkeit (Ampelkalender
+  „davon X fremd“). Bestell-PDF und E-Mail an den Lieferanten,
+  Teil-Wareneingang und Teil-Rückgabe je Position, Ausgabe und Rücknahme auf
+  den Checklisten nur über die Menge, eigene Zeilen auf Pack- und
+  Ladeliste. Kosten (geplant oder laut verknüpftem Beleg) fließen in die
+  neue Kalkulation der Veranstaltung (Deckungsbeitrag, nur Administration);
+  optional rechnet der Lieferant direkt mit dem Veranstalter ab (Hinweis
+  auf Angebot und Auftragsbestätigung). Überbuchungen sind erlaubt, werden
+  aber deutlich gemeldet; der Fehlmengen-Assistent auf der Veranstaltung
+  legt eine passende Fremdanmietung an. Warnungen bei Rückgabefristen
+  (Dashboard-Kachel, Veranstaltung, E-Mail/Push per Cronjob) und eine
+  Auswertung häufig fremd angemieteter Artikel mit Kaufvergleich (CSV).
 - **Kundenverwaltung** (eigener Menüpunkt „Kunden“): Art (Privat/Geschäftlich),
   Firmenname (nur bei Geschäftlich, dann Pflichtfeld), Vorname, Nachname,
   Straße/Hausnummer, Adresszusatz, PLZ, Ort, Telefon, E-Mail-Adresse.
@@ -707,6 +727,16 @@ den Installer):**
 
    ```
    0 7 * * * /usr/bin/php /pfad/zum/projekt/bin/send-inspection-digest.php >> /pfad/zum/projekt/storage/logs/inspection-digest.log 2>&1
+   ```
+
+   **Rückgaben an Lieferanten per Cronjob (nach Migration 199):** erinnert
+   alle aktiven Benutzer mit dem Recht „Fremdanmietungen“ per E-Mail (und
+   optional Push) an fällige Rückgaben von fremd angemietetem Material und
+   warnt einmal bei überschrittener Frist. Der Vorlauf in Tagen steht unter
+   Einstellungen → Fremdanmietungen. Empfohlen **stündlich**:
+
+   ```
+   0 * * * * /usr/bin/php /pfad/zum/projekt/bin/send-subrental-reminders.php >> /pfad/zum/projekt/storage/logs/subrental-reminders.log 2>&1
    ```
 
    **Bildoptimierung (nach Migration 191, optional):** braucht ImageMagick

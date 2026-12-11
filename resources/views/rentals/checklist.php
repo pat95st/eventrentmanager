@@ -204,7 +204,15 @@ foreach ($detail->issuedItems as $issued) {
             <?php
             $issued = $issuedByArticle[$entry->article->id] ?? [];
             $available = $availableByArticle[$entry->article->id] ?? [];
-            $complete = count($issued) >= $entry->item->issueQuantity();
+            // Subrentals (migration 199): foreign pieces count towards the issue, by quantity only.
+            $foreignIssues = \App\Infrastructure\Http\SubrentalLookup::issuesFor($rental->id, $entry->article->id);
+            $foreignIssuedCount = array_sum(array_map(static fn ($i) => $i->quantityIssued, $foreignIssues));
+            $complete = count($issued) + $foreignIssuedCount >= $entry->item->issueQuantity();
+            $foreignCandidates = $complete ? [] : array_values(array_filter(
+                \App\Infrastructure\Http\SubrentalLookup::issueCandidates($rental, $entry->article->id),
+                static fn ($c) => $c['free'] > 0
+            ));
+            $foreignFree = array_sum(array_map(static fn ($c) => $c['free'], $foreignCandidates));
             ?>
             <?php $hasAccessories = $entry->accessories !== []; ?>
             <?php $hasPreIssueChecks = $entry->preIssueChecks !== []; ?>
@@ -212,7 +220,7 @@ foreach ($detail->issuedItems as $issued) {
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300"><?= e($entry->displayName()) ?></h2>
                     <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium <?= $complete ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-700' : 'bg-amber-50 text-amber-800 ring-1 ring-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-700' ?>">
-                        <?= e(t('rentals.checklist.issued_of', ['issued' => (string) count($issued), 'planned' => (string) $entry->item->issueQuantity()])) ?>
+                        <?= e(t('rentals.checklist.issued_of', ['issued' => (string) (count($issued) + $foreignIssuedCount), 'planned' => (string) $entry->item->issueQuantity()])) ?>
                     </span>
                 </div>
 
@@ -310,6 +318,24 @@ foreach ($detail->issuedItems as $issued) {
                     </div>
                 <?php endif; ?>
 
+                <?php if ($foreignIssues !== []): ?>
+                    <div class="mb-3 divide-y divide-slate-100 dark:divide-slate-800">
+                        <?php foreach ($foreignIssues as $foreignIssue): ?>
+                            <div class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                                <span class="text-slate-700 dark:text-slate-300">✓ <?= e(t('subrentals.checklist.foreign_issued', ['count' => (string) $foreignIssue->quantityIssued])) ?>
+                                    <?php if ($foreignIssue->quantityReturned > 0): ?><span class="text-xs text-slate-500 dark:text-slate-400">· <?= e(t('subrentals.checklist.foreign_returned', ['count' => (string) $foreignIssue->quantityReturned])) ?></span><?php endif; ?>
+                                </span>
+                                <?php if ($foreignIssue->outstanding() > 0): ?>
+                                    <form method="post" action="/fremdmaterial-ausgaben/<?= e($foreignIssue->id) ?>/loeschen" data-confirm-key="subrentals.issue.undo" data-confirm="<?= e(t('subrentals.checklist.confirm_undo')) ?>" data-confirm-style="danger">
+                                        <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
+                                        <button type="submit" class="text-xs font-medium text-red-600 hover:underline dark:text-red-400"><?= e(t('rentals.checklist.undo')) ?></button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+
                 <?php if (!$complete): ?>
                     <?php if ($hasAccessories && !$entry->item->accessoryChecked): ?>
                         <p class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800">
@@ -319,11 +345,12 @@ foreach ($detail->issuedItems as $issued) {
                         <p class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800">
                             <?= e(t('rentals.checklist.check_pre_issue_checks_first')) ?>
                         </p>
-                    <?php elseif ($available === []): ?>
+                    <?php elseif ($available === [] && $foreignFree === 0): ?>
                         <p class="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800">
                             <?= t('rentals.checklist.no_available_numbers', ['link' => '<a href="/artikel" class="underline">' . e(t('rentals.checklist.create_inventory_number_link')) . '</a>']) ?>
                         </p>
                     <?php else: ?>
+                        <?php if ($available !== []): ?>
                         <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/ausgabe" class="flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                           <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
                             <div>
@@ -351,6 +378,30 @@ foreach ($detail->issuedItems as $issued) {
                                 <?= e(t('rentals.checklist.check_off')) ?>
                             </button>
                         </form>
+                        <?php endif; ?>
+                        <?php if ($foreignFree > 0): ?>
+                            <?php $foreignMax = min($foreignFree, max(0, $entry->item->issueQuantity() - count($issued) - $foreignIssuedCount)); ?>
+                            <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/fremdmaterial/ausgabe" class="mt-3 flex flex-wrap items-end gap-3 rounded-md border border-sky-200 bg-sky-50 p-3 dark:border-sky-900 dark:bg-sky-950/30">
+                                <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
+                                <input type="hidden" name="article_id" value="<?= e($entry->article->id) ?>">
+                                <div>
+                                    <label class="block text-xs text-sky-800 dark:text-sky-300"><?= e(t('subrentals.checklist.foreign_label', ['free' => (string) $foreignFree])) ?></label>
+                                    <input type="number" name="quantity" min="1" max="<?= $foreignMax ?>" value="<?= $foreignMax ?>" class="mt-1 w-24 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
+                                </div>
+                                <?php if (count($foreignCandidates) > 1): ?>
+                                    <div>
+                                        <label class="block text-xs text-sky-800 dark:text-sky-300"><?= e(t('subrentals.checklist.foreign_source')) ?></label>
+                                        <select name="subrental_item_id" class="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-700">
+                                            <option value=""><?= e(t('subrentals.checklist.foreign_source_auto')) ?></option>
+                                            <?php foreach ($foreignCandidates as $candidate): ?>
+                                                <option value="<?= e($candidate['item']->id) ?>"><?= e($candidate['subrental']->subrentalNumber) ?> (<?= e(t('subrentals.checklist.foreign_free', ['free' => (string) $candidate['free']])) ?>)</option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                <?php endif; ?>
+                                <button type="submit" class="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"><?= e(t('subrentals.checklist.foreign_issue')) ?></button>
+                            </form>
+                        <?php endif; ?>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>

@@ -54,12 +54,8 @@ final class UpdateRentalItemHandler implements CommandHandlerInterface
             ]);
         }
 
-        $availableInventoryNumbers = count($this->inventoryNumbers->findActiveByArticle($item->articleId));
-        if ($quantity > $availableInventoryNumbers) {
-            throw new ValidationException([
-                'quantity' => "Für diesen Artikel existieren nur {$availableInventoryNumbers} Inventarnummer(n) — die geplante Menge kann diese Anzahl nicht übersteigen.",
-            ]);
-        }
+        // Subrentals (migration 199): planning more than the own stock is allowed
+        // (overbooking); the controller warns and offers to subrent the shortage.
 
         $item->quantity = $quantity;
         $item->updatedAt = new DateTimeImmutable();

@@ -30,7 +30,46 @@ foreach ($detail->issuedItems as $issued) {
     </p>
 </div>
 
-<?php if ($detail->issuedItems === []): ?>
+<?php
+// Subrentals (migration 199): foreign pieces are taken back by quantity.
+$foreignReturnRows = array_filter(
+    \App\Infrastructure\Http\SubrentalLookup::foreignByArticle($rental),
+    static fn (array $row) => $row['issued'] > 0
+);
+?>
+<?php if ($foreignReturnRows !== []): ?>
+    <div class="mb-6 rounded-lg border border-sky-200 bg-sky-50 p-4 dark:border-sky-900 dark:bg-sky-950/30">
+        <h2 class="mb-1 text-sm font-semibold text-sky-800 dark:text-sky-300"><?= e(t('subrentals.return.heading')) ?></h2>
+        <p class="mb-3 text-xs text-sky-700 dark:text-sky-400"><?= e(t('subrentals.return.hint')) ?></p>
+        <div class="space-y-2">
+            <?php foreach ($foreignReturnRows as $articleId => $row): ?>
+                <div class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-white px-3 py-2 text-sm dark:bg-slate-900">
+                    <div>
+                        <p class="font-medium text-slate-800 dark:text-slate-200"><?= e($row['label']) ?> <span class="text-xs font-normal text-slate-500 dark:text-slate-400">(<?= e(t('subrentals.rental.foreign_short')) ?><?= $row['suppliers'] !== [] ? ', ' . e(implode(', ', $row['suppliers'])) : '' ?>)</span></p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            <?= e(t('subrentals.return.counts', ['issued' => (string) $row['issued'], 'returned' => (string) ($row['issued'] - $row['outstanding'])])) ?>
+                            <?php if ($row['outstanding'] > 0): ?>
+                                · <span class="font-medium text-amber-700 dark:text-amber-400"><?= e(t('subrentals.return.missing', ['count' => (string) $row['outstanding']])) ?></span>
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                    <?php if ($row['outstanding'] > 0): ?>
+                        <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/fremdmaterial/rueckgabe" class="flex items-end gap-2">
+                            <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
+                            <input type="hidden" name="article_id" value="<?= e((string) $articleId) ?>">
+                            <input type="number" name="quantity" min="1" max="<?= $row['outstanding'] ?>" value="<?= $row['outstanding'] ?>" class="w-20 rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700">
+                            <button type="submit" class="rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700"><?= e(t('subrentals.return.submit')) ?></button>
+                        </form>
+                    <?php else: ?>
+                        <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-700"><?= e(t('subrentals.return.complete')) ?></span>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+<?php endif; ?>
+
+<?php if ($detail->issuedItems === [] && $foreignReturnRows === []): ?>
     <div class="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
         <?= t('rentals.return_checklist.no_issued', ['link' => '<a href="/veranstaltungen/' . e($rental->id) . '/ausgabe" class="underline">' . e(t('rentals.return_checklist.checklist_link')) . '</a>']) ?>
     </div>

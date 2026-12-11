@@ -112,6 +112,17 @@ final class PackingListPdfGenerator
             ];
         }
 
+        // Subrentals (migration 199): foreign material as separate rows, by quantity only.
+        foreach (\App\Infrastructure\Http\SubrentalLookup::foreignByArticle($detail->rental) as $foreign) {
+            $suppliers = $foreign['suppliers'] !== [] ? ', ' . implode(', ', $foreign['suppliers']) : '';
+            $rows[] = [
+                'nameLines' => $this->wrapText($foreign['label'] . ' (fremd' . $suppliers . ')', $columns['article']['width'], self::TABLE_FONT_SIZE),
+                'numbersLines' => $this->wrapText('ohne Inventarnummer', $columns['numbers']['width'], self::TABLE_FONT_SIZE),
+                'quantity' => (string) max($foreign['planned'], $foreign['issued']),
+                'issued' => (string) $foreign['issued'],
+            ];
+        }
+
         return $rows;
     }
 

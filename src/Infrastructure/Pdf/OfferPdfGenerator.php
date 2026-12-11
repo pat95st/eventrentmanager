@@ -256,6 +256,19 @@ final class OfferPdfGenerator
             $y -= 10;
         }
 
+        // Subrentals (migration 199): material the supplier invoices to the organizer directly.
+        $directBillingNote = \App\Infrastructure\Http\SubrentalLookup::directBillingDocumentNote($detail->offer->convertedRentalId ?? $detail->offer->sourceRentalId);
+        if ($directBillingNote !== null) {
+            foreach ($this->wrapText($directBillingNote, $pageWidth - 2 * self::MARGIN, 8.5) as $directBillingLine) {
+                if ($y < self::CONTENT_BOTTOM) {
+                    $y = $newPage();
+                }
+                $writer->text(self::MARGIN, $y, $directBillingLine, 8.5, true);
+                $y -= 12;
+            }
+            $y -= 10;
+        }
+
         // Zahlungsbedingungen (Zahlungsart mit Zahlungsziel, Migration 106)
         // unter der Summe — das Zahlungsziel gilt ab Rechnungsstellung.
         if ($detail->paymentMethod !== null) {

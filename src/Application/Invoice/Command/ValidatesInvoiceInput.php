@@ -389,7 +389,7 @@ trait ValidatesInvoiceInput
     }
 
     /**
-     * Order date of the invoice (migration 199): empty = none.
+     * Order date of the invoice (migration 200): empty = none.
      *
      * @return array{0: array<string, string>, 1: ?DateTimeImmutable}
      */

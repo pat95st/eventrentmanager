@@ -103,6 +103,37 @@ $selectedType = $val('type', $supplier?->type->value) ?: SupplierType::Kauf->val
     </div>
 </form>
 
+<?php if (isset($subrentals) && $subrentals !== null && $supplier !== null): ?>
+<?php /** @var \App\Application\Subrental\Query\SubrentalListEntry[] $subrentals */ ?>
+<section class="mt-6 rounded-lg border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300">Fremdanmietungen bei diesem Lieferanten</h2>
+        <a href="/fremdanmietungen/neu?lieferant=<?= e($supplier->id) ?>" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">+ Neue Fremdanmietung</a>
+    </div>
+    <?php if ($subrentals === []): ?>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Noch keine Fremdanmietungen.</p>
+    <?php else: ?>
+        <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <tr><th class="py-2 pr-3">Nummer</th><th class="py-2 pr-3">Veranstaltung</th><th class="py-2 pr-3">Mietzeitraum</th><th class="py-2 pr-3 text-right">Kosten (netto)</th><th class="py-2">Status</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                <?php foreach ($subrentals as $entry): ?>
+                    <tr>
+                        <td class="py-2 pr-3"><a href="/fremdanmietungen/<?= e($entry->subrental->id) ?>" class="font-mono text-xs text-brand-700 hover:underline dark:text-brand-400"><?= e($entry->subrental->subrentalNumber) ?></a></td>
+                        <td class="py-2 pr-3 text-slate-600 dark:text-slate-400"><?= $entry->rental !== null ? e($entry->rental->eventName) : '–' ?></td>
+                        <td class="whitespace-nowrap py-2 pr-3 text-slate-600 dark:text-slate-400"><?= e($entry->subrental->rentFrom->format('d.m.Y')) ?> – <?= e($entry->subrental->rentUntil->format('d.m.Y')) ?></td>
+                        <td class="whitespace-nowrap py-2 pr-3 text-right"><?= e(number_format($entry->effectiveCost, 2, ',', '.')) ?> €</td>
+                        <td class="py-2"><span class="rounded-full px-2 py-0.5 text-xs font-medium <?= e($entry->subrental->status->badgeClasses()) ?>"><?= e($entry->subrental->status->label()) ?></span></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        </div>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
 <?php
 // "Verlauf": audit log of this record (migration 195).
 if (($editingId ?? null) !== null) {

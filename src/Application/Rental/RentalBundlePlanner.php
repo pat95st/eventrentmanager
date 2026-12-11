@@ -104,14 +104,8 @@ final class RentalBundlePlanner
             $demand[$chosen] = ($demand[$chosen] ?? 0) + $need;
         }
 
-        foreach ($demand as $articleId => $additional) {
-            $available = count($this->inventoryNumbers->findActiveByArticle($articleId));
-            if ($this->plannedInRental($rentalId, $articleId) + ($alsoPlanned[$articleId] ?? 0) + $additional > $available) {
-                throw new ValidationException([
-                    'quantity' => "Für einen Bestandteil des Bundles „{$bundle->name}“ existieren nur {$available} Inventarnummer(n) — die geplante Menge übersteigt diese Anzahl.",
-                ]);
-            }
-        }
+        // Subrentals (migration 199): planning more than the own stock is allowed
+        // (overbooking); the controller warns and offers to subrent the shortage.
 
         return $demand;
     }

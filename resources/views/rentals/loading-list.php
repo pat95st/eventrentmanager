@@ -157,3 +157,16 @@ $autoVehicles = array_values(array_filter($loadingList->allVehicles, static fn (
         </div>
     <?php endif; ?>
 </div>
+
+<?php $foreignMaterial = \App\Infrastructure\Http\SubrentalLookup::foreignByArticle($rental); /* Subrentals (migration 199) */ ?>
+<?php if ($foreignMaterial !== []): ?>
+<div class="mt-6 rounded-lg border border-sky-200 bg-sky-50 p-4 dark:border-sky-900 dark:bg-sky-950/30">
+    <h2 class="mb-2 text-sm font-semibold text-sky-800 dark:text-sky-300"><?= e(t('subrentals.rental.foreign_material')) ?></h2>
+    <p class="mb-2 text-xs text-sky-700 dark:text-sky-400"><?= e(t('subrentals.rental.foreign_loading_hint')) ?></p>
+    <ul class="space-y-1 text-sm text-slate-700 dark:text-slate-300">
+        <?php foreach ($foreignMaterial as $foreign): ?>
+            <li><?= max($foreign['planned'], $foreign['issued']) ?>× <?= e($foreign['label']) ?> <span class="text-xs text-slate-500 dark:text-slate-400">(<?= e(t('subrentals.rental.foreign_short')) ?><?= $foreign['suppliers'] !== [] ? ', ' . e(implode(', ', $foreign['suppliers'])) : '' ?>)</span></li>
+        <?php endforeach; ?>
+    </ul>
+</div>
+<?php endif; ?>

@@ -176,6 +176,10 @@ final class SupplierController
             'errors' => $errors,
             'old' => $old,
             'editingId' => $editingId,
+            // Subrentals of this supplier (migration 199), only for users with that permission.
+            'subrentals' => $supplier !== null && (CurrentUser::get()?->has(\App\Domain\User\Permission::Fremdanmietungen) ?? false)
+                ? $this->queries->ask(new \App\Application\Subrental\Query\ListSubrentalsForSupplier($supplier->id))
+                : null,
         ], activeNav: 'suppliers', title: $supplier !== null ? 'Lieferant bearbeiten' : 'Neuer Lieferant');
     }
 

@@ -23,7 +23,8 @@ $td = 'whitespace-nowrap px-3 py-2 text-right';
     <a href="/fremdanmietungen/auswertung.csv<?= $csvQuery !== '' ? '?' . e($csvQuery) : '' ?>" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">CSV-Export</a>
 </div>
 
-<form method="get" action="/fremdanmietungen/auswertung" class="mb-6 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-5 dark:border-slate-800 dark:bg-slate-900">
+<?php require __DIR__ . '/../partials/filter_panel_start.php'; ?>
+<form method="get" action="/fremdanmietungen/auswertung" class="grid grid-cols-1 gap-3 sm:grid-cols-5 border-t border-slate-200 p-4 dark:border-slate-800">
     <div>
         <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Von</label>
         <input type="date" name="von" value="<?= e($filters['von']) ?>" class="<?= $input ?>">
@@ -50,11 +51,9 @@ $td = 'whitespace-nowrap px-3 py-2 text-right';
             <?php endforeach; ?>
         </select>
     </div>
-    <div class="flex items-end gap-2">
-        <button type="submit" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">Anzeigen</button>
-        <a href="/fremdanmietungen/auswertung" class="text-sm text-slate-500 hover:underline dark:text-slate-400">Zurücksetzen</a>
-    </div>
+    <?php $filterSubmitLabel = 'Anzeigen'; $filterResetUrl = '/fremdanmietungen/auswertung'; require __DIR__ . '/../partials/filter_actions.php'; ?>
 </form>
+<?php require __DIR__ . '/../partials/filter_panel_end.php'; ?>
 
 <div class="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
     <div class="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">

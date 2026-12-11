@@ -39,7 +39,8 @@ $km = static fn (int $value): string => number_format($value, 0, ',', '.') . ' k
     </a>
 <?php endif; ?>
 
-<form method="get" action="/fahrtenbuch" id="logbook-filter-form" class="mb-4 grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3 lg:grid-cols-6 dark:border-slate-800 dark:bg-slate-900">
+<?php $filterPanelClass = 'mb-4'; require __DIR__ . '/../partials/filter_panel_start.php'; ?>
+<form method="get" action="/fahrtenbuch" id="logbook-filter-form" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 border-t border-slate-200 p-4 dark:border-slate-800">
     <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Von
         <input type="date" name="von" value="<?= e($q('von')) ?>" class="<?= $input ?>">
     </label>
@@ -91,11 +92,9 @@ $km = static fn (int $value): string => number_format($value, 0, ',', '.') . ' k
         </label>
     <?php endif; ?>
     <?php if ($q('veranstaltung') !== ''): ?><input type="hidden" name="veranstaltung" value="<?= e($q('veranstaltung')) ?>"><?php endif; ?>
-    <div class="col-span-2 flex items-end gap-2 sm:col-span-1">
-        <button type="submit" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">Filtern</button>
-        <a href="/fahrtenbuch" class="rounded-md px-3 py-2 text-sm text-slate-500 hover:underline dark:text-slate-400">Zurücksetzen</a>
-    </div>
+    <?php $filterResetUrl = '/fahrtenbuch'; require __DIR__ . '/../partials/filter_actions.php'; ?>
 </form>
+<?php require __DIR__ . '/../partials/filter_panel_end.php'; ?>
 
 <div class="mb-4 flex flex-wrap gap-3 text-sm">
     <div class="rounded-lg border border-slate-200 bg-white px-4 py-2 dark:border-slate-800 dark:bg-slate-900">

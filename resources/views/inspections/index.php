@@ -37,7 +37,8 @@ $inputClass = 'rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:borde
     <?php endif; ?>
 </form>
 
-<form method="get" action="/pruefungen" class="mb-3 flex flex-wrap items-end gap-2">
+<?php $filterPanelClass = 'mb-3'; require __DIR__ . '/../partials/filter_panel_start.php'; ?>
+<form method="get" action="/pruefungen" class="flex flex-wrap items-end gap-2 border-t border-slate-200 p-4 dark:border-slate-800">
     <label class="text-xs text-slate-500 dark:text-slate-400">Prüfungstyp<br>
         <select name="typ" class="<?= $inputClass ?>">
             <option value="">Alle Typen</option>
@@ -66,9 +67,9 @@ $inputClass = 'rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:borde
     <label class="text-xs text-slate-500 dark:text-slate-400">Suche<br>
         <input name="suche" value="<?= e($search) ?>" placeholder="Nummer oder Artikel" class="<?= $inputClass ?>" style="width:12rem">
     </label>
-    <button type="submit" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">Filtern</button>
-    <a href="/pruefungen" class="rounded-md px-3 py-1.5 text-sm text-slate-500 hover:underline dark:text-slate-400">Zurücksetzen</a>
+    <?php $filterResetUrl = '/pruefungen'; require __DIR__ . '/../partials/filter_actions.php'; ?>
 </form>
+<?php require __DIR__ . '/../partials/filter_panel_end.php'; ?>
 
 <section aria-labelledby="faelligkeiten-titel" class="mb-8">
     <h2 id="faelligkeiten-titel" class="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-300">Fälligkeiten (<?= count($rows) ?>)</h2>

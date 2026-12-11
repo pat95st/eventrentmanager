@@ -8,6 +8,7 @@ use App\Application\Invoice\Query\InvoiceDetail;
 use App\Application\Invoice\Query\InvoiceRow;
 use App\Domain\Customer\Customer;
 use App\Domain\Customer\CustomerContact;
+use App\Domain\Invoice\EpcPaymentQr;
 use App\Domain\Invoice\InvoiceFreeTextItem;
 use App\Domain\Invoice\InvoiceSectionText;
 use App\Domain\Settings\BankAccount;
@@ -299,6 +300,26 @@ final class InvoicePdfGenerator
         }
         if ($paymentLines !== []) {
             $y -= 10;
+        }
+
+        // EPC QR code for banking apps (migration 207), below the payment
+        // terms or at its position from the PDF layout ("payment_qr").
+        $paymentQr = $this->paymentQr($detail, $companySettings, $invoiceSettings, $invoicePdfSettings, $totals->grossTotal);
+        if ($paymentQr !== null) {
+            $y = $this->paymentQrBlock($paymentQr)->drawInFlowOrAt(
+                $writer,
+                $layout,
+                'payment_qr',
+                $y,
+                self::MARGIN,
+                self::CONTENT_BOTTOM,
+                function () use ($writer, $detail, $companySettings, $invoiceSettings, $pageWidth, $pageHeight, $pdfDesignSettings, &$pageNumber): float {
+                    $pageNumber++;
+                    $writer->addPage();
+
+                    return $this->drawHeader($writer, $detail, $companySettings, $invoiceSettings, null, null, $pageWidth, $pageHeight, $pageNumber, continuation: true, pdfDesignSettings: $pdfDesignSettings);
+                },
+            );
         }
 
         $closingBlocks = $this->richTextRenderer->parse($invoicePdfSettings?->closingHtml);
@@ -836,6 +857,52 @@ final class InvoicePdfGenerator
         }
 
         return $lines;
+    }
+
+    /**
+     * EPC QR code of the amount still to pay, or null when it is switched
+     * off, the invoice has no number yet, is paid or cancelled, nothing is
+     * to pay or no bank account is known.
+     */
+    private function paymentQr(InvoiceDetail $detail, CompanySettings $companySettings, InvoiceSettings $invoiceSettings, ?InvoicePdfSettings $invoicePdfSettings, float $grossTotal): ?EpcPaymentQr
+    {
+        $status = $detail->invoice->status;
+        if (
+            $invoicePdfSettings === null
+            || !$invoicePdfSettings->paymentQrEnabled
+            || $detail->invoice->invoiceNumber === null
+            || $status === \App\Domain\Invoice\InvoiceStatus::Paid
+            || $status === \App\Domain\Invoice\InvoiceStatus::Cancelled
+        ) {
+            return null;
+        }
+
+        $amount = round($grossTotal - $detail->depositOffsetCents / 100, 2);
+        $bankAccount = $detail->bankAccount;
+        $purpose = $invoicePdfSettings->resolvePaymentQrPurpose($this->infoValues($detail, $invoiceSettings));
+
+        return EpcPaymentQr::create(
+            $bankAccount !== null ? ($bankAccount->accountHolder ?? $companySettings->name) : $companySettings->name,
+            $bankAccount !== null ? $bankAccount->iban : $invoiceSettings->iban,
+            $bankAccount !== null ? $bankAccount->bic : $invoiceSettings->bic,
+            $amount,
+            $purpose,
+        );
+    }
+
+    private function paymentQrBlock(EpcPaymentQr $qr): QrCodePdfBlock
+    {
+        $caption = [
+            ['text' => 'Bequem per Banking-App bezahlen', 'size' => 11.0, 'bold' => true],
+            ['text' => 'QR-Code mit der Banking-App scannen – Empfänger, IBAN, Betrag und Verwendungszweck werden automatisch übernommen.'],
+            ['text' => 'Betrag: ' . $this->formatAmount($qr->amount), 'bold' => true],
+        ];
+        if ($qr->remittanceText !== '') {
+            $caption[] = ['text' => 'Verwendungszweck: ' . $qr->remittanceText];
+        }
+        $caption[] = ['text' => $qr->name . ' · IBAN ' . $qr->formattedIban(), 'size' => 7.5, 'color' => '0.35 0.35 0.35'];
+
+        return new QrCodePdfBlock($qr->payload(), $caption);
     }
 
     private function buildBankLine(?BankAccount $bankAccount, InvoiceSettings $invoiceSettings): ?string

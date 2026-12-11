@@ -92,6 +92,48 @@ if (!function_exists('renderInvoicePdfRichTextField')) {
 
     <p class="text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.invoice_pdf_template.rich_text_hint')) ?></p>
 
+    <!-- Payment QR code (EPC/GiroCode) for banking apps, migration 207. -->
+    <?php
+    // after a failed save the form state wins (an unchecked box is not posted)
+    $qrEnabled = $old !== [] ? (($old['payment_qr_enabled'] ?? '') === '1') : $settings->paymentQrEnabled;
+    $qrPurpose = $val('payment_qr_purpose', $settings->paymentQrPurpose);
+    $qrPurposeError = $errors['paymentQrPurpose'] ?? null;
+    ?>
+    <div class="space-y-4 rounded-lg border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <div>
+            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300"><?= e(t('settings.invoice_pdf_template.payment_qr.title')) ?></h2>
+            <p class="text-xs text-slate-400 dark:text-slate-500"><?= e(t('settings.invoice_pdf_template.payment_qr.hint')) ?></p>
+        </div>
+        <label class="flex items-start gap-3">
+            <input type="checkbox" name="payment_qr_enabled" value="1" <?= $qrEnabled ? 'checked' : '' ?>
+                   class="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+            <span>
+                <span class="block text-sm font-medium text-slate-700 dark:text-slate-300"><?= e(t('settings.invoice_pdf_template.payment_qr.enabled')) ?></span>
+                <span class="block text-xs text-slate-500 dark:text-slate-400"><?= e(t('settings.invoice_pdf_template.payment_qr.enabled_hint')) ?></span>
+            </span>
+        </label>
+        <div>
+            <label for="payment_qr_purpose" class="block text-sm font-medium text-slate-700 dark:text-slate-300"><?= e(t('settings.invoice_pdf_template.payment_qr.purpose')) ?></label>
+            <input type="text" id="payment_qr_purpose" name="payment_qr_purpose" value="<?= e($qrPurpose) ?>"
+                   maxlength="<?= \App\Domain\Settings\InvoicePdfSettings::MAX_PAYMENT_QR_PURPOSE_LENGTH ?>"
+                   placeholder="<?= e(\App\Domain\Settings\InvoicePdfSettings::DEFAULT_PAYMENT_QR_PURPOSE) ?>"
+                   class="mt-1 w-full rounded-md border <?= $qrPurposeError !== null ? 'border-red-400 dark:border-red-600' : 'border-slate-300 dark:border-slate-700' ?> px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:bg-slate-950">
+            <?php if ($qrPurposeError !== null): ?><p class="mt-1 text-xs text-red-600 dark:text-red-400"><?= e($qrPurposeError) ?></p><?php endif; ?>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400"><?= e(t('settings.invoice_pdf_template.payment_qr.purpose_hint')) ?></p>
+            <ul class="mt-2 flex flex-wrap gap-1.5 text-xs">
+                <?php foreach (\App\Domain\Settings\InvoicePdfSettings::paymentQrPlaceholders() as $placeholder => $description): ?>
+                    <li><button type="button" data-qr-placeholder="{<?= e($placeholder) ?>}" title="<?= e($description) ?>"
+                                class="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">{<?= e($placeholder) ?>}</button>
+                        <span class="text-slate-400 dark:text-slate-500"><?= e($description) ?></span></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+        <p class="text-xs text-slate-400 dark:text-slate-500">
+            <?= e(t('settings.invoice_pdf_template.payment_qr.layout_hint')) ?>
+            <a href="/einstellungen/pdf-layout?typ=rechnung" class="text-brand-600 hover:underline dark:text-brand-400"><?= e(t('nav.pdf_layout_settings')) ?></a>
+        </p>
+    </div>
+
     <div class="flex items-center gap-3">
         <button type="submit" class="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
             <?= e(t('common.save')) ?>
@@ -150,6 +192,22 @@ if (!function_exists('renderInvoicePdfRichTextField')) {
           sync();
         });
       }
+    });
+
+    // Placeholder buttons of the payment QR remittance text: insert at the cursor.
+    var purposeInput = document.getElementById('payment_qr_purpose');
+    document.querySelectorAll('[data-qr-placeholder]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!purposeInput) {
+          return;
+        }
+        var token = btn.getAttribute('data-qr-placeholder');
+        var start = purposeInput.selectionStart != null ? purposeInput.selectionStart : purposeInput.value.length;
+        var end = purposeInput.selectionEnd != null ? purposeInput.selectionEnd : start;
+        purposeInput.value = purposeInput.value.slice(0, start) + token + purposeInput.value.slice(end);
+        purposeInput.focus();
+        purposeInput.setSelectionRange(start + token.length, start + token.length);
+      });
     });
 
     var form = document.querySelector('form[action="/einstellungen/rechnungsvorlage"]');

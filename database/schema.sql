@@ -6938,6 +6938,18 @@ SET body_html = '<p>Guten Tag{{customer_name}},</p>\n<p>vielen Dank für Ihren A
 WHERE template_key = 'order_confirmation_accepted'
   AND body_html = '<p>Guten Tag{{customer_name}},</p>\n<p>vielen Dank für Ihren Auftrag! {{signer_name}} hat unser Angebot {{offer_number}} online angenommen. Im Anhang finden Sie die Auftragsbestätigung {{order_confirmation_number}}.</p>\n<p>{{location_line}}Zeitraum: {{date_range}}</p>\n<p>Angebot und Auftragsbestätigung können Sie jederzeit hier abrufen:<br><a href="{{link}}">{{link}}</a></p>\n<p>Mit freundlichen Grüßen</p>';
 
+-- --- 207_invoice_payment_qr.sql ---
+-- EPC QR code ("GiroCode") for banking apps on the invoice PDF: recipient,
+-- IBAN, amount and remittance text are taken over by scanning it.
+--
+-- * payment_qr_enabled: print the QR code (on by default).
+-- * payment_qr_purpose: remittance text template with placeholders like
+--   {nummer}; NULL = "Rechnung {nummer}".
+
+ALTER TABLE invoice_pdf_settings
+    ADD COLUMN payment_qr_enabled TINYINT(1)   NOT NULL DEFAULT 1 AFTER closing_html,
+    ADD COLUMN payment_qr_purpose VARCHAR(140) NULL AFTER payment_qr_enabled;
+
 -- Stand dieses Snapshots (maschinell ausgewertet — NICHT entfernen).
 --
 -- Die folgende Liste nennt jede Migration aus database/migrations/, deren
@@ -7165,4 +7177,5 @@ INSERT INTO schema_migrations (migration, applied_at) VALUES
     ('203_event_costing.sql', NOW()),
     ('204_article_profitability.sql', NOW()),
     ('205_offer_online_acceptance.sql', NOW()),
-    ('206_customer_portal.sql', NOW());
+    ('206_customer_portal.sql', NOW()),
+    ('207_invoice_payment_qr.sql', NOW());

@@ -38,6 +38,11 @@ final class UpdateInvoicePdfSettingsHandler implements CommandHandlerInterface
             $errors['closingHtml'] = 'Der Schlusstext ist zu lang (maximal ' . self::MAX_HTML_LENGTH . ' Zeichen).';
         }
 
+        $purpose = $command->paymentQrPurpose !== null ? trim((string) preg_replace('/\s+/u', ' ', $command->paymentQrPurpose)) : '';
+        if (mb_strlen($purpose) > InvoicePdfSettings::MAX_PAYMENT_QR_PURPOSE_LENGTH) {
+            $errors['paymentQrPurpose'] = 'Der Verwendungszweck ist zu lang (maximal ' . InvoicePdfSettings::MAX_PAYMENT_QR_PURPOSE_LENGTH . ' Zeichen).';
+        }
+
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
@@ -45,6 +50,8 @@ final class UpdateInvoicePdfSettingsHandler implements CommandHandlerInterface
         $this->settingsRepository->save(new InvoicePdfSettings(
             introHtml: $this->htmlSanitizer->sanitize($command->introHtml),
             closingHtml: $this->htmlSanitizer->sanitize($command->closingHtml),
+            paymentQrEnabled: $command->paymentQrEnabled,
+            paymentQrPurpose: $purpose !== '' ? $purpose : null,
         ));
 
         return null;

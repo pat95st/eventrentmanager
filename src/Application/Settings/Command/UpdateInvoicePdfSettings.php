@@ -11,6 +11,8 @@ final class UpdateInvoicePdfSettings implements CommandInterface
     public function __construct(
         public readonly ?string $introHtml,
         public readonly ?string $closingHtml,
+        public readonly bool $paymentQrEnabled = true,
+        public readonly ?string $paymentQrPurpose = null,
     ) {
     }
 }

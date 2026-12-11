@@ -35,6 +35,9 @@ final class PdfLayoutBlueprint
     /** Logo at the right margin with its maximum width (120 pt = 42.3 mm). */
     public const LOGO_RIGHT_X_MM = 153.6;
 
+    /** Default edge length of the QR code blocks (72 pt). */
+    public const QR_CODE_SIZE_MM = 25.4;
+
     /** Width between the margins (A4 minus 2 x 40 pt). */
     public const CONTENT_WIDTH_MM = 181.8;
 
@@ -59,6 +62,10 @@ final class PdfLayoutBlueprint
         $customerAddress = new PdfLayoutElementDefinition('customer_address', 'Kundenadresse', 20.0, 53.8, null, true, 10.0, lineHeightPt: 12.5);
         $info = static fn (string $label, float $y) => new PdfLayoutElementDefinition('info_lines', $label, self::MARGIN_MM, $y, null, true, 10.0, resize: PdfLayoutElementDefinition::RESIZE_WIDTH);
         $richText = static fn (string $key, string $label, float $y) => new PdfLayoutElementDefinition($key, $label, self::MARGIN_MM, $y, self::CONTENT_WIDTH_MM, false, 9.0, lineHeightPt: 12.6, resize: PdfLayoutElementDefinition::RESIZE_WIDTH, flowsWhenAutomatic: true);
+        // QR code blocks (offer acceptance link, invoice payment code): y is the
+        // top edge, the width the edge length; without an own position they
+        // follow the body text (see App\Infrastructure\Pdf\QrCodePdfBlock).
+        $qrCode = static fn (string $key, string $label, float $y) => new PdfLayoutElementDefinition($key, $label, self::MARGIN_MM, $y, self::QR_CODE_SIZE_MM, false, null, PdfLayoutElementDefinition::ANCHOR_TOP, resize: PdfLayoutElementDefinition::RESIZE_PROPORTIONAL, flowsWhenAutomatic: true, isQrCode: true);
 
         $elements = match ($type) {
             PdfDocumentType::Invoice, PdfDocumentType::Offer => [
@@ -69,7 +76,13 @@ final class PdfLayoutBlueprint
                 $title,
                 $info($type === PdfDocumentType::Invoice ? 'Rechnungsinfo-Block' : 'Angebotsinfo-Block', 104.1),
                 $richText('intro_text', 'Einleitungstext', 140.0),
+                $type === PdfDocumentType::Invoice
+                    ? $qrCode('payment_qr', 'QR-Code Überweisung (Banking-App)', 205.0)
+                    : null,
                 $richText('closing_text', 'Schlusstext', 230.0),
+                $type === PdfDocumentType::Offer
+                    ? $qrCode('acceptance_qr', 'QR-Code Angebotsannahme', 245.0)
+                    : null,
             ],
             PdfDocumentType::OrderConfirmation => [
                 $logo,
@@ -99,7 +112,7 @@ final class PdfLayoutBlueprint
 
         $honoursLogoPosition = in_array($type, [PdfDocumentType::Invoice, PdfDocumentType::Offer, PdfDocumentType::OrderConfirmation], true);
         $byKey = [];
-        foreach ($elements as $element) {
+        foreach (array_filter($elements) as $element) {
             if ($logoLeft && $honoursLogoPosition && $element->key === 'logo') {
                 $element = new PdfLayoutElementDefinition('logo', $element->label, self::MARGIN_MM, $element->defaultYMm, null, false, null, PdfLayoutElementDefinition::ANCHOR_TOP, resize: PdfLayoutElementDefinition::RESIZE_PROPORTIONAL);
             }

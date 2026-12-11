@@ -8,11 +8,13 @@
 /** @var \App\Domain\User\User|null $impersonator */
 /** @var \App\Domain\Settings\LegalSettings|null $legalSettings */
 /** @var bool $modalFrame */
+/** @var list<string> $formErrors */
 
 // Create/edit pages opened in the form modal (see App\Infrastructure\Http\
 // ModalFrame and public/assets/js/form-modal.js): same page, but without
 // navigation, footer and background.
 $modalFrame = $modalFrame ?? false;
+$formErrors = $formErrors ?? [];
 
 // Footer-Links Impressum/Datenschutz: im Link-Modus (mit hinterlegter URL)
 // geht es direkt auf die externe Seite (neuer Tab), sonst auf die eigene,
@@ -341,6 +343,8 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
   html[data-modal-frame] main { padding: 1.5rem 1.75rem 1.75rem; }
   /* Room for the close button of the dialog above the page heading. */
   html[data-modal-frame] main > :first-child { padding-right: 4.5rem; }
+  /* Boxed notices (flash messages, validation summary) keep their padding. */
+  html[data-modal-frame] main > [data-modal-frame-notice]:first-child { padding-right: 1rem; margin-right: 3.5rem; }
   #mobile-nav { max-height: calc(100vh - 4rem); max-height: calc(100dvh - 4rem); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 </style>
 <script src="/assets/js/modal-fade.js"></script>
@@ -1045,13 +1049,23 @@ $canSearch = $currentUser !== null && \App\Application\Search\Query\GlobalSearch
       <div class="min-w-0">
     <?php endif; ?>
     <?php if ($flashSuccess): ?>
-      <div class="mb-6 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+      <div data-modal-frame-notice class="mb-6 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
         <?= e($flashSuccess) ?>
       </div>
     <?php endif; ?>
     <?php if ($flashError): ?>
-      <div class="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-700 dark:bg-red-950/40 dark:text-red-300">
+      <div data-modal-frame-notice class="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-700 dark:bg-red-950/40 dark:text-red-300">
         <?= e($flashError) ?>
+      </div>
+    <?php endif; ?>
+    <?php if ($modalFrame && $formErrors !== []): /* Form in the modal shown again after a rejected submit: the frame starts at the top, so list what is wrong there (field messages may be far below or not shown at all). */ ?>
+      <div role="alert" data-modal-frame-notice class="mb-6 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-700 dark:bg-red-950/40 dark:text-red-300">
+        <p class="font-medium"><?= e(t('form_modal.not_saved')) ?></p>
+        <ul class="mt-1 list-disc space-y-0.5 pl-5">
+          <?php foreach ($formErrors as $formError): ?>
+            <li><?= e($formError) ?></li>
+          <?php endforeach; ?>
+        </ul>
       </div>
     <?php endif; ?>
     <?php

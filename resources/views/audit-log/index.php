@@ -54,7 +54,8 @@ $filterLink = static fn (array $params): string => '/aenderungsprotokoll?' . htt
     </div>
 <?php endif; ?>
 
-<form method="get" action="/aenderungsprotokoll" class="mb-4 grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 md:grid-cols-4 lg:grid-cols-7 dark:border-slate-800 dark:bg-slate-900">
+<?php $filterPanelClass = 'mb-4'; require __DIR__ . '/../partials/filter_panel_start.php'; ?>
+<form method="get" action="/aenderungsprotokoll" class="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7 border-t border-slate-200 p-4 dark:border-slate-800">
     <label class="<?= $labelClass ?>">Von
         <input type="date" name="von" value="<?= e($query['von'] ?? '') ?>" class="<?= $inputClass ?>">
     </label>
@@ -88,16 +89,12 @@ $filterLink = static fn (array $params): string => '/aenderungsprotokoll?' . htt
     <label class="<?= $labelClass ?>">Objekt-ID
         <input type="text" name="objekt" value="<?= e($query['objekt'] ?? '') ?>" class="<?= $inputClass ?>">
     </label>
-    <div class="flex items-end gap-2">
-        <?php if (isset($query['vorgang'])): ?>
-            <input type="hidden" name="vorgang" value="<?= e($query['vorgang']) ?>">
-        <?php endif; ?>
-        <button type="submit" class="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600">Filtern</button>
-        <?php if ($query !== []): ?>
-            <a href="/aenderungsprotokoll" class="px-2 py-2 text-sm text-slate-500 hover:underline dark:text-slate-400">Zurücksetzen</a>
-        <?php endif; ?>
-    </div>
+    <?php if (isset($query['vorgang'])): ?>
+        <input type="hidden" name="vorgang" value="<?= e($query['vorgang']) ?>">
+    <?php endif; ?>
+    <?php $filterResetUrl = $query !== [] ? '/aenderungsprotokoll' : null; require __DIR__ . '/../partials/filter_actions.php'; ?>
 </form>
+<?php require __DIR__ . '/../partials/filter_panel_end.php'; ?>
 
 <?php if (isset($query['vorgang'])): ?>
     <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">Gefiltert auf einen Vorgang (alle Einträge einer Anfrage bzw. eines Jobs).</p>

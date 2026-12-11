@@ -16,6 +16,11 @@ $technicianProfile ??= null;
 $techConfirm = $val('technician_requires_confirmation', $technicianProfile?->requiresConfirmation ?? true);
 $techPhone = (string) $val('technician_phone', $technicianProfile?->phone ?? '');
 $techTelegram = (string) $val('technician_telegram', $technicianProfile?->telegramChatId ?? '');
+/** @var \App\Domain\Costing\UserCostRate|null $costRate */
+$costRate ??= null;
+$rateValue = static fn (?string $rate): string => $rate !== null ? number_format((float) $rate, 2, ',', '.') : '';
+$costHourly = (string) $val('cost_hourly_rate', $rateValue($costRate?->hourlyRate));
+$costDaily = (string) $val('cost_daily_rate', $rateValue($costRate?->dailyRate));
 ?>
 
 <div class="mb-6">
@@ -186,6 +191,23 @@ $techTelegram = (string) $val('technician_telegram', $technicianProfile?->telegr
             box.addEventListener('change', function () { fields.hidden = !box.checked; });
         })();
     </script>
+
+    <!-- Internal cost rates (migration 203): personnel costs in the contribution margin -->
+    <fieldset class="space-y-3 rounded-md border border-slate-200 p-4 dark:border-slate-700">
+        <legend class="px-1 text-sm font-semibold text-slate-800 dark:text-slate-200">Interne Kosten</legend>
+        <input type="hidden" name="cost_rates_submitted" value="1">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+                <label for="cost_hourly_rate" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Kostensatz je Stunde (€, netto)</label>
+                <input type="text" inputmode="decimal" id="cost_hourly_rate" name="cost_hourly_rate" value="<?= e($costHourly) ?>" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">
+            </div>
+            <div>
+                <label for="cost_daily_rate" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Kostensatz je Tag (€, netto)</label>
+                <input type="text" inputmode="decimal" id="cost_daily_rate" name="cost_daily_rate" value="<?= e($costDaily) ?>" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">
+            </div>
+        </div>
+        <p class="text-xs text-slate-400 dark:text-slate-500">Nur für die Auswertung „Deckungsbeitrag“, nur für Administratoren sichtbar. Leer = Standardsätze aus Einstellungen › Auswertungen.</p>
+    </fieldset>
 
     <?php if ($user !== null): ?>
         <div>

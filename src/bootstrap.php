@@ -1869,11 +1869,8 @@ $queryBus->register(\App\Application\Subrental\Query\ListSubrentals::class, new 
 $queryBus->register(\App\Application\Subrental\Query\GetSubrental::class, $getSubrentalHandler);
 $queryBus->register(\App\Application\Subrental\Query\ListSubrentalsForRental::class, new \App\Application\Subrental\Query\ListSubrentalsForRentalHandler($subrentalRepository, $subrentalReadModel));
 $queryBus->register(\App\Application\Subrental\Query\ListSubrentalsForSupplier::class, new \App\Application\Subrental\Query\ListSubrentalsForSupplierHandler($subrentalRepository, $subrentalReadModel));
-$queryBus->register(\App\Application\Subrental\Query\GetRentalCalculation::class, new \App\Application\Subrental\Query\GetRentalCalculationHandler(
-    $subrentalRepository,
-    $subrentalReadModel,
-    new \App\Infrastructure\Subrental\PdoRentalRevenueReadModel($pdo, $getInvoiceHandler, $getOfferHandler, $invoiceSettingsRepository, $invoiceCorrectionRepository),
-));
+// The calculation of an event (GetRentalCalculation) is registered with the cost sources below (migration 203).
+$rentalRevenueReadModel = new \App\Infrastructure\Subrental\PdoRentalRevenueReadModel($pdo, $getInvoiceHandler, $getOfferHandler, $invoiceSettingsRepository, $invoiceCorrectionRepository);
 $queryBus->register(\App\Application\Subrental\Query\GetSubrentalReport::class, new \App\Application\Subrental\Query\GetSubrentalReportHandler($subrentalRepository, $subrentalReadModel, $articleRepository, $categoryRepository));
 $queryBus->register(\App\Application\Subrental\Query\ListSubrentalReturnsDue::class, new \App\Application\Subrental\Query\ListSubrentalReturnsDueHandler($subrentalRepository, $subrentalSettingsRepository, $subrentalReadModel));
 // Used by bin/send-subrental-reminders.php.
@@ -1991,6 +1988,63 @@ $queryBus->register(\App\Application\Depreciation\GetDepreciationReport::class, 
 $queryBus->register(\App\Application\Depreciation\GetInventoryNumberDepreciation::class, $depreciationQueryHandler);
 $queryBus->register(\App\Application\Depreciation\GetDepreciationSettings::class, $depreciationQueryHandler);
 $commandBus->register(\App\Application\Depreciation\UpdateDepreciationSettings::class, new \App\Application\Depreciation\UpdateDepreciationSettingsHandler($depreciationRepository, $categoryRepository));
+// Contribution margin per event (migration 203): internal cost rates, work
+// times, manual extra costs and the cost sources of the event calculation.
+$costingSettingsRepository = new \App\Infrastructure\Persistence\Pdo\MariadbCostingSettingsRepository($pdo);
+$userCostRateRepository = new \App\Infrastructure\Persistence\Pdo\MariadbUserCostRateRepository($pdo);
+$workTimeEntryRepository = new \App\Infrastructure\Persistence\Pdo\MariadbWorkTimeEntryRepository($pdo);
+$rentalExtraCostRepository = new \App\Infrastructure\Persistence\Pdo\MariadbRentalExtraCostRepository($pdo);
+$rentalCalculationHandler = new \App\Application\Subrental\Query\GetRentalCalculationHandler(
+    $subrentalRepository,
+    $subrentalReadModel,
+    $rentalRevenueReadModel,
+    $rentalRepository,
+    [
+        new \App\Application\Costing\PersonnelCostSource($rentalTechnicianRepository, $workTimeEntryRepository, $userCostRateRepository, $costingSettingsRepository, $userRepository, $tourRepository),
+        new \App\Application\Costing\TravelCostSource(
+            $logbookEntryRepository,
+            $vehicleRepository,
+            $vehicleSettingsRepository,
+            new \App\Infrastructure\Persistence\Pdo\MariadbPlannedTripRepository($pdo),
+            new \App\Application\TravelCost\TravelCostRate($plannedVehicleRepository, $vehicleRepository, $vehicleSettingsRepository),
+            $tourTravelCostCalculator,
+        ),
+        new \App\Application\Costing\WearCostSource(new \App\Infrastructure\Costing\PdoWearDataReadModel($pdo), $depreciationRepository, $categoryRepository),
+        new \App\Application\Costing\DamageCostSource($damageRepository),
+        new \App\Application\Costing\ExtraCostSource($rentalExtraCostRepository),
+    ],
+);
+$queryBus->register(\App\Application\Subrental\Query\GetRentalCalculation::class, $rentalCalculationHandler);
+$costingCommandHandler = new \App\Application\Costing\Command\CostingCommandHandler(
+    $costingSettingsRepository,
+    $userCostRateRepository,
+    $workTimeEntryRepository,
+    $rentalExtraCostRepository,
+    $rentalRepository,
+    $rentalTechnicianRepository,
+    $receiptRepository,
+);
+foreach (['SaveCostingSettings', 'SaveUserCostRate', 'RecordWorkTime', 'DeleteWorkTime', 'AddRentalExtraCost', 'DeleteRentalExtraCost'] as $costingCommand) {
+    $commandBus->register('App\\Application\\Costing\\Command\\' . $costingCommand, $costingCommandHandler);
+}
+$costingQueryHandler = new \App\Application\Costing\Query\CostingQueryHandler(
+    $costingSettingsRepository,
+    $userCostRateRepository,
+    $workTimeEntryRepository,
+    $rentalExtraCostRepository,
+    $rentalRepository,
+    $rentalTechnicianRepository,
+    $userRepository,
+    $customerRepository,
+    $rentalCalculationHandler,
+    $tourRepository,
+    $receiptRepository,
+    $supplierRepository,
+);
+foreach (['GetCostingSettings', 'GetUserCostRate', 'GetRentalCostInputs', 'GetContributionMarginOverview'] as $costingQuery) {
+    $queryBus->register('App\\Application\\Costing\\Query\\' . $costingQuery, $costingQueryHandler);
+}
+$costingController = new \App\Infrastructure\Http\Controllers\CostingController($commandBus, $queryBus, $customerRepository, $workTimeEntryRepository, $rentalExtraCostRepository);
 $revenueGoalSettingsController = new \App\Infrastructure\Http\Controllers\RevenueGoalSettingsController($commandBus, $queryBus);
 $depreciationSettingsController = new \App\Infrastructure\Http\Controllers\DepreciationSettingsController($commandBus, $queryBus, $categoryRepository);
 $reportingController = new \App\Infrastructure\Http\Controllers\ReportingController($queryBus);
@@ -3159,6 +3213,16 @@ $router->get('/berichte/einnahmen-ausgaben', $auth->guard(Permission::Administra
 $router->get('/berichte/umsatzprognose', $auth->guard(Permission::Administration, [$reportingController, 'revenueForecast']));
 $router->get('/berichte/abschreibungen', $auth->guard(Permission::Administration, [$reportingController, 'depreciation']));
 $router->get('/berichte/abschreibungen.csv', $auth->guard(Permission::Administration, [$reportingController, 'depreciationCsv']));
+// Contribution margin per event (migration 203).
+$router->get('/berichte/deckungsbeitrag', $auth->guard(Permission::Administration, [$costingController, 'overview']));
+$router->get('/berichte/deckungsbeitrag.csv', $auth->guard(Permission::Administration, [$costingController, 'overviewCsv']));
+$router->get('/einstellungen/auswertungen', $auth->guard(Permission::Administration, [$costingController, 'editSettings']));
+$router->post('/einstellungen/auswertungen', $auth->guard(Permission::Administration, [$costingController, 'updateSettings']));
+// Work time: administrators for every technician, technicians for themselves (checked in the controller).
+$router->post('/veranstaltungen/{id}/arbeitszeiten', $auth->guard([Permission::Administration, Permission::Techniker], [$costingController, 'recordWorkTime']));
+$router->post('/arbeitszeiten/{id}/loeschen', $auth->guard([Permission::Administration, Permission::Techniker], [$costingController, 'deleteWorkTime']));
+$router->post('/veranstaltungen/{id}/zusatzkosten', $auth->guard(Permission::Administration, [$costingController, 'addExtraCost']));
+$router->post('/zusatzkosten/{id}/loeschen', $auth->guard(Permission::Administration, [$costingController, 'deleteExtraCost']));
 $router->get('/einstellungen/umsatzziele', $auth->guard(Permission::Administration, [$revenueGoalSettingsController, 'edit']));
 $router->post('/einstellungen/umsatzziele', $auth->guard(Permission::Administration, [$revenueGoalSettingsController, 'update']));
 $router->post('/einstellungen/umsatzziele/{id}/loeschen', $auth->guard(Permission::Administration, [$revenueGoalSettingsController, 'delete']));

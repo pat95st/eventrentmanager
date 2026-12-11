@@ -61,8 +61,11 @@ if ($entries === [] && !$canManage && $calculation === null) {
 
 <?php if ($calculation !== null): ?>
 <?php $margin = $calculation->margin(); $percent = $calculation->marginPercent(); ?>
-<section class="mb-6 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-    <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300">Kalkulation <span class="font-normal text-slate-400">(nur Administration, netto)</span></h2>
+<section id="kalkulation" class="mb-6 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300">Kalkulation <span class="font-normal text-slate-400">(nur Administration, netto)</span></h2>
+        <a href="/berichte/deckungsbeitrag" class="text-xs text-slate-500 hover:underline dark:text-slate-400">Alle Veranstaltungen</a>
+    </div>
     <dl class="space-y-1 text-sm">
         <div class="flex justify-between gap-3">
             <dt class="text-slate-600 dark:text-slate-400">
@@ -83,7 +86,8 @@ if ($entries === [] && !$canManage && $calculation === null) {
             <div class="flex justify-between gap-3">
                 <dt class="text-slate-600 dark:text-slate-400">
                     − <?php if ($cost->href !== null): ?><a href="<?= e($cost->href) ?>" class="hover:underline"><?= e($cost->label) ?></a><?php else: ?><?= e($cost->label) ?><?php endif; ?>
-                    <span class="text-xs text-slate-400"><?= $cost->planned ? '(geplant)' : '(laut Beleg)' ?></span>
+                    <?php $costNotes = array_filter([$cost->planned ? 'geplant' : null, $cost->hint]); ?>
+                    <?php if ($costNotes !== []): ?><span class="text-xs <?= $cost->hint !== null && (str_contains($cost->hint, 'fehlt') || str_contains($cost->hint, 'kein Kostensatz')) ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400' ?>">(<?= e(implode(', ', $costNotes)) ?>)</span><?php endif; ?>
                 </dt>
                 <dd class="text-slate-900 dark:text-slate-100">−<?= e($money($cost->amount)) ?></dd>
             </div>
@@ -96,7 +100,7 @@ if ($entries === [] && !$canManage && $calculation === null) {
         </div>
     </dl>
     <?php if ($calculation->hasPlannedCosts()): ?>
-        <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Geplante Kosten werden durch den Betrag des verknüpften Belegs ersetzt, sobald er vorliegt.</p>
+        <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Geplante Werte werden ersetzt, sobald die tatsächlichen vorliegen: Beleg der Fremdanmietung, erfasste Arbeitszeit, Fahrten im Fahrtenbuch, Ausgabe der Geräte bzw. Endbetrag des Schadens.</p>
     <?php endif; ?>
     <?php if ($calculation->directBilled !== []): ?>
         <div class="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
@@ -107,7 +111,50 @@ if ($entries === [] && !$canManage && $calculation === null) {
         </div>
     <?php endif; ?>
     <?php if ($calculation->costs === [] && $calculation->directBilled === []): ?>
-        <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Bisher sind keine Kosten erfasst (derzeit werden Fremdanmietungen berücksichtigt).</p>
+        <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Bisher sind keine Kosten erfasst.</p>
+    <?php endif; ?>
+    <?php $costBox ??= null; ?>
+    <?php if (is_array($costBox) && $costBox['isAdmin']): /* manual extra costs (migration 203) */ ?>
+        <?php $extraCosts = $costBox['inputs']->extraCosts; $csrfToken = e(\App\Infrastructure\Http\Csrf::token()); ?>
+        <details class="mt-3 border-t border-slate-100 pt-2 dark:border-slate-800" <?= $extraCosts !== [] ? 'open' : '' ?>>
+            <summary class="cursor-pointer text-xs font-medium text-slate-600 dark:text-slate-400">Zusatzkosten (manuell)<?= $extraCosts !== [] ? ' · ' . count($extraCosts) : '' ?></summary>
+            <?php if ($extraCosts !== []): ?>
+                <ul class="mt-2 space-y-1 text-xs">
+                    <?php foreach ($extraCosts as $extraCost): ?>
+                        <li class="flex items-center justify-between gap-2">
+                            <span><?= e($extraCost->label) ?> <span class="text-slate-400">(<?= e($extraCost->category->label()) ?><?= $extraCost->receiptId !== null ? ', mit Beleg' : '' ?>)</span></span>
+                            <span class="flex items-center gap-3">
+                                <?= e($money((float) $extraCost->amount)) ?>
+                                <form method="post" action="/zusatzkosten/<?= e($extraCost->id) ?>/loeschen" data-confirm-key="rentals.extra_cost.delete" data-confirm="<?= e('Zusatzkosten „' . $extraCost->label . '“ löschen?') ?>" data-confirm-style="danger">
+                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                    <button type="submit" class="text-red-600 hover:underline dark:text-red-400">Löschen</button>
+                                </form>
+                            </span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+            <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/zusatzkosten" class="mt-2 flex flex-wrap items-end gap-2">
+                <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                <select name="category" class="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700" aria-label="Kategorie">
+                    <?php foreach (\App\Domain\Costing\ExtraCostCategory::cases() as $extraCategory): ?>
+                        <option value="<?= e($extraCategory->value) ?>"><?= e($extraCategory->label()) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <input type="text" name="label" required maxlength="255" placeholder="Bezeichnung, z. B. Hotel" class="rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700" style="min-width:12rem">
+                <input type="text" name="amount" required inputmode="decimal" placeholder="Betrag netto" class="w-28 rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700">
+                <?php if ($costBox['inputs']->receiptOptions !== []): ?>
+                    <select name="receipt_id" class="max-w-xs rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700" aria-label="Beleg">
+                        <option value="">ohne Beleg</option>
+                        <?php foreach ($costBox['inputs']->receiptOptions as $receiptOption): ?>
+                            <option value="<?= e($receiptOption['id']) ?>"><?= e($receiptOption['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                <?php endif; ?>
+                <button type="submit" class="text-xs font-medium text-brand-700 hover:underline dark:text-brand-400">Hinzufügen</button>
+            </form>
+            <p class="mt-1 text-xs text-slate-400 dark:text-slate-500">Nettobetrag eintragen; ein Beleg dient nur als Verweis (Belege sind brutto).</p>
+        </details>
     <?php endif; ?>
 </section>
 <?php endif; ?>

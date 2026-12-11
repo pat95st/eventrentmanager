@@ -99,6 +99,7 @@ final class UserController
             $result = $this->commands->dispatch($command);
             $this->saveTechnicianProfile($request, $result['id']);
             $this->saveInspectionRights($request, $result['id']);
+            $this->saveCostRate($request, $result['id']);
 
             if ($result['inviteEmailSent'] === false) {
                 Flash::error('Benutzer wurde angelegt, aber die Einladungs-E-Mail konnte nicht versendet werden. Bitte den Zugang manuell nachreichen (z. B. über "Passwort" in der Benutzerliste).');
@@ -146,6 +147,7 @@ final class UserController
             $this->commands->dispatch($command);
             $this->saveTechnicianProfile($request, $id);
             $this->saveInspectionRights($request, $id);
+            $this->saveCostRate($request, $id);
             Flash::success('Benutzer wurde aktualisiert.');
             Response::redirect('/benutzer');
         } catch (ValidationException $e) {
@@ -421,6 +423,8 @@ final class UserController
             'technicianProfile' => $user !== null ? $this->technicianProfiles?->find($user->id) : null,
             'inspectionRights' => $this->inspectionRights?->findAll() ?? [],
             'userInspectionRights' => $user !== null ? ($this->inspectionRights?->forUser($user->id) ?? []) : [],
+            // Internal cost rates (migration 203)
+            'costRate' => $user !== null ? $this->queries->ask(new \App\Application\Costing\Query\GetUserCostRate($user->id)) : null,
         ], activeNav: 'users', title: $user !== null ? 'Benutzer bearbeiten' : 'Neuer Benutzer');
     }
 
@@ -437,6 +441,8 @@ final class UserController
             'technician_requires_confirmation' => $request->input('technician_requires_confirmation') !== null,
             'technician_phone' => $request->input('technician_phone', ''),
             'technician_telegram' => $request->input('technician_telegram', ''),
+            'cost_hourly_rate' => $request->input('cost_hourly_rate', ''),
+            'cost_daily_rate' => $request->input('cost_daily_rate', ''),
             'inspection_rights' => $request->inputArray('inspection_rights'),
             'inspection_right_until' => $request->inputMap('inspection_right_until'),
         ];
@@ -477,6 +483,26 @@ final class UserController
             ));
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
+        }
+    }
+
+    /**
+     * Internal cost rates of the user (migration 203). An invalid amount is
+     * reported without undoing the user update.
+     */
+    private function saveCostRate(Request $request, string $userId): void
+    {
+        if ($request->input('cost_rates_submitted') === null) {
+            return;
+        }
+        try {
+            $this->commands->dispatch(new \App\Application\Costing\Command\SaveUserCostRate(
+                $userId,
+                $request->input('cost_hourly_rate', '') ?? '',
+                $request->input('cost_daily_rate', '') ?? '',
+            ));
+        } catch (ValidationException $e) {
+            Flash::error('Kostensatz: ' . implode(' ', $e->errors()));
         }
     }
 }

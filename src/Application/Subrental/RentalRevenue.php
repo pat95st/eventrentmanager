@@ -20,6 +20,10 @@ final class RentalRevenue
         public readonly float $net,
         public readonly string $source,
         public readonly array $documents = [],
+        // Migration 203: purchase price of the sold goods on these documents
+        // and the number of sale positions without a known purchase price.
+        public readonly float $goodsCost = 0.0,
+        public readonly int $goodsWithoutPrice = 0,
     ) {
     }
 

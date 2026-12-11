@@ -20,9 +20,14 @@ use Throwable;
  * belong to the event (directly or via an offer converted into it) plus
  * their issued corrections (negative amounts); without such invoices the
  * accepted offer, otherwise the latest sent/draft offer of the event.
+ * Since migration 203 also the purchase price of the goods sold on these
+ * documents (sale positions; own price of a sold unit, else of the article).
  */
 final class PdoRentalRevenueReadModel implements RentalRevenueReadModelInterface
 {
+    /** @var array<string, float|false> article id => purchase price (false = unknown) */
+    private array $articlePrices = [];
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly GetInvoiceHandler $getInvoice,
@@ -49,11 +54,17 @@ final class PdoRentalRevenueReadModel implements RentalRevenueReadModelInterface
                 $settings = $this->invoiceSettings->get();
                 $net = 0.0;
                 $documents = [];
+                $goods = ['cost' => 0.0, 'missing' => 0];
                 foreach ($invoiceIds as $invoiceId) {
                     $detail = $this->getInvoice->handle(new GetInvoice((string) $invoiceId));
                     $amount = $detail->totals($settings)->netTotal;
                     $net += $amount;
                     $documents[] = ['label' => 'Rechnung ' . ($detail->invoice->invoiceNumber ?? ''), 'amount' => round($amount, 2), 'href' => '/rechnungen/' . $invoiceId];
+                    foreach ($detail->items as $row) {
+                        if (!$row->item->isRentalItem) {
+                            $this->addGoods($goods, $row->item->articleId, null, $row->item->quantity);
+                        }
+                    }
                     foreach ($this->corrections->findByInvoice((string) $invoiceId) as $correction) {
                         if (!$correction->isDraft()) {
                             $net += $correction->netTotal();
@@ -62,7 +73,7 @@ final class PdoRentalRevenueReadModel implements RentalRevenueReadModelInterface
                     }
                 }
 
-                return new RentalRevenue(round($net, 2), RentalRevenue::SOURCE_INVOICES, $documents);
+                return new RentalRevenue(round($net, 2), RentalRevenue::SOURCE_INVOICES, $documents, round($goods['cost'], 2), $goods['missing']);
             }
 
             $offers = $this->pdo->prepare(
@@ -75,15 +86,54 @@ final class PdoRentalRevenueReadModel implements RentalRevenueReadModelInterface
             if ($offerId !== false) {
                 $detail = $this->getOffer->handle(new GetOffer((string) $offerId));
                 $amount = round($detail->totals()->netTotal, 2);
+                $goods = ['cost' => 0.0, 'missing' => 0];
+                foreach ($detail->saleItems as $row) {
+                    $this->addGoods($goods, $row->item->articleId, $row->item->inventoryNumberId, $row->item->quantity);
+                }
 
                 return new RentalRevenue($amount, RentalRevenue::SOURCE_OFFER, [
                     ['label' => 'Angebot ' . $detail->offer->offerNumber . ' (' . $detail->offer->status->label() . ')', 'amount' => $amount, 'href' => '/angebote/' . $offerId],
-                ]);
+                ], round($goods['cost'], 2), $goods['missing']);
             }
         } catch (Throwable $e) {
             error_log('[Materialverleih] Umsatz der Veranstaltung konnte nicht ermittelt werden: ' . $e->getMessage());
         }
 
         return RentalRevenue::none();
+    }
+
+    /**
+     * Adds the purchase price of a sold position (migration 203).
+     *
+     * @param array{cost: float, missing: int} $goods
+     */
+    private function addGoods(array &$goods, string $articleId, ?string $inventoryNumberId, int $quantity): void
+    {
+        $price = null;
+        if ($inventoryNumberId !== null) {
+            $statement = $this->pdo->prepare('SELECT purchase_price FROM inventory_numbers WHERE id = :id');
+            $statement->execute(['id' => $inventoryNumberId]);
+            $value = $statement->fetchColumn();
+            $price = $value !== false && $value !== null ? (float) $value : null;
+        }
+        if ($price === null) {
+            $this->articlePrices[$articleId] ??= $this->articlePrice($articleId);
+            $price = $this->articlePrices[$articleId] === false ? null : $this->articlePrices[$articleId];
+        }
+        if ($price === null || $price <= 0) {
+            $goods['missing']++;
+
+            return;
+        }
+        $goods['cost'] += round($price * $quantity, 2);
+    }
+
+    private function articlePrice(string $articleId): float|false
+    {
+        $statement = $this->pdo->prepare('SELECT purchase_price FROM articles WHERE id = :id');
+        $statement->execute(['id' => $articleId]);
+        $value = $statement->fetchColumn();
+
+        return $value !== false && $value !== null ? (float) $value : false;
     }
 }

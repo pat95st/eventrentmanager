@@ -136,6 +136,34 @@ final class RentalController
     }
 
     /**
+     * Work times and extra costs of the event (migration 203): administrators
+     * see everything, a confirmed/assigned technician only their own work
+     * time (without rates), everybody else nothing.
+     *
+     * @return array{inputs: \App\Application\Costing\RentalCostInputs, isAdmin: bool, userId: string}|null
+     */
+    private function costBox(string $rentalId): ?array
+    {
+        $user = CurrentUser::get();
+        if ($user === null) {
+            return null;
+        }
+        try {
+            $inputs = $this->queries->ask(new \App\Application\Costing\Query\GetRentalCostInputs($rentalId));
+        } catch (\Throwable $e) {
+            error_log('[Materialverleih] Arbeitszeiten konnten nicht geladen werden: ' . $e->getMessage());
+
+            return null;
+        }
+        $isAdmin = $user->isAdministrator();
+        if (!$isAdmin && !$inputs->isTechnician($user->id)) {
+            return null;
+        }
+
+        return ['inputs' => $inputs, 'isAdmin' => $isAdmin, 'userId' => $user->id];
+    }
+
+    /**
      * Overbooking is allowed (migration 199), but after adding or changing a
      * position the user gets a clear warning if the article is short in the
      * event period, even counting subrented material.
@@ -512,6 +540,7 @@ final class RentalController
                 'warehouses' => $this->queries->ask(new ListWarehouses())->items,
                 'spareFuseHints' => $this->spareFuseHints($detail->items),
                 'venueFuseConnections' => $this->venueFuseConnections($detail->rental->venueId),
+                'costBox' => $this->costBox($id),
             ], activeNav: 'rentals', title: $detail->rental->eventName);
 
             return;
@@ -636,6 +665,8 @@ final class RentalController
             'partnerRequests' => $this->queries->ask(new \App\Application\Federation\Query\ListPartnerRequestsForRental($id)),
             // Subrentals (migration 199)
             'subrentalBox' => $this->subrentalBox($detail->rental),
+            // Work times and extra costs (migration 203)
+            'costBox' => $this->costBox($detail->rental->id),
         ], activeNav: 'rentals', title: t('rentals.page_title.detail', ['event' => $detail->rental->eventName]));
     }
 

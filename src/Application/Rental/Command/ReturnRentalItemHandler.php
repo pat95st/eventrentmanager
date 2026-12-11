@@ -37,6 +37,8 @@ final class ReturnRentalItemHandler implements CommandHandlerInterface
         private readonly RmaRepositoryInterface $rmas,
         private readonly ?DamageRepositoryInterface $damages = null,
         private readonly ?DamageSettingsRepositoryInterface $damageSettings = null,
+        // Routine maintenance (migration 208): counter readings, rentals counter, due rules.
+        private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceService $routineMaintenance = null,
     ) {
     }
 
@@ -49,11 +51,15 @@ final class ReturnRentalItemHandler implements CommandHandlerInterface
             throw new NotFoundException("Ausgabe-Eintrag \"{$command->issuedItemId}\" wurde nicht gefunden.");
         }
 
+        // Validated before anything is saved: required counters, plausibility.
+        $readings = $this->routineMaintenance?->prepareReturn($issuedItem, $command->counterReadings, $command->confirmImplausibleReadings) ?? [];
+
         $now = new DateTimeImmutable();
         $issuedItem->returnedAt = $now;
         $issuedItem->functionTestPassed = $command->functionTestPassed;
 
         $this->issuedItems->save($issuedItem);
+        $this->routineMaintenance?->completeReturn($issuedItem, $readings, $command->reportedByUserId, $command->reportedByName);
 
         if ($command->functionTestPassed) {
             return null;

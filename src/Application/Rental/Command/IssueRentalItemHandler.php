@@ -43,6 +43,8 @@ final class IssueRentalItemHandler implements CommandHandlerInterface
         private readonly ?\App\Application\Damage\DamageIssueGate $damageGate = null,
         // Deposits (migration 194): policy "block" requires a secured deposit.
         private readonly ?\App\Application\Deposit\DepositIssueGate $depositGate = null,
+        // Routine maintenance (migration 208): due maintenance blocks or has to be confirmed.
+        private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceIssueGate $routineMaintenanceGate = null,
     ) {
     }
 
@@ -144,6 +146,7 @@ final class IssueRentalItemHandler implements CommandHandlerInterface
         $this->inspectionGate?->assertIssuable($rental, $inventoryNumber);
         $this->damageGate?->assertIssuable($inventoryNumber);
         $this->depositGate?->assertIssuable($rental);
+        $this->routineMaintenanceGate?->assertIssuable($rental, $inventoryNumber);
 
         $issuedItem = new RentalIssuedItem(
             id: Uuid::v4(),

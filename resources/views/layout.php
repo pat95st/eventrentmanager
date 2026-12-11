@@ -58,7 +58,7 @@ $backgroundImageUrl = CompanyBranding::backgroundImageUrl();
 // verwaltung und stecken daher hier (nicht mehr bei "Veranstaltungen").
 // Jeder Menüpunkt wird nur angezeigt, wenn der angemeldete Benutzer das
 // zugehörige Recht besitzt (siehe Zuordnung in bootstrap.php).
-$articlesGroupKeys = ['articles', 'sets', 'cases', 'racks', 'manufacturers', 'arbeitszeit', 'categories', 'rma', 'electrical-inspection', 'firmware', 'notice_documents', 'warehouses', 'inventory_counts'];
+$articlesGroupKeys = ['articles', 'sets', 'cases', 'racks', 'manufacturers', 'arbeitszeit', 'categories', 'rma', 'routine-maintenance', 'electrical-inspection', 'firmware', 'notice_documents', 'warehouses', 'inventory_counts'];
 $articlesChildren = [
     ['key' => 'articles', 'label' => t('nav.articles_all'), 'href' => '/artikel'],
     ['key' => 'sets', 'label' => t('nav.sets'), 'href' => '/sets'],
@@ -68,6 +68,8 @@ $articlesChildren = [
     ['key' => 'arbeitszeit', 'label' => t('nav.labor_time_articles'), 'href' => '/arbeitszeit-artikel'],
     ['key' => 'categories', 'label' => t('nav.categories'), 'href' => '/kategorien'],
     ['key' => 'rma', 'label' => t('nav.rma'), 'href' => '/rma'],
+    // Routine maintenance (migration 208)
+    ['key' => 'routine-maintenance', 'label' => 'Routine-Wartungen', 'href' => '/routine-wartungen'],
     ['key' => 'electrical-inspection', 'label' => 'Prüfungen', 'href' => '/pruefungen'],
     ['key' => 'firmware', 'label' => t('nav.firmware'), 'href' => '/firmware'],
     ['key' => 'notice_documents', 'label' => t('nav.notice_documents'), 'href' => '/hinweisdokumente'],

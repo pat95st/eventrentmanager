@@ -422,7 +422,8 @@
       Records that a unit was handed out for the event (Ausgabe-Checkliste), with the same checks as the web interface: rental terms
       signed and ID of the customer checked (both only in the web interface), article planned for the event and not all units issued yet,
       accessories and pre-issue checks of the item confirmed, unit not sold, not issued elsewhere, and its inspections valid (warnings
-      have to be confirmed and blocks released on the issue checklist of the web interface). Violations answer `422` with the reason.
+      have to be confirmed and blocks released on the issue checklist of the web interface). A due routine maintenance blocks the unit or
+      has to be confirmed (`confirm_routine_maintenance`), depending on the maintenance template. Violations answer `422` with the reason.
 
       **Scopes:** `rentals:write`
     operationId: RentalsIssueUnit
@@ -445,6 +446,10 @@
               number:
                 type: string
                 description: Alternative to `inventory_number_id`, the inventory number as on the label (e.g. scanned).
+              confirm_routine_maintenance:
+                type: boolean
+                default: false
+                description: Confirms a due routine maintenance of the unit (template policy "warn") for this event before issuing.
     responses:
       '201':
         description: Created.
@@ -561,6 +566,11 @@
       Records the return of an issued unit (Rückgabe-Checkliste) with the result of the function test. A failed function test reports
       a damage (status `gemeldet`, see `/damages`) and opens an RMA for the unit (unless `create_rma` is `false`).
 
+      Units with hour counters (routine maintenance) take the readings in `counter_readings`; counters marked "required on return"
+      must be given. A reading lower than the last one needs `reset: true`; more hours than passed since the issue need
+      `confirm_implausible_readings`. The return counts as one more rental, due maintenance rules create an RMA right away
+      (`maintenance_notices`).
+
       **Scopes:** `rentals:write`
     operationId: RentalsReturnUnit
     security:
@@ -596,6 +606,15 @@
                 type: boolean
                 default: true
                 description: With a failed function test, also open an RMA (external repair) for the unit.
+              counter_readings:
+                type: array
+                description: Hour counter readings of the unit, see `/inventory-numbers/{id}/routine-maintenance`.
+                items:
+                  $ref: ../components/common.yaml#/schemas/CounterReadingInput
+              confirm_implausible_readings:
+                type: boolean
+                default: false
+                description: Accept readings with more hours than passed since the issue.
     responses:
       '200':
         description: Success.
@@ -617,6 +636,11 @@
                         type: string
                         nullable: true
                         description: Damage reported for a failed function test.
+                      maintenance_notices:
+                        type: array
+                        items:
+                          type: string
+                        description: Routine maintenances that became due with this return (an RMA was created for each).
       '401':
         $ref: ../components/common.yaml#/responses/Unauthorized
       '403':

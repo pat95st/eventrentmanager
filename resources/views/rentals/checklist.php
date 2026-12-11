@@ -126,6 +126,7 @@ foreach ($detail->issuedItems as $issued) {
 <?php endif; ?>
 
 <?php require __DIR__ . '/_inspections.php'; /* Prüfungen (Migration 190) */ ?>
+<?php require __DIR__ . '/_routine_maintenance.php'; /* Routine-Wartungen (Migration 208) */ ?>
 
 <?php if ($detail->items === []): ?>
     <div class="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">

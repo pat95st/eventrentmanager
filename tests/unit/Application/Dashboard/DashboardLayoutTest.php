@@ -43,7 +43,7 @@ final class DashboardLayoutTest extends Unit
         $warehouse = $this->user('lager', Permission::Artikelverwaltung);
 
         $this->assertSame(
-            ['main' => [], 'side' => ['open_purchase_orders', 'receipt_inbox', 'open_rma', 'overbookings'], 'bottom' => ['stat:top-artikel', 'stat:bestand', 'stat:elektropruefungen']],
+            ['main' => [], 'side' => ['open_purchase_orders', 'receipt_inbox', 'open_rma', 'routine_maintenance_due', 'overbookings'], 'bottom' => ['stat:top-artikel', 'stat:bestand', 'stat:elektropruefungen']],
             DashboardTileCatalog::layoutFor($warehouse)->zones(),
         );
         // The overbooking tile is unlocked by any of three permissions.
@@ -123,7 +123,7 @@ final class DashboardLayoutTest extends Unit
         $this->handler->handle(new ResetDashboardLayout('lager'));
 
         $this->assertNull($user->dashboardLayout);
-        $this->assertCount(7, DashboardTileCatalog::layoutFor($user)->keys());
+        $this->assertCount(8, DashboardTileCatalog::layoutFor($user)->keys());
     }
 
     public function testTemplatesAreValidatedAndMayContainAnyTile(): void

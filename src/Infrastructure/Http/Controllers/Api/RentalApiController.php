@@ -69,6 +69,9 @@ final class RentalApiController extends ApiController
         private readonly PackingListPdfGenerator $packingListPdf,
         private readonly ?InventoryNumberRepositoryInterface $inventoryNumbers = null,
         private readonly ?RentalIssuedItemRepositoryInterface $issuedItems = null,
+        // Routine maintenance (migration 208): notices at return, confirmation at issue.
+        private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceService $routineMaintenance = null,
+        private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceIssueGate $routineMaintenanceGate = null,
     ) {
         parent::__construct($queries, $commands);
     }
@@ -289,8 +292,15 @@ final class RentalApiController extends ApiController
     public function issueUnit(ApiRequest $request): ApiResponse
     {
         $rentalId = $request->param('id');
-        $this->load($rentalId);
+        $rentalDetail = $this->load($rentalId);
         $unitId = $this->unitId($request);
+        // Routine maintenance (migration 208): confirm a due maintenance (policy "warn") for this rental first.
+        if ($this->routineMaintenanceGate !== null && RoutineMaintenanceApiController::truthy($request->input('confirm_routine_maintenance', false))) {
+            $unit = $this->inventoryNumbers?->findById($unitId);
+            if ($unit !== null) {
+                $this->routineMaintenanceGate->confirm($rentalDetail->rental, [$unit], $request->token->userId);
+            }
+        }
         try {
             $issuedId = (string) $this->dispatch(new IssueRentalItem($rentalId, $unitId));
         } catch (ValidationException $e) {
@@ -366,11 +376,15 @@ final class RentalApiController extends ApiController
             $passed,
             damageDescription: is_string($description) ? $description : null,
             rmaKind: $createRma ? 'extern' : null,
+            // Routine maintenance (migration 208): hour counter readings at return.
+            counterReadings: RoutineMaintenanceApiController::readingInput($request->input('counter_readings')),
+            confirmImplausibleReadings: RoutineMaintenanceApiController::truthy($request->input('confirm_implausible_readings', false)),
         ));
 
         return ApiResponse::data($this->issuedItemResource($issued->id) + [
             'rma_created' => !$passed && $createRma,
             'damage_id' => is_string($damageId) ? $damageId : null,
+            'maintenance_notices' => $this->routineMaintenance?->pullNotices() ?? [],
         ]);
     }
 

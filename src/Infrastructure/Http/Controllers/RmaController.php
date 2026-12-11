@@ -33,6 +33,8 @@ final class RmaController
         private readonly CommandBus $commands,
         private readonly QueryBus $queries,
         private readonly LocalFileStorage $fileStorage,
+        // Routine maintenance (migration 208): completing a generated RMA starts the next cycle.
+        private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceService $routineMaintenance = null,
     ) {
     }
 
@@ -165,7 +167,10 @@ final class RmaController
         );
 
         try {
+            $counterReading = $request->input('counter_reading');
+            $this->routineMaintenance?->assertValidCompletionReading($counterReading);
             $this->commands->dispatch($command);
+            $maintenanceCompleted = $this->completeRoutineMaintenance($rmaId, $counterReading);
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
             Response::redirect('/inventurnummern/' . $inventoryNumberId . '/rma/' . $rmaId . '/bearbeiten');
@@ -181,7 +186,22 @@ final class RmaController
         $this->attachUploadedPackagePhotos($request, $rmaId, 'package_photos');
 
         Flash::success('RMA-Vorgang wurde aktualisiert.');
+        if ($maintenanceCompleted) {
+            Flash::appendSuccess('Die Routine-Wartung ist abgeschlossen, die Zählung für die nächste Wartung beginnt neu.');
+        }
         Response::redirect('/inventurnummern/' . $inventoryNumberId . '/rma');
+    }
+
+    /** Routine maintenance (migration 208): a completed maintenance RMA starts the next cycle. */
+    private function completeRoutineMaintenance(string $rmaId, ?string $counterReading): bool
+    {
+        if ($this->routineMaintenance === null) {
+            return false;
+        }
+        $rma = $this->queries->ask(new GetRma($rmaId))->rma;
+        $user = \App\Infrastructure\Http\Auth\CurrentUser::get();
+
+        return $this->routineMaintenance->completeMaintenance($rma, $counterReading, $user?->id, $user?->displayName());
     }
 
     public function destroy(Request $request): void

@@ -19,6 +19,11 @@ final class ReturnRentalItem implements CommandInterface
         public readonly ?string $rmaKind = null, // 'extern' | 'eigenreparatur' | null = no RMA
         public readonly ?string $reportedByUserId = null,
         public readonly ?string $reportedByName = null,
+        // Routine maintenance (migration 208): hour counter readings, counter id
+        // => ['value' => raw reading, 'reset' => counter was reset/replaced].
+        public readonly array $counterReadings = [],
+        // A reading with more hours than possible since the issue is only accepted when confirmed.
+        public readonly bool $confirmImplausibleReadings = false,
     ) {
     }
 }

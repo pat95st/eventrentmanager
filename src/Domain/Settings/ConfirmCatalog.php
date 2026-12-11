@@ -77,6 +77,7 @@ final class ConfirmCatalog
         'inspections.attachment.delete' => ['Artikel & Lager', 'Anhang einer Prüfung löschen', false],
         'inspections.release' => ['Artikel & Lager', 'Gesperrtes Gerät trotz fehlender oder nicht bestandener Prüfung freigeben', true],
         'inspections.config.delete' => ['Artikel & Lager', 'Prüfungstyp, Prüfwert, Regelung, Prüfrecht oder Prüfdienstleister löschen', false],
+        'routine_maintenance.delete' => ['Artikel & Lager', 'Routine-Wartung, Stundenzähler oder Zählerstand löschen', false],
         'categories.delete' => ['Artikel & Lager', 'Kategorie löschen', false],
         'sets.delete' => ['Artikel & Lager', 'Set löschen', false],
         'racks.delete' => ['Artikel & Lager', 'Rack löschen', false],

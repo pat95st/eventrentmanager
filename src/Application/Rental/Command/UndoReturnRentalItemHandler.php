@@ -16,8 +16,11 @@ use App\Domain\Rental\RentalIssuedItemRepositoryInterface;
  */
 final class UndoReturnRentalItemHandler implements CommandHandlerInterface
 {
-    public function __construct(private readonly RentalIssuedItemRepositoryInterface $issuedItems)
-    {
+    public function __construct(
+        private readonly RentalIssuedItemRepositoryInterface $issuedItems,
+        // Routine maintenance (migration 208): the rental no longer counts, its counter readings are removed.
+        private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceService $routineMaintenance = null,
+    ) {
     }
 
     public function handle(CommandInterface $command): mixed
@@ -33,6 +36,7 @@ final class UndoReturnRentalItemHandler implements CommandHandlerInterface
         $issuedItem->functionTestPassed = null;
 
         $this->issuedItems->save($issuedItem);
+        $this->routineMaintenance?->undoReturn($issuedItem->id);
 
         return null;
     }

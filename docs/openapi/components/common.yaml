@@ -1533,3 +1533,109 @@ schemas:
           nullable: true
         customer:
           $ref: '#/schemas/CustomerRef'
+  CounterReadingInput:
+    type: object
+    description: Reading of an hour counter of a unit (routine maintenance).
+    required:
+    - counter_id
+    - value
+    properties:
+      counter_id:
+        type: string
+        description: ID of the hour counter of the article (see `hour_counters` of `/inventory-numbers/{id}/routine-maintenance`).
+      value:
+        type: number
+        description: Operating hours shown on the device.
+      reset:
+        type: boolean
+        default: false
+        description: The counter was reset or replaced; the value may be lower than the last reading.
+  CounterReading:
+    type: object
+    description: Recorded hour counter reading.
+    properties:
+      id:
+        type: string
+      counter_id:
+        type: string
+      value:
+        type: number
+      reset:
+        type: boolean
+      source:
+        type: string
+        enum:
+        - return
+        - manual
+        - rma
+      rental_id:
+        type: string
+        nullable: true
+      issued_item_id:
+        type: string
+        nullable: true
+      rma_id:
+        type: string
+        nullable: true
+      recorded_by:
+        type: string
+        nullable: true
+      note:
+        type: string
+        nullable: true
+      recorded_at:
+        type: string
+        format: date-time
+  RoutineMaintenanceState:
+    type: object
+    description: State of a routine maintenance rule for a unit in the current cycle (since the last maintenance).
+    properties:
+      template_id:
+        type: string
+      template:
+        type: string
+      status:
+        type: string
+        enum:
+        - ok
+        - due_soon
+        - due
+        - in_progress
+        - not_applicable
+        description: '`in_progress`: the generated RMA is still open.'
+      interval_hours:
+        type: number
+        nullable: true
+      interval_rentals:
+        type: integer
+        nullable: true
+      interval_months:
+        type: integer
+        nullable: true
+      counter_id:
+        type: string
+        nullable: true
+      hours_used:
+        type: number
+        nullable: true
+      rentals:
+        type: integer
+      due_date:
+        type: string
+        format: date
+        nullable: true
+      cycle_started_at:
+        type: string
+        format: date-time
+      open_rma_id:
+        type: string
+        nullable: true
+      on_due:
+        type: string
+        enum:
+        - allow
+        - warn
+        - block
+      uses_fallback:
+        type: boolean
+        description: The unit has no hour meter, the fallback trigger replaces the hours.

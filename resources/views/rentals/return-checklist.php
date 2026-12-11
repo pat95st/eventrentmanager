@@ -226,6 +226,29 @@ $foreignReturnRows = array_filter(
                                         <?= e(t('rentals.return_checklist.record_return')) ?>
                                     </button>
                                 </div>
+                                <?php $returnCounters = \App\Infrastructure\Http\RoutineMaintenanceLookup::countersForUnit($entryPending->inventoryNumber); ?>
+                                <?php if ($returnCounters !== []): ?>
+                                    <?php // Routine maintenance (migration 208): hour counter readings at return. ?>
+                                    <?php $lastReadings = \App\Infrastructure\Http\RoutineMaintenanceLookup::latestReadings($entryPending->inventoryNumber); ?>
+                                    <div class="flex w-full flex-wrap items-center gap-3 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">
+                                        <?php foreach ($returnCounters as $returnCounter): ?>
+                                            <?php $lastReading = $lastReadings[$returnCounter->id] ?? null; ?>
+                                            <label class="flex items-center gap-1.5">
+                                                <?= e($returnCounter->name) ?><?= $returnCounter->requiredOnReturn ? ' *' : '' ?>
+                                                <input name="counter[<?= e($returnCounter->id) ?>]" inputmode="decimal" <?= $returnCounter->requiredOnReturn ? 'required' : '' ?>
+                                                       placeholder="<?= $lastReading !== null ? e(\App\Domain\RoutineMaintenance\Thresholds::formatHours($lastReading->value)) : 'Stunden' ?>"
+                                                       title="<?= $lastReading !== null ? e('Zuletzt ' . \App\Domain\RoutineMaintenance\Thresholds::formatHours($lastReading->value) . ' h am ' . $lastReading->recordedAt->format('d.m.Y')) : 'Noch kein Zählerstand erfasst' ?>"
+                                                       class="w-24 rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900"> h
+                                            </label>
+                                            <label class="flex items-center gap-1" title="Der Zähler wurde zurückgesetzt oder getauscht, ein kleinerer Wert ist richtig.">
+                                                <input type="checkbox" name="counter_reset[<?= e($returnCounter->id) ?>]" value="1"> zurückgesetzt
+                                            </label>
+                                        <?php endforeach; ?>
+                                        <label class="flex items-center gap-1" title="Mehr Stunden als seit der Ausgabe vergangen sind trotzdem übernehmen.">
+                                            <input type="checkbox" name="confirm_implausible" value="1"> Wert bestätigen
+                                        </label>
+                                    </div>
+                                <?php endif; ?>
                                 <?php if ($damagesEnabled): ?>
                                     <?php // Damages (migration 192): details of the damage reported for a failed function test. ?>
                                     <div class="damage-fields hidden w-full space-y-2 rounded-md border border-red-200 bg-red-50/50 p-3 text-xs dark:border-red-900 dark:bg-red-950/20">

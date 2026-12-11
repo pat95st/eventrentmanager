@@ -80,6 +80,8 @@ final class OfferPdfGenerator
         private readonly ?PdfAmountFormatter $amountFormatter = null,
         // Migration 113: Starttext je Dokumenttyp mit Platzhaltern ({anrede} …)
         private readonly ?\App\Application\Settings\DocumentIntroTextRenderer $introTexts = null,
+        // Migration 205: QR code with the online acceptance link
+        private readonly ?\App\Application\Offer\OnlineAcceptance\OfferAcceptanceQrLink $acceptanceQrLink = null,
     ) {
     }
 
@@ -343,6 +345,12 @@ final class OfferPdfGenerator
             $pageNumber = $documentClosingPageNumber;
         }
 
+        $acceptanceUrl = $this->acceptanceQrLink?->urlFor($detail->offer);
+        if ($acceptanceUrl !== null) {
+            $y = $this->drawAcceptanceQrCode($writer, $detail, $acceptanceUrl, $y, $pageWidth, $pageHeight, $pdfDesignSettings);
+            $pageNumber = $writer->pageCount();
+        }
+
         $termsText = $this->plainTextFromMarkdown($legalSettings?->rentalTermsMarkdown);
         if ($termsText !== null) {
             $y = $this->drawTerms($writer, $detail, $termsText, $y, $pageWidth, $pageHeight, $pageNumber, $pdfDesignSettings);
@@ -352,6 +360,85 @@ final class OfferPdfGenerator
         $this->footer?->drawOnAllPages($writer, null);
 
         return $writer->output();
+    }
+
+    /**
+     * Block with the QR code of the online acceptance link (Migration 205)
+     * below the closing texts; moves to a new page if it does not fit.
+     */
+    private function drawAcceptanceQrCode(SimplePdfWriter $writer, OfferDetail $detail, string $url, float $y, float $pageWidth, float $pageHeight, ?PdfDesignSettings $pdfDesignSettings): float
+    {
+        $qr = \App\Shared\QrCode::encode($url);
+        $quietZone = 2;
+        $boxSize = 72.0;
+        $moduleSize = $boxSize / ($qr->size + 2 * $quietZone);
+
+        $top = $y - 16.0;
+        if ($top - $boxSize < self::CONTENT_BOTTOM) {
+            $writer->addPage();
+            $top = $this->drawHeader($writer, $detail, null, null, null, $pageWidth, $pageHeight, $writer->pageCount(), continuation: true, pdfDesignSettings: $pdfDesignSettings) - 10.0;
+        }
+
+        $left = self::MARGIN;
+        $originX = $left + $quietZone * $moduleSize;
+        $originTop = $top - $quietZone * $moduleSize;
+        for ($row = 0; $row < $qr->size; $row++) {
+            $column = 0;
+            while ($column < $qr->size) {
+                if (!$qr->isDark($column, $row)) {
+                    $column++;
+                    continue;
+                }
+                $start = $column;
+                while ($column < $qr->size && $qr->isDark($column, $row)) {
+                    $column++;
+                }
+                // Slight overlap avoids hairline gaps between modules in some viewers.
+                $writer->filledRect(
+                    $originX + $start * $moduleSize,
+                    $originTop - ($row + 1) * $moduleSize,
+                    ($column - $start) * $moduleSize + 0.05,
+                    $moduleSize + 0.05,
+                    '0 0 0'
+                );
+            }
+        }
+
+        $textX = $left + $boxSize + 14.0;
+        $textWidth = $pageWidth - self::MARGIN - $textX;
+        $lineY = $top - 18.0;
+        $writer->text($textX, $lineY, 'Angebot online annehmen', 11, true);
+        $lineY -= 15.0;
+        foreach ($this->wrapText('QR-Code scannen oder Link aufrufen, um das Angebot zu prüfen und online anzunehmen.', $textWidth, 8.5) as $line) {
+            $writer->text($textX, $lineY, $line, 8.5);
+            $lineY -= 11.0;
+        }
+        $lineY -= 2.0;
+        foreach ($this->wrapUrl($url, $textWidth, 7.5, $writer) as $line) {
+            $writer->text($textX, $lineY, $line, 7.5, false, false, '0.35 0.35 0.35');
+            $lineY -= 9.5;
+        }
+
+        return min($top - $boxSize, $lineY) - 6.0;
+    }
+
+    /** @return string[] URL broken into lines at any character */
+    private function wrapUrl(string $url, float $maxWidth, float $fontSize, SimplePdfWriter $writer): array
+    {
+        $lines = [];
+        $current = '';
+        foreach (str_split($url) as $char) {
+            if ($current !== '' && $writer->textWidth($current . $char, $fontSize) > $maxWidth) {
+                $lines[] = $current;
+                $current = '';
+            }
+            $current .= $char;
+        }
+        if ($current !== '') {
+            $lines[] = $current;
+        }
+
+        return $lines;
     }
 
     /** @return array<int, array{nameLines: string[], quantity: string, unitPrice: string, lineTotal: string, isSection: bool}> */

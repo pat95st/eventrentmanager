@@ -3247,6 +3247,8 @@ return [
     'settings.offer_acceptance.subtitle' => 'Customers can view sent offers through a link, confirm the rental terms and accept the offer online, decline it or ask for changes. Accepting creates a confirmed order confirmation and the event automatically.',
     'settings.offer_acceptance.default_enabled' => 'Enable online acceptance for new offers',
     'settings.offer_acceptance.default_enabled_hint' => 'Default for newly created offers. Online acceptance can be switched on and off per offer on the offer page.',
+    'settings.offer_acceptance.pdf_qr_code' => 'Print an online acceptance QR code on offer PDFs',
+    'settings.offer_acceptance.pdf_qr_code_hint' => 'A QR code with the acceptance link appears below the closing text if online acceptance is enabled for the offer and customer and period are set. The link works as soon as the offer is marked as sent.',
     'settings.offer_acceptance.notification_email' => 'Notify',
     'settings.offer_acceptance.notification_email_hint' => 'Receives an email as soon as a customer accepts or declines an offer online or asks for changes. Empty = no notification.',
     'settings.offer_acceptance.hint_links' => 'The link is part of the offer email via the placeholder {{accept_link_html}} (Settings › Email templates) and shown on the offer page. It requires the base URL under Settings › Integrations.',

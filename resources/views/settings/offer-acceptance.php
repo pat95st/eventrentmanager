@@ -13,6 +13,9 @@ use function App\Infrastructure\Http\t;
 $enabled = array_key_exists('csrf_token', $old)
     ? ($old['default_online_acceptance_enabled'] ?? '') === '1'
     : $settings->defaultOnlineAcceptanceEnabled;
+$qrEnabled = array_key_exists('csrf_token', $old)
+    ? ($old['pdf_qr_code_enabled'] ?? '') === '1'
+    : $settings->pdfQrCodeEnabled;
 $email = array_key_exists('notification_email', $old) ? (string) $old['notification_email'] : ($settings->notificationEmail ?? '');
 $border = isset($errors['notificationEmail']) ? 'border-red-400 dark:border-red-600' : 'border-slate-300 dark:border-slate-700';
 ?>
@@ -30,6 +33,15 @@ $border = isset($errors['notificationEmail']) ? 'border-red-400 dark:border-red-
         <span>
             <span class="block text-sm font-medium text-slate-700 dark:text-slate-300"><?= e(t('settings.offer_acceptance.default_enabled')) ?></span>
             <span class="block text-xs text-slate-500 dark:text-slate-400"><?= e(t('settings.offer_acceptance.default_enabled_hint')) ?></span>
+        </span>
+    </label>
+
+    <label class="flex items-start gap-3">
+        <input type="checkbox" name="pdf_qr_code_enabled" value="1" <?= $qrEnabled ? 'checked' : '' ?>
+               class="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+        <span>
+            <span class="block text-sm font-medium text-slate-700 dark:text-slate-300"><?= e(t('settings.offer_acceptance.pdf_qr_code')) ?></span>
+            <span class="block text-xs text-slate-500 dark:text-slate-400"><?= e(t('settings.offer_acceptance.pdf_qr_code_hint')) ?></span>
         </span>
     </label>
 

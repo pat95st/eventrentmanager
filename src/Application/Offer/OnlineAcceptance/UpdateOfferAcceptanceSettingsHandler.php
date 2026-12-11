@@ -28,6 +28,7 @@ final class UpdateOfferAcceptanceSettingsHandler implements CommandHandlerInterf
         $this->settings->save(new OfferAcceptanceSettings(
             defaultOnlineAcceptanceEnabled: $command->defaultOnlineAcceptanceEnabled,
             notificationEmail: $email !== '' ? $email : null,
+            pdfQrCodeEnabled: $command->pdfQrCodeEnabled,
         ));
 
         return null;

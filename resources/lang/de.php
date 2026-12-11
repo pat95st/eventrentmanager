@@ -3248,6 +3248,8 @@ return [
     'settings.offer_acceptance.subtitle' => 'Kunden können versendete Angebote über einen Link ansehen, die Vermietbedingungen bestätigen und das Angebot online annehmen, ablehnen oder eine Änderung wünschen. Bei der Annahme entstehen automatisch eine bestätigte Auftragsbestätigung und die Veranstaltung.',
     'settings.offer_acceptance.default_enabled' => 'Online-Annahme für neue Angebote aktivieren',
     'settings.offer_acceptance.default_enabled_hint' => 'Voreinstellung für neu angelegte Angebote. Pro Angebot lässt sich die Online-Annahme auf der Angebotsseite ein- und ausschalten.',
+    'settings.offer_acceptance.pdf_qr_code' => 'QR-Code zur Online-Annahme ins Angebots-PDF drucken',
+    'settings.offer_acceptance.pdf_qr_code_hint' => 'Unter dem Schlusstext erscheint ein QR-Code mit dem Annahme-Link, sofern die Online-Annahme für das Angebot aktiv ist und Kunde und Zeitraum feststehen. Der Link funktioniert, sobald das Angebot als versendet markiert ist.',
     'settings.offer_acceptance.notification_email' => 'Benachrichtigung an',
     'settings.offer_acceptance.notification_email_hint' => 'Erhält eine E-Mail, sobald ein Kunde ein Angebot online annimmt, ablehnt oder eine Änderung wünscht. Leer = keine Benachrichtigung.',
     'settings.offer_acceptance.hint_links' => 'Der Link steht in der Angebots-E-Mail über den Platzhalter {{accept_link_html}} (Einstellungen › E-Mail-Vorlagen) und auf der Angebotsseite. Für den Link muss unter Einstellungen › Integrationen die Basis-URL hinterlegt sein.',

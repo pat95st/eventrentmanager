@@ -70,6 +70,7 @@ final class OfferOnlineAcceptanceController
             $this->commands->dispatch(new UpdateOfferAcceptanceSettings(
                 defaultOnlineAcceptanceEnabled: $request->input('default_online_acceptance_enabled') === '1',
                 notificationEmail: $request->input('notification_email'),
+                pdfQrCodeEnabled: $request->input('pdf_qr_code_enabled') === '1',
             ));
             Flash::success(t('settings.offer_acceptance.flash.saved'));
             Response::redirect('/einstellungen/online-annahme');

@@ -6740,6 +6740,7 @@ CREATE TABLE offer_acceptance_settings (
     id                                TINYINT      NOT NULL PRIMARY KEY DEFAULT 1,
     default_online_acceptance_enabled TINYINT(1)   NOT NULL DEFAULT 1,
     notification_email                VARCHAR(255) NULL,
+    pdf_qr_code_enabled               TINYINT(1)   NOT NULL DEFAULT 1,
     updated_at                        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_offer_acceptance_settings_singleton CHECK (id = 1)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;

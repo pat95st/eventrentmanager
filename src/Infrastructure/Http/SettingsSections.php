@@ -144,7 +144,7 @@ final class SettingsSections
             ],
             'system' => [
                 'label' => 'System & Integrationen',
-                'desc' => 'Sicherheit, Schnittstellen, Partner-Instanzen, Datensicherung',
+                'desc' => 'Sicherheit, Schnittstellen, Partner-Instanzen, Cronjobs, Datensicherung',
                 'pages' => [
                     $page('settings-sicherheit', '/einstellungen/sicherheit', 'Sicherheit', 'Automatische Abmeldung, Rückfragen überspringen'),
                     $page('settings-anmeldung', '/einstellungen/anmeldung', 'Anmeldung (LDAP/OAuth)', 'Anmeldeverfahren: lokal, LDAP / Active Directory oder OAuth 2.0 / OpenID Connect'),
@@ -154,6 +154,7 @@ final class SettingsSections
                     $page('settings-bildoptimierung', '/einstellungen/bildoptimierung', t('nav.image_optimization_settings'), 'Hochgeladene Bilder mit ImageMagick komprimieren'),
                     $page('settings-ki-werbebilder', '/einstellungen/ki-werbebilder', t('nav.ai_ad_image_settings'), 'KI-Dienst für Werbebilder'),
                     $page('settings-dashboard-vorlagen', '/einstellungen/dashboard-vorlagen', t('nav.dashboard_templates'), 'Vorlagen für die Startseite, die sich Benutzer übernehmen können'),
+                    $page('settings-cronjobs', '/einstellungen/cronjobs', 'Cronjobs', 'Einzurichtende Cronjobs mit Ausführungszeit im Crontab-Format'),
                     $page('settings-sicherung', '/einstellungen/sicherung', t('nav.backup_settings'), 'Export und Import der Daten'),
                 ],
             ],

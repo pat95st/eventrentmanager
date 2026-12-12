@@ -608,6 +608,8 @@ $invoiceRepository = new \App\Infrastructure\Persistence\Audit\AuditingInvoiceRe
 $damageRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageRepository($pdo);
 $damageFileRepository = new \App\Infrastructure\Persistence\Pdo\MariadbDamageFileRepository($pdo);
 $damageSettingsRepository = new \App\Infrastructure\Persistence\Audit\AuditingDamageSettingsRepository(new \App\Infrastructure\Persistence\Pdo\MariadbDamageSettingsRepository($pdo), $pdo, $auditLogger);
+// Missing accessories at return (migration 209)
+$accessoryDamages = new \App\Application\Damage\AccessoryDamages($articleAccessoryRepository, $damageRepository, $rmaRepository, $damageSettingsRepository);
 $replacementValueRepository = new \App\Infrastructure\Persistence\Pdo\MariadbReplacementValueRepository($pdo);
 $totalLossValue = new \App\Application\Damage\TotalLossValue($inventoryNumberRepository, $articleRepository, $replacementValueRepository);
 $damageLabels = new \App\Application\Damage\DamageLabels($articleRepository, $manufacturerRepository, $inventoryNumberRepository, $customerRepository, $rentalRepository);
@@ -1154,11 +1156,13 @@ $commandBus->register(\App\Application\Purchase\Command\ReceivePurchaseOrderItem
 $commandBus->register(\App\Application\Rental\Command\UnissueRentalItem::class, new UnissueRentalItemHandler($rentalIssuedItemRepository));
 $commandBus->register(\App\Application\Rental\Command\ConfirmRentalItemAccessories::class, new ConfirmRentalItemAccessoriesHandler($rentalItemRepository));
 $commandBus->register(\App\Application\Rental\Command\ConfirmRentalItemPreIssueChecks::class, new \App\Application\Rental\Command\ConfirmRentalItemPreIssueChecksHandler($rentalItemRepository));
-$commandBus->register(\App\Application\Rental\Command\ReturnRentalItem::class, new ReturnRentalItemHandler($rentalIssuedItemRepository, $rentalRepository, $rmaRepository, $damageRepository, $damageSettingsRepository, $routineMaintenanceService));
+$commandBus->register(\App\Application\Rental\Command\ReturnRentalItem::class, new ReturnRentalItemHandler($rentalIssuedItemRepository, $rentalRepository, $rmaRepository, $damageRepository, $damageSettingsRepository, $routineMaintenanceService, $accessoryDamages));
 // Damages (migration 192)
 $commandBus->register(\App\Application\Damage\Command\ReportDamage::class, new \App\Application\Damage\Command\ReportDamageHandler($damageRepository, $damageSettingsRepository, $rentalRepository, $rentalIssuedItemRepository, $inventoryNumberRepository, $totalLossValue));
 $commandBus->register(\App\Application\Damage\Command\UpdateDamage::class, new \App\Application\Damage\Command\UpdateDamageHandler($damageRepository));
-$commandBus->register(\App\Application\Damage\Command\ChangeDamageStatus::class, new \App\Application\Damage\Command\ChangeDamageStatusHandler($damageRepository, $invoiceRepository));
+$commandBus->register(\App\Application\Damage\Command\ChangeDamageStatus::class, new \App\Application\Damage\Command\ChangeDamageStatusHandler($damageRepository, $invoiceRepository, $damageSettingsRepository));
+$commandBus->register(\App\Application\Damage\Command\EmailMissingAccessories::class, new \App\Application\Damage\Command\EmailMissingAccessoriesHandler($rentalRepository, $damageRepository, $damageLabels, $mailer, $emailTemplateRenderer));
+$commandBus->register(\App\Application\Damage\Command\RecordAccessoryReturn::class, new \App\Application\Damage\Command\RecordAccessoryReturnHandler($damageRepository, $accessoryDamages));
 $commandBus->register(\App\Application\Damage\Command\ReleaseDamageBlock::class, new \App\Application\Damage\Command\ReleaseDamageBlockHandler($damageRepository));
 $commandBus->register(\App\Application\Damage\Command\CreateRmaForDamage::class, new \App\Application\Damage\Command\CreateRmaForDamageHandler($damageRepository, $rmaRepository));
 $commandBus->register(\App\Application\Damage\Command\AttachDamageFile::class, new \App\Application\Damage\Command\AttachDamageFileHandler($damageRepository, $damageFileRepository, $fileStorage, $uploadedImageOptimizer));
@@ -1189,7 +1193,7 @@ $commandBus->register(\App\Application\Damage\Command\SetArticleReplacementValue
 $commandBus->register(\App\Application\Damage\Command\UpdateDamageSettings::class, new \App\Application\Damage\Command\UpdateDamageSettingsHandler($damageSettingsRepository));
 $queryBus->register(\App\Application\Damage\Query\ListDamages::class, new \App\Application\Damage\Query\ListDamagesHandler($damageRepository, $damageLabels));
 $queryBus->register(\App\Application\Damage\Query\GetDamage::class, new \App\Application\Damage\Query\GetDamageHandler($damageRepository, $damageFileRepository, $damageLabels, $inventoryNumberRepository, $rentalRepository, $rmaRepository, $invoiceRepository, $totalLossValue));
-$commandBus->register(\App\Application\Rental\Command\UndoReturnRentalItem::class, new UndoReturnRentalItemHandler($rentalIssuedItemRepository, $routineMaintenanceService));
+$commandBus->register(\App\Application\Rental\Command\UndoReturnRentalItem::class, new UndoReturnRentalItemHandler($rentalIssuedItemRepository, $routineMaintenanceService, $accessoryDamages));
 
 // Minutenprogramme (Ablaufpläne), siehe App\Domain\MinuteProgram\MinuteProgram.
 $commandBus->register(\App\Application\MinuteProgram\Command\CreateMinuteProgram::class, new \App\Application\MinuteProgram\Command\CreateMinuteProgramHandler($minuteProgramRepository, $rentalRepository));
@@ -2746,12 +2750,14 @@ $router->post('/schaeden', $auth->guard($damageReporters, [$damageController, 's
 $router->get('/schaeden/{id}', $auth->guard($damageReporters, [$damageController, 'show']));
 $router->post('/schaeden/{id}', $auth->guard($damageReporters, [$damageController, 'update']));
 $router->post('/schaeden/{id}/status', $auth->guard($damageReporters, [$damageController, 'changeStatus']));
+$router->post('/schaeden/{id}/nachlieferung', $auth->guard($damageReporters, [$damageController, 'recordAccessoryReturn']));
 $router->post('/schaeden/{id}/sperre-aufheben', $auth->guard($damageReporters, [$damageController, 'releaseBlock']));
 $router->post('/schaeden/{id}/rma', $auth->guard($damageReporters, [$damageController, 'createRma']));
 $router->post('/schaeden/{id}/dateien', $auth->guard($damageReporters, [$damageController, 'uploadFiles']));
 $router->get('/schaeden/{id}/dateien/{fileId}', $auth->guard($damageReporters, [$damageController, 'viewFile']));
 $router->post('/schaeden/{id}/dateien/{fileId}/loeschen', $auth->guard($damageReporters, [$damageController, 'deleteFile']));
 $router->post('/schaeden/{id}/loeschen', $auth->guard($damageReporters, [$damageController, 'destroy']));
+$router->post('/veranstaltungen/{id}/fehlendes-zubehoer/senden', $auth->guard($damageReporters, [$damageController, 'emailMissingAccessories']));
 $router->get('/veranstaltungen/{id}/schaeden', $auth->guard($damageReporters, [$damageController, 'rentalDamages']));
 $router->post('/veranstaltungen/{id}/schadensabrechnung', $auth->guard(Permission::KautionenSchaeden, [$damageController, 'createInvoice']));
 $router->post('/inventurnummern/{id}/ausmustern', $auth->guard([Permission::Artikelverwaltung, Permission::KautionenSchaeden], [$damageController, 'retire']));

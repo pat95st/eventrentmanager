@@ -520,6 +520,45 @@ $secondaryButtonClass = 'inline-flex cursor-pointer list-none items-center gap-1
     <?php endif; ?>
 </div>
 
+<?php
+// Missing accessories (migration 209): open accessory damages, late delivery and mail to the customer.
+$missingAccessoryDamages = isset($rentalDamages)
+    ? \App\Application\Damage\Command\EmailMissingAccessoriesHandler::openAccessoryDamages($rentalDamages)
+    : [];
+?>
+<?php if ($missingAccessoryDamages !== []): ?>
+<div class="mb-6 rounded-lg border border-orange-200 bg-orange-50 p-4 dark:border-orange-900 dark:bg-orange-950/40">
+    <h2 class="mb-1 text-sm font-semibold text-orange-800 dark:text-orange-300">Fehlendes Zubehör</h2>
+    <p class="mb-3 text-xs text-orange-800 dark:text-orange-300">Bei der Rückgabe hat Zubehör gefehlt. Eine Nachlieferung wird am jeweiligen Schaden erfasst.</p>
+    <ul class="mb-4 space-y-1 text-sm">
+        <?php foreach ($missingAccessoryDamages as $missingDamage): ?>
+            <li class="flex flex-wrap items-center gap-2">
+                <a href="/schaeden/<?= e($missingDamage->id) ?>" class="font-medium text-brand-700 hover:underline dark:text-brand-400"><?= e($missingDamage->title) ?></a>
+                <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium <?= $missingDamage->status->badgeClasses() ?>"><?= e($missingDamage->status->label()) ?></span>
+                <?php if ($missingDamage->billableAmount() !== null): ?>
+                    <span class="text-xs text-slate-600 dark:text-slate-400"><?= e(number_format((float) $missingDamage->billableAmount(), 2, ',', '.')) ?> €</span>
+                <?php endif; ?>
+                <?php if ($missingDamage->accessoryReturnDeadline !== null && $missingDamage->status === \App\Domain\Damage\DamageStatus::Vorlaeufig): ?>
+                    <span class="text-xs <?= $missingDamage->isReturnOverdue(new DateTimeImmutable('today')) ? 'font-medium text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-400' ?>">
+                        Nachlieferung bis <?= e($missingDamage->accessoryReturnDeadline->format('d.m.Y')) ?>
+                    </span>
+                <?php endif; ?>
+                <a href="/schaeden/<?= e($missingDamage->id) ?>" class="text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400">Nachlieferung erfassen</a>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <form method="post" action="/veranstaltungen/<?= e($rental->id) ?>/fehlendes-zubehoer/senden" class="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="csrf_token" value="<?= e(\App\Infrastructure\Http\Csrf::token()) ?>">
+        <div class="flex-1">
+            <label class="block text-xs text-slate-600 dark:text-slate-400">Empfänger-E-Mail</label>
+            <input type="email" name="recipient_email" required value="<?= e($detail->customer->email ?? '') ?>"
+                   class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">
+        </div>
+        <button type="submit" class="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700">Liste an Kunden senden</button>
+    </form>
+</div>
+<?php endif; ?>
+
 <?php if ($noticeDocuments !== []): ?>
 <div class="mb-6 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
     <h2 class="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300">Hinweisdokumente</h2>

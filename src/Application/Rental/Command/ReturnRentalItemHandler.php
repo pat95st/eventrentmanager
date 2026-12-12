@@ -27,6 +27,10 @@ use DateTimeImmutable;
  * CommandBus (Handler-Konvention: Handler rufen Repositories auf, nie andere
  * Handler). On request an RMA is created and linked to the damage.
  *
+ * Missing accessories (migration 209) are recorded independently of the
+ * function test: every accessory line with missing pieces becomes a damage
+ * with the replacement value, optionally provisional (see AccessoryDamages).
+ *
  * @return string|null id of the reported damage, null if the test passed
  */
 final class ReturnRentalItemHandler implements CommandHandlerInterface
@@ -39,6 +43,7 @@ final class ReturnRentalItemHandler implements CommandHandlerInterface
         private readonly ?DamageSettingsRepositoryInterface $damageSettings = null,
         // Routine maintenance (migration 208): counter readings, rentals counter, due rules.
         private readonly ?\App\Application\RoutineMaintenance\RoutineMaintenanceService $routineMaintenance = null,
+        private readonly ?\App\Application\Damage\AccessoryDamages $accessoryDamages = null,
     ) {
     }
 
@@ -53,6 +58,7 @@ final class ReturnRentalItemHandler implements CommandHandlerInterface
 
         // Validated before anything is saved: required counters, plausibility.
         $readings = $this->routineMaintenance?->prepareReturn($issuedItem, $command->counterReadings, $command->confirmImplausibleReadings) ?? [];
+        $accessoryLines = $this->accessoryDamages?->prepare($issuedItem, $command->accessoryReturns) ?? [];
 
         $now = new DateTimeImmutable();
         $issuedItem->returnedAt = $now;
@@ -61,12 +67,31 @@ final class ReturnRentalItemHandler implements CommandHandlerInterface
         $this->issuedItems->save($issuedItem);
         $this->routineMaintenance?->completeReturn($issuedItem, $readings, $command->reportedByUserId, $command->reportedByName);
 
+        $rental = null;
+        $eventName = 'unbekannte Vermietung';
+        if ($accessoryLines !== [] || !$command->functionTestPassed) {
+            $rental = $this->rentals->findById($issuedItem->rentalId);
+            $eventName = $rental?->eventName ?? $eventName;
+        }
+
+        if ($accessoryLines !== [] && $this->accessoryDamages !== null) {
+            $this->accessoryDamages->report(
+                $issuedItem,
+                $accessoryLines,
+                $rental?->customerId,
+                $eventName,
+                $command->accessoryProvisional,
+                $command->accessoryBlockUnit,
+                $command->accessoryRmaKind,
+                $command->reportedByUserId,
+                $command->reportedByName,
+                $now,
+            );
+        }
+
         if ($command->functionTestPassed) {
             return null;
         }
-
-        $rental = $this->rentals->findById($issuedItem->rentalId);
-        $eventName = $rental?->eventName ?? 'unbekannte Vermietung';
         $description = $command->damageDescription !== null && trim($command->damageDescription) !== '' ? trim($command->damageDescription) : null;
 
         $rmaId = null;

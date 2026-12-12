@@ -24,6 +24,14 @@ final class ReturnRentalItem implements CommandInterface
         public readonly array $counterReadings = [],
         // A reading with more hours than possible since the issue is only accepted when confirmed.
         public readonly bool $confirmImplausibleReadings = false,
+        // Missing accessories (migration 209): accessory id => ['returned' => pieces,
+        // 'unit_value' => replacement value per piece overriding the article's].
+        // Lines that are not given count as complete.
+        public readonly array $accessoryReturns = [],
+        // true = the damages are provisional, the customer may still bring the pieces
+        public readonly bool $accessoryProvisional = true,
+        public readonly bool $accessoryBlockUnit = false,
+        public readonly ?string $accessoryRmaKind = null, // 'extern' | 'eigenreparatur' | null = no RMA
     ) {
     }
 }

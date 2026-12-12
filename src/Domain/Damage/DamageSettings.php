@@ -15,6 +15,8 @@ final class DamageSettings
         public ?string $notTaxableNote = null,
         // default of "block unit" when reporting a damage of a unit
         public bool $blockUnitDefault = true,
+        // default deadline in days for the late delivery of missing accessories (migration 209)
+        public int $accessoryReturnDays = 14,
     ) {
     }
 

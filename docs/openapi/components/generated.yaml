@@ -1822,6 +1822,11 @@ Damage:
     - "discard_reason"
     - "created_at"
     - "updated_at"
+    - "accessory_id"
+    - "accessory_description"
+    - "accessory_quantity"
+    - "accessory_unit_value"
+    - "accessory_return_deadline"
   properties:
     id:
       type: "string"
@@ -1848,6 +1853,7 @@ Damage:
     status:
       type: "string"
       enum:
+        - "vorlaeufig"
         - "gemeldet"
         - "bewertet"
         - "abgerechnet"
@@ -1893,6 +1899,22 @@ Damage:
     updated_at:
       type: "string"
       format: "date-time"
+    accessory_id:
+      type: "string"
+      nullable: true
+    accessory_description:
+      type: "string"
+      nullable: true
+    accessory_quantity:
+      type: "integer"
+      nullable: true
+    accessory_unit_value:
+      type: "string"
+      nullable: true
+    accessory_return_deadline:
+      type: "string"
+      format: "date-time"
+      nullable: true
 ElectricalInspection:
   type: "object"
   description: "Electrical inspection in the former format (deprecated)"

@@ -1550,6 +1550,8 @@ final class RentalController
             $user = CurrentUser::get();
             $rmaKind = trim((string) $request->input('rma_kind', ''));
             $blockUnit = $request->input('block_unit');
+            $accessoryReturns = self::accessoryReturnInput($request);
+            $accessoryRmaKind = trim((string) $request->input('accessory_rma_kind', ''));
             $damageId = $this->commands->dispatch(new ReturnRentalItem(
                 $issuedItemId,
                 $functionTestPassed,
@@ -1562,6 +1564,11 @@ final class RentalController
                 // Routine maintenance (migration 208): hour counter readings.
                 counterReadings: RoutineMaintenanceController::readingInput($request),
                 confirmImplausibleReadings: $request->input('confirm_implausible') !== null,
+                // Missing accessories (migration 209)
+                accessoryReturns: $accessoryReturns,
+                accessoryProvisional: $request->input('accessory_provisional', '1') === '1',
+                accessoryBlockUnit: $request->input('accessory_block_unit') === '1',
+                accessoryRmaKind: $accessoryRmaKind !== '' ? $accessoryRmaKind : null,
             ));
             if (is_string($damageId)) {
                 foreach ($request->fileList('files') as $file) {
@@ -1575,6 +1582,12 @@ final class RentalController
             Flash::success($functionTestPassed
                 ? t('rentals.flash.return_recorded')
                 : (is_string($damageId) ? 'Rückgabe erfasst. Für das defekte Exemplar wurde ein Schaden gemeldet.' : t('rentals.flash.return_recorded_failed_test')));
+            $missingLines = count(array_filter($accessoryReturns, static fn (array $row) => $row['missing']));
+            if ($missingLines > 0) {
+                Flash::appendSuccess($missingLines === 1
+                    ? 'Für fehlendes Zubehör wurde ein Schaden angelegt.'
+                    : "Für fehlendes Zubehör wurden {$missingLines} Schäden angelegt.");
+            }
             foreach ($this->routineMaintenance?->pullNotices() ?? [] as $notice) {
                 Flash::appendSuccess($notice);
             }
@@ -1588,6 +1601,30 @@ final class RentalController
         }
 
         Response::redirect('/veranstaltungen/' . $rentalId . '/rueckgabe');
+    }
+
+    /**
+     * Missing accessories (migration 209): returned pieces per accessory line
+     * from the return checklist. 'missing' is only a hint for the flash message,
+     * the handler checks the quantities against the article.
+     *
+     * @return array<string, array{returned: string, unit_value: string, missing: bool}>
+     */
+    private static function accessoryReturnInput(Request $request): array
+    {
+        $values = $request->inputMap('accessory_value');
+        $expected = $request->inputMap('accessory_expected');
+        $input = [];
+        foreach ($request->inputMap('accessory_returned') as $accessoryId => $returned) {
+            $returned = trim((string) $returned);
+            $input[(string) $accessoryId] = [
+                'returned' => $returned,
+                'unit_value' => trim((string) ($values[$accessoryId] ?? '')),
+                'missing' => $returned !== '' && isset($expected[$accessoryId]) && (int) $returned < (int) $expected[$accessoryId],
+            ];
+        }
+
+        return $input;
     }
 
     public function undoReturnItem(Request $request): void

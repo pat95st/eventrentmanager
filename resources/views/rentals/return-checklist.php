@@ -10,6 +10,18 @@ $rental = $detail->rental;
 // Damages (migration 192)
 $damagesEnabled = \App\Infrastructure\Http\DamageLookup::isAvailable();
 $blockUnitDefault = \App\Infrastructure\Http\DamageLookup::blockUnitDefault();
+// Missing accessories (migration 209)
+$accessoryReturnDays = \App\Infrastructure\Http\DamageLookup::accessoryReturnDays();
+$accessoryDamagesByIssuedItem = [];
+foreach ($damagesEnabled ? \App\Infrastructure\Http\DamageLookup::forRental($rental->id) : [] as $rentalDamage) {
+    if ($rentalDamage->isAccessoryDamage() && $rentalDamage->issuedItemId !== null && $rentalDamage->status !== \App\Domain\Damage\DamageStatus::Verworfen) {
+        $accessoryDamagesByIssuedItem[$rentalDamage->issuedItemId][] = $rentalDamage;
+    }
+}
+$hasAccessories = false;
+foreach ($detail->items as $itemWithAccessories) {
+    $hasAccessories = $hasAccessories || $itemWithAccessories->accessories !== [];
+}
 
 $pendingByArticle = [];
 $returnedByArticle = [];
@@ -79,6 +91,9 @@ $foreignReturnRows = array_filter(
         <label for="scan-input" class="block text-sm font-semibold text-brand-800 dark:text-brand-300"><?= e(t('rentals.return_checklist.scanner_label')) ?></label>
         <p class="mb-2 text-xs text-brand-700 dark:text-brand-400">
             <?= e(t('rentals.return_checklist.scanner_hint')) ?>
+            <?php if ($damagesEnabled && $hasAccessories): ?>
+                Gescannte Exemplare gelten mit vollständigem Zubehör als zurückgegeben – fehlt Zubehör, bitte die Zeile des Exemplars unten verwenden.
+            <?php endif; ?>
         </p>
         <div class="mb-2 flex flex-wrap items-center gap-4 text-sm text-brand-800 dark:text-brand-300">
             <label class="flex items-center gap-1.5">
@@ -190,6 +205,17 @@ $foreignReturnRows = array_filter(
                                         </span>
                                     <?php endif; ?>
                                 </span>
+                                <?php foreach ($accessoryDamagesByIssuedItem[$entryReturned->issuedItem->id] ?? [] as $accessoryDamage): ?>
+                                    <?php // Missing accessories (migration 209): link to the damage, where a late delivery is recorded. ?>
+                                    <a href="/schaeden/<?= e($accessoryDamage->id) ?>" class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium <?= e($accessoryDamage->status->badgeClasses()) ?>" title="Schaden öffnen – dort kann eine Nachlieferung erfasst werden">
+                                        <?= e((string) $accessoryDamage->title) ?> · <?= e($accessoryDamage->status->label()) ?>
+                                        <?php if ($accessoryDamage->isReturnOverdue(new DateTimeImmutable('today'))): ?>
+                                            · Frist abgelaufen
+                                        <?php elseif ($accessoryDamage->status === \App\Domain\Damage\DamageStatus::Vorlaeufig && $accessoryDamage->accessoryReturnDeadline !== null): ?>
+                                            · bis <?= e($accessoryDamage->accessoryReturnDeadline->format('d.m.Y')) ?>
+                                        <?php endif; ?>
+                                    </a>
+                                <?php endforeach; ?>
                                 <?php if ($damagesEnabled): ?>
                                     <a href="/schaeden/neu?ausgabe=<?= e($entryReturned->issuedItem->id) ?>" class="text-xs font-medium text-slate-600 hover:underline dark:text-slate-400">Schaden melden</a>
                                 <?php endif; ?>
@@ -249,6 +275,49 @@ $foreignReturnRows = array_filter(
                                         </label>
                                     </div>
                                 <?php endif; ?>
+                                <?php if ($damagesEnabled && $entry->accessories !== []): ?>
+                                    <?php // Missing accessories (migration 209): returned pieces per accessory line, missing ones become damages. ?>
+                                    <div class="accessory-fields w-full rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">
+                                        <p class="mb-1.5 font-medium text-slate-700 dark:text-slate-300">Zubehör zurück</p>
+                                        <div class="flex flex-wrap gap-x-5 gap-y-2">
+                                            <?php foreach ($entry->accessories as $accessory): ?>
+                                                <div class="accessory-line flex flex-wrap items-center gap-1.5">
+                                                    <input type="hidden" name="accessory_expected[<?= e($accessory->id) ?>]" value="<?= $accessory->quantity ?>">
+                                                    <input type="number" name="accessory_returned[<?= e($accessory->id) ?>]" min="0" max="<?= $accessory->quantity ?>" value="<?= $accessory->quantity ?>" data-expected="<?= $accessory->quantity ?>"
+                                                           aria-label="<?= e('Zurückgegeben: ' . $accessory->description) ?>"
+                                                           class="accessory-returned w-14 rounded-md border border-slate-300 px-1.5 py-1 text-sm dark:border-slate-700 dark:bg-slate-900">
+                                                    <span>von <?= $accessory->quantity ?>× <?= e($accessory->description) ?></span>
+                                                    <label class="accessory-value hidden items-center gap-1 text-orange-800 dark:text-orange-300" title="Ersatzwert je fehlendem Stück, vorgeschlagen aus dem Artikel">
+                                                        à
+                                                        <input type="text" inputmode="decimal" name="accessory_value[<?= e($accessory->id) ?>]" placeholder="Ersatzwert"
+                                                               value="<?= $accessory->replacementValue !== null ? e(number_format((float) $accessory->replacementValue, 2, ',', '')) : '' ?>"
+                                                               class="w-20 rounded-md border border-slate-300 px-1.5 py-1 text-sm dark:border-slate-700 dark:bg-slate-900"> €
+                                                    </label>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <div class="accessory-missing mt-2 hidden space-y-1.5 rounded-md border border-orange-200 bg-orange-50 p-2 text-orange-800 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300">
+                                            <p class="font-medium">Für fehlende Stücke wird je Zubehör ein Schaden mit dem Ersatzwert angelegt.</p>
+                                            <div class="flex flex-wrap items-center gap-4">
+                                                <label class="flex items-center gap-1" title="Der Kunde kann das Zubehör noch nachliefern. Der Schaden wird erst nach Bestätigung abrechenbar.">
+                                                    <input type="hidden" name="accessory_provisional" value="0">
+                                                    <input type="checkbox" name="accessory_provisional" value="1" checked> vorläufig – Nachlieferung möglich (Frist <?= $accessoryReturnDays ?> Tage)
+                                                </label>
+                                                <label class="flex items-center gap-1">
+                                                    <input type="hidden" name="accessory_block_unit" value="0">
+                                                    <input type="checkbox" name="accessory_block_unit" value="1"> Exemplar sperren
+                                                </label>
+                                                <label class="flex items-center gap-1">RMA:
+                                                    <select name="accessory_rma_kind" class="rounded-md border border-slate-300 px-1.5 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                                                        <option value="">keins</option>
+                                                        <option value="eigenreparatur">Eigenreparatur (Zubehör nachbeschaffen)</option>
+                                                        <option value="extern">Extern</option>
+                                                    </select>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
                                 <?php if ($damagesEnabled): ?>
                                     <?php // Damages (migration 192): details of the damage reported for a failed function test. ?>
                                     <div class="damage-fields hidden w-full space-y-2 rounded-md border border-red-200 bg-red-50/50 p-3 text-xs dark:border-red-900 dark:bg-red-950/20">
@@ -280,6 +349,27 @@ $foreignReturnRows = array_filter(
 <?php endif; ?>
 
 <script>
+    // Missing accessories (migration 209): show value and damage options while pieces are missing.
+    document.querySelectorAll('.accessory-fields').forEach(function (box) {
+        var missingBox = box.querySelector('.accessory-missing');
+        var update = function () {
+            var anyMissing = false;
+            box.querySelectorAll('.accessory-line').forEach(function (line) {
+                var input = line.querySelector('.accessory-returned');
+                var missing = input.value !== '' && parseInt(input.value, 10) < parseInt(input.dataset.expected, 10);
+                anyMissing = anyMissing || missing;
+                var value = line.querySelector('.accessory-value');
+                value.classList.toggle('hidden', !missing);
+                value.classList.toggle('flex', missing);
+            });
+            missingBox.classList.toggle('hidden', !anyMissing);
+        };
+        box.querySelectorAll('.accessory-returned').forEach(function (input) {
+            input.addEventListener('input', update);
+        });
+        update();
+    });
+
     // Damages (migration 192): show the damage fields of a unit while "test failed" is selected.
     document.querySelectorAll('.return-item-form').forEach(function (form) {
         var fields = form.querySelector('.damage-fields');

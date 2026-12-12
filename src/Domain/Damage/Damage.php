@@ -35,7 +35,54 @@ final class Damage
         public ?string $discardReason,
         public readonly DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
+        // Missing accessory at return (migration 209): accessory line (with the
+        // description as snapshot), pieces still missing, replacement value per
+        // piece and the deadline for a late delivery.
+        public ?string $accessoryId = null,
+        public ?string $accessoryDescription = null,
+        public ?int $accessoryQuantity = null,
+        public ?string $accessoryUnitValue = null,
+        public ?DateTimeImmutable $accessoryReturnDeadline = null,
     ) {
+    }
+
+    /** Damage about missing accessory pieces of a returned unit. */
+    public function isAccessoryDamage(): bool
+    {
+        return $this->accessoryDescription !== null && $this->accessoryQuantity !== null;
+    }
+
+    /** Title of an accessory damage, e.g. "Zubehör fehlt: 1× Netzkabel". */
+    public static function accessoryTitle(int $quantity, string $description): string
+    {
+        return 'Zubehör fehlt: ' . $quantity . '× ' . $description;
+    }
+
+    /**
+     * A late delivery can still be recorded: an open accessory damage that is
+     * not billed yet.
+     */
+    public function acceptsAccessoryReturn(): bool
+    {
+        return $this->isAccessoryDamage()
+            && in_array($this->status, [DamageStatus::Vorlaeufig, DamageStatus::Gemeldet, DamageStatus::Bewertet], true);
+    }
+
+    /**
+     * Status a provisional damage moves to when it is confirmed: assessed if
+     * an amount is known (e.g. from the replacement value), otherwise reported.
+     */
+    public function confirmationTarget(): DamageStatus
+    {
+        return $this->billableAmount() !== null ? DamageStatus::Bewertet : DamageStatus::Gemeldet;
+    }
+
+    /** Provisional damage whose deadline for the late delivery has passed. */
+    public function isReturnOverdue(DateTimeImmutable $today): bool
+    {
+        return $this->status === DamageStatus::Vorlaeufig
+            && $this->accessoryReturnDeadline !== null
+            && $this->accessoryReturnDeadline->format('Y-m-d') < $today->format('Y-m-d');
     }
 
     /** Amount that is billed: the actual cost if known, otherwise the estimate. */

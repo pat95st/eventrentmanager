@@ -30,6 +30,8 @@ enum DashboardWidget: string
     case OpenRma = 'open_rma';
     case RoutineMaintenanceDue = 'routine_maintenance_due';
     case DamagesToAssess = 'damages_to_assess';
+    // Missing accessories (migration 209); only shown while there are overdue late deliveries.
+    case AccessoryReturnsOverdue = 'accessory_returns_overdue';
     case DepositsToRefund = 'deposits_to_refund';
     case SubrentalReturnsDue = 'subrental_returns_due';
     case Overbookings = 'overbookings';
@@ -48,6 +50,7 @@ enum DashboardWidget: string
             self::OpenRma => 'Offene RMA-Vorgänge',
             self::RoutineMaintenanceDue => 'Routine-Wartungen',
             self::DamagesToAssess => 'Schäden zu bewerten',
+            self::AccessoryReturnsOverdue => 'Nachlieferung überfällig',
             self::DepositsToRefund => 'Kautionen zu erstatten',
             self::SubrentalReturnsDue => 'Rückgaben an Lieferanten',
             self::Overbookings => 'Überbuchungen',
@@ -69,6 +72,7 @@ enum DashboardWidget: string
             self::OpenRma => 'RMA-Vorgänge, die noch nicht als "Abgeschlossen" markiert sind.',
             self::RoutineMaintenanceDue => 'Wartungen nach Betriebsstunden, Vermietungen oder Zeit, die fällig, in Arbeit oder bald fällig sind.',
             self::DamagesToAssess => 'Gemeldete Schäden, für die Haftung und Kosten noch festzulegen sind.',
+            self::AccessoryReturnsOverdue => 'Vorläufige Schäden für fehlendes Zubehör, deren Nachlieferfrist abgelaufen ist. Erscheint nur, wenn es solche gibt.',
             self::SubrentalReturnsDue => 'Fremdangemietetes Material, dessen Rückgabefrist beim Lieferanten bald erreicht oder bereits überschritten ist.',
             self::Overbookings => 'Veranstaltungen der nächsten 90 Tage, bei denen eingeplantes Material nicht reicht.',
             self::DepositsToRefund => 'Kautionen von Veranstaltungen, deren Material vollständig zurück ist, die aber noch nicht erstattet oder verrechnet sind.',
@@ -90,6 +94,7 @@ enum DashboardWidget: string
             self::OpenRma,
             self::RoutineMaintenanceDue => Permission::Artikelverwaltung,
             self::DamagesToAssess,
+            self::AccessoryReturnsOverdue,
             self::DepositsToRefund => Permission::KautionenSchaeden,
             self::SubrentalReturnsDue,
             self::Overbookings => Permission::Fremdanmietungen,
@@ -111,6 +116,12 @@ enum DashboardWidget: string
         };
     }
 
+    /** Areas that are left out of the start page while their count is 0. */
+    public function hiddenWhenEmpty(): bool
+    {
+        return $this === self::AccessoryReturnsOverdue;
+    }
+
     /** Alle Bereiche in fester, sinnvoller Anzeigereihenfolge. */
     public static function all(): array
     {
@@ -125,6 +136,7 @@ enum DashboardWidget: string
             self::OpenRma,
             self::RoutineMaintenanceDue,
             self::DamagesToAssess,
+            self::AccessoryReturnsOverdue,
             self::DepositsToRefund,
             self::SubrentalReturnsDue,
             self::Overbookings,

@@ -40,6 +40,35 @@ final class DamageLookup
         return self::$settings?->get()->blockUnitDefault ?? true;
     }
 
+    /** Missing accessories (migration 209): default deadline for a late delivery in days. */
+    public static function accessoryReturnDays(): int
+    {
+        return self::$settings?->get()->accessoryReturnDays ?? 14;
+    }
+
+    /**
+     * Missing accessories (migration 209): open accessory damages of a unit,
+     * e.g. for the hint at the next issue that the unit is incomplete.
+     *
+     * @return Damage[]
+     */
+    public static function openAccessoryDamages(string $inventoryNumberId): array
+    {
+        return array_values(array_filter(
+            self::forInventoryNumber($inventoryNumberId),
+            static fn (Damage $d) => $d->isAccessoryDamage() && $d->status->isOpen(),
+        ));
+    }
+
+    /**
+     * Missing accessories (migration 209): provisional damages whose deadline
+     * for the late delivery has passed (dashboard tile).
+     */
+    public static function overdueAccessoryReturns(): int
+    {
+        return self::$damages?->countSearch(new \App\Domain\Damage\DamageFilter(returnOverdueOn: new \DateTimeImmutable('today'))) ?? 0;
+    }
+
     public static function isAvailable(): bool
     {
         return self::$damages !== null;

@@ -34,6 +34,11 @@ final class InMemoryDamageRepository implements DamageRepositoryInterface
         return array_values(array_filter($this->damages, static fn (Damage $d) => $d->inventoryNumberId === $inventoryNumberId));
     }
 
+    public function findByIssuedItem(string $issuedItemId): array
+    {
+        return array_values(array_filter($this->damages, static fn (Damage $d) => $d->issuedItemId === $issuedItemId));
+    }
+
     public function findByInvoice(string $invoiceId): array
     {
         return array_values(array_filter($this->damages, static fn (Damage $d) => $d->invoiceId === $invoiceId));

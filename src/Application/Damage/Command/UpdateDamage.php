@@ -18,6 +18,9 @@ final class UpdateDamage implements CommandInterface
         public readonly ?string $estimatedAmount,
         public readonly ?string $finalAmount,
         public readonly bool $blocksUnit,
+        // Missing accessories (migration 209): deadline for the late delivery as
+        // Y-m-d; null = unchanged, '' = no deadline. Only for accessory damages.
+        public readonly ?string $accessoryReturnDeadline = null,
     ) {
     }
 }

@@ -74,6 +74,8 @@ final class DamageController
             openOnly: $statusRaw === 'offen',
             liability: $liability,
             searchTerm: $search !== '' ? $search : null,
+            // Missing accessories (migration 209): provisional damages past their deadline.
+            returnOverdueOn: $statusRaw === 'nachlieferung-ueberfaellig' ? new \DateTimeImmutable('today') : null,
         );
         $page = Pagination::page($request);
         $pageSize = Pagination::pageSize($request, CurrentUser::get());
@@ -92,6 +94,7 @@ final class DamageController
             'paginationBaseUrl' => '/schaeden',
             'paginationQuery' => array_filter(['status' => $statusRaw, 'haftung' => $liability?->value ?? '', 'q' => $search], static fn ($v) => $v !== ''),
             'canManage' => $this->canManage(),
+            'overdueAccessoryReturns' => \App\Infrastructure\Http\DamageLookup::overdueAccessoryReturns(),
         ];
         if (Pagination::isAjax($request)) {
             echo View::render('damages/_table', $viewData);
@@ -177,6 +180,7 @@ final class DamageController
             'estimated_amount' => (string) $request->input('estimated_amount', ''),
             'final_amount' => (string) $request->input('final_amount', ''),
             'blocks_unit' => $request->input('blocks_unit') === '1' ? '1' : '0',
+            'accessory_return_deadline' => (string) $request->input('accessory_return_deadline', ''),
         ];
         try {
             $this->commands->dispatch(new UpdateDamage(
@@ -188,6 +192,8 @@ final class DamageController
                 estimatedAmount: $old['estimated_amount'],
                 finalAmount: $old['final_amount'],
                 blocksUnit: $old['blocks_unit'] === '1',
+                // Missing accessories (migration 209): only sent for accessory damages.
+                accessoryReturnDeadline: $request->input('accessory_return_deadline') !== null ? $old['accessory_return_deadline'] : null,
             ));
             if ($request->input('assess') === '1') {
                 $this->commands->dispatch(new ChangeDamageStatus($id, DamageStatus::Bewertet->value));
@@ -223,6 +229,34 @@ final class DamageController
             return;
         }
         Response::redirect('/schaeden/' . $id);
+    }
+
+    /** Missing accessories (migration 209): the customer delivered missing pieces later. */
+    public function recordAccessoryReturn(Request $request): void
+    {
+        if (!$this->requireManage()) {
+            return;
+        }
+        $id = $request->param('id');
+        try {
+            $notices = $this->commands->dispatch(new \App\Application\Damage\Command\RecordAccessoryReturn(
+                $id,
+                (string) $request->input('quantity', ''),
+                CurrentUser::get()?->displayName(),
+            ));
+            Flash::success('Die Nachlieferung wurde erfasst.');
+            foreach (is_array($notices) ? $notices : [] as $notice) {
+                Flash::appendSuccess((string) $notice);
+            }
+        } catch (ValidationException $e) {
+            Flash::error(implode(' ', $e->errors()));
+        } catch (NotFoundException $e) {
+            Response::notFound($e->getMessage());
+
+            return;
+        }
+        $back = (string) $request->input('back', '');
+        Response::redirect(str_starts_with($back, '/veranstaltungen/') ? $back : '/schaeden/' . $id);
     }
 
     public function releaseBlock(Request $request): void
@@ -348,6 +382,26 @@ final class DamageController
             'issuedItems' => $this->issuedItems->findByRental($rental->id),
             'canManage' => $this->canManage(),
         ], activeNav: 'rentals', title: 'Schäden · ' . $rental->eventName);
+    }
+
+    /** Missing accessories (migration 209): sends the list of missing accessories to the customer. */
+    public function emailMissingAccessories(Request $request): void
+    {
+        $rentalId = $request->param('id');
+        $recipient = trim((string) $request->input('recipient_email', ''));
+        try {
+            $this->commands->dispatch(new \App\Application\Damage\Command\EmailMissingAccessories($rentalId, $recipient));
+            Flash::success('Die Liste des fehlenden Zubehörs wurde an ' . $recipient . ' gesendet.');
+        } catch (ValidationException $e) {
+            Flash::error(implode(' ', $e->errors()));
+        } catch (\App\Infrastructure\Mail\MailerException $e) {
+            Flash::error('Die E-Mail konnte nicht gesendet werden: ' . $e->getMessage());
+        } catch (NotFoundException $e) {
+            Response::notFound($e->getMessage());
+
+            return;
+        }
+        Response::redirect('/veranstaltungen/' . $rentalId);
     }
 
     public function createInvoice(Request $request): void

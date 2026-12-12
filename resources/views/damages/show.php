@@ -21,6 +21,9 @@ $error = static fn (string $field): string => isset($errors[$field]) ? '<p class
 $locked = $damage->invoiceId !== null;
 $btn = 'rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800';
 $card = 'rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900';
+// Missing accessories (migration 209)
+$today = new DateTimeImmutable('today');
+$isProvisional = $damage->status === DamageStatus::Vorlaeufig;
 ?>
 
 <div class="mb-6">
@@ -75,6 +78,20 @@ $card = 'rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 d
                         <?php if ($damage->finalAmount === null && $damage->estimatedAmount !== null): ?><span class="text-xs text-slate-500">(geschätzt)</span><?php endif; ?>
                     </dd>
                 </div>
+                <?php if ($damage->isAccessoryDamage()): ?>
+                    <div class="sm:col-span-2">
+                        <dt class="text-xs text-slate-400 dark:text-slate-500">Fehlendes Zubehör</dt>
+                        <dd class="text-slate-800 dark:text-slate-200">
+                            <?= e((string) $damage->accessoryQuantity) ?>× <?= e((string) $damage->accessoryDescription) ?>
+                            · Ersatzwert <?= e($money($damage->accessoryUnitValue)) ?> je Stück
+                            <?php if ($damage->accessoryReturnDeadline !== null && $damage->status->isOpen()): ?>
+                                <span class="block text-xs <?= $damage->isReturnOverdue($today) ? 'font-medium text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400' ?>">
+                                    Nachlieferfrist: <?= e($damage->accessoryReturnDeadline->format('d.m.Y')) ?><?= $damage->isReturnOverdue($today) ? ' – abgelaufen' : '' ?>
+                                </span>
+                            <?php endif; ?>
+                        </dd>
+                    </div>
+                <?php endif; ?>
                 <?php if ($damage->description !== null): ?>
                     <div class="sm:col-span-2">
                         <dt class="text-xs text-slate-400 dark:text-slate-500">Beschreibung</dt>
@@ -129,6 +146,13 @@ $card = 'rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 d
                         <?= $error('final_amount') ?>
                     </div>
                 </div>
+                <?php if ($damage->isAccessoryDamage() && $damage->status->isOpen()): ?>
+                    <div class="sm:w-1/3">
+                        <label for="accessory_return_deadline" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Nachlieferfrist</label>
+                        <input type="date" id="accessory_return_deadline" name="accessory_return_deadline" value="<?= e($val('accessory_return_deadline', $damage->accessoryReturnDeadline?->format('Y-m-d') ?? '')) ?>" class="<?= $inputClass('accessory_return_deadline') ?>">
+                        <?= $error('accessory_return_deadline') ?>
+                    </div>
+                <?php endif; ?>
                 <?php if ($detail->rma !== null && $detail->rma->workedHours !== null): ?>
                     <p class="text-xs text-slate-500 dark:text-slate-400">Arbeitszeit laut RMA-Vorgang: <?= e(number_format((float) $detail->rma->workedHours, 2, ',', '.')) ?> h</p>
                 <?php endif; ?>
@@ -194,6 +218,32 @@ $card = 'rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 d
     </div>
 
     <div class="space-y-4">
+        <?php if ($canManage && $damage->acceptsAccessoryReturn()): ?>
+            <?php // Missing accessories (migration 209): late delivery and confirmation. ?>
+            <div class="rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm text-orange-800 dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300 space-y-3">
+                <h2 class="text-sm font-semibold">Nachlieferung</h2>
+                <?php if ($isProvisional): ?>
+                    <p class="text-xs">Vorläufig: Der Kunde kann das Zubehör noch nachliefern. Erst nach der Bestätigung kann der Schaden abgerechnet und mit der Kaution verrechnet werden.</p>
+                <?php endif; ?>
+                <form method="post" action="/schaeden/<?= e($damage->id) ?>/nachlieferung" class="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                    <label class="text-xs">Nachgeliefert
+                        <input type="number" name="quantity" min="1" max="<?= e((string) $damage->accessoryQuantity) ?>" value="<?= e((string) $damage->accessoryQuantity) ?>" class="mt-1 block w-20 rounded-md border border-slate-300 px-2 py-1.5 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                    </label>
+                    <span class="pb-2 text-xs">von <?= e((string) $damage->accessoryQuantity) ?>× <?= e((string) $damage->accessoryDescription) ?></span>
+                    <button type="submit" class="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">Zubehör nachgeliefert</button>
+                </form>
+                <p class="text-xs">Kommt alles zurück, wird der Schaden verworfen und eine Sperre des Exemplars aufgehoben.</p>
+                <?php if ($isProvisional): ?>
+                    <form method="post" action="/schaeden/<?= e($damage->id) ?>/status" class="border-t border-orange-200 pt-3 dark:border-orange-900">
+                        <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                        <input type="hidden" name="status" value="<?= e($damage->confirmationTarget()->value) ?>">
+                        <button type="submit" class="<?= $btn ?> bg-white dark:bg-slate-900">Bestätigen – wird nicht nachgeliefert</button>
+                        <p class="mt-1 text-xs">Der Schaden wird danach „<?= e($damage->confirmationTarget()->label()) ?>“.</p>
+                    </form>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
         <?php if ($canManage): ?>
             <div class="<?= $card ?> space-y-3 text-sm">
                 <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300">Status</h2>
@@ -212,6 +262,9 @@ $card = 'rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 d
                 } elseif ($damage->status === DamageStatus::Verworfen) {
                     $statusButtons[] = [DamageStatus::Gemeldet, 'Wiederherstellen'];
                 }
+                if ($damage->isAccessoryDamage() && $damage->invoiceId === null && in_array($damage->status, [DamageStatus::Gemeldet, DamageStatus::Bewertet], true)) {
+                    $statusButtons[] = [DamageStatus::Vorlaeufig, 'Wieder vorläufig (Nachlieferung möglich)'];
+                }
                 ?>
                 <div class="flex flex-wrap gap-2">
                     <?php foreach ($statusButtons as [$target, $label]): ?>
@@ -222,7 +275,7 @@ $card = 'rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 d
                         </form>
                     <?php endforeach; ?>
                 </div>
-                <?php if (in_array($damage->status, [DamageStatus::Gemeldet, DamageStatus::Bewertet], true)): ?>
+                <?php if (in_array($damage->status, [DamageStatus::Vorlaeufig, DamageStatus::Gemeldet, DamageStatus::Bewertet], true)): ?>
                     <form method="post" action="/schaeden/<?= e($damage->id) ?>/status" class="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                         <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                         <input type="hidden" name="status" value="verworfen">

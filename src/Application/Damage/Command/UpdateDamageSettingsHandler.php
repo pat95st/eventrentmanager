@@ -26,10 +26,19 @@ final class UpdateDamageSettingsHandler implements CommandHandlerInterface
         if ($note !== null && mb_strlen($note) > 500) {
             throw new ValidationException(['not_taxable_note' => 'Der Hinweistext darf höchstens 500 Zeichen lang sein.']);
         }
+        $days = $this->settings->get()->accessoryReturnDays;
+        if ($command->accessoryReturnDays !== null) {
+            $parsed = filter_var(trim($command->accessoryReturnDays), FILTER_VALIDATE_INT);
+            if ($parsed === false || $parsed < 0 || $parsed > 365) {
+                throw new ValidationException(['accessory_return_days' => 'Bitte eine Nachlieferfrist zwischen 0 und 365 Tagen angeben.']);
+            }
+            $days = $parsed;
+        }
         $this->settings->save(new DamageSettings(
             invoiceTaxable: $command->invoiceTaxable,
             notTaxableNote: $note,
             blockUnitDefault: $command->blockUnitDefault,
+            accessoryReturnDays: $days,
         ));
 
         return null;

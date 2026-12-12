@@ -86,6 +86,21 @@ storage/uploads/     Hochgeladene Artikelbilder & RMA-Dokumente (nicht in public
   abgerechnet, standardmäßig ohne Umsatzsteuer (Einstellungen →
   „Kautionen & Schäden“). Recht „Kautionen und Schäden“; melden dürfen auch
   Benutzer mit „Ausgabe/Rücknahme“.
+- **Fehlendes Zubehör bei der Rückgabe** (Migration 209): In der
+  Rückgabe-Checkliste wird je Exemplar erfasst, wie viele Stücke jedes
+  Zubehörs zurückkamen (z. B. „1 von 2 Netzkabeln“). Für jede Zubehörzeile
+  mit fehlenden Stücken entsteht ein Schaden mit dem Ersatzwert (neues Feld
+  „Ersatzwert je Stück“ am Zubehör, in der Checkliste überschreibbar).
+  Standardmäßig ist der Schaden **vorläufig**: Der Kunde kann das Zubehör bis
+  zur Nachlieferfrist (Einstellungen → „Kautionen & Schäden“, Standard 14
+  Tage) nachliefern; erst nach „Bestätigen“ wird er abrechenbar. Eine
+  Nachlieferung wird am Schaden erfasst (Teilmengen reduzieren Menge und
+  Betrag, vollständig → verworfen, Sperre aufgehoben, offener RMA
+  abgeschlossen). Optional werden das Exemplar gesperrt und ein RMA angelegt.
+  Dazu: Liste „Fehlendes Zubehör“ auf der Veranstaltung mit E-Mail an den
+  Kunden, Hinweis bei der nächsten Ausgabe eines unvollständigen Exemplars,
+  Filter und Dashboard-Kachel „Nachlieferung überfällig“, Rückfrage beim
+  Erstatten einer Kaution mit offenen Schäden.
 - **Kautionen** (Migration 194, Menü „Veranstaltungen“ → „Kautionen“ und
   Button „Kaution“ auf der Veranstaltung): Der Betrag ergibt sich aus
   manuellem Betrag > Einstellung am Kunden > Regel der Kundenart (z. B. nur

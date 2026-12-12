@@ -4,6 +4,8 @@
 /** @var \App\Domain\Damage\DamageLiability|null $selectedLiability */
 /** @var string $search */
 /** @var bool $canManage */
+/** @var int $overdueAccessoryReturns */
+$overdueAccessoryReturns ??= 0;
 
 use App\Domain\Damage\DamageLiability;
 use App\Domain\Damage\DamageStatus;
@@ -11,7 +13,7 @@ use function App\Infrastructure\Http\e;
 
 $inputClass = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700';
 $counts = $result->countsByStatus;
-$openCount = ($counts['gemeldet'] ?? 0) + ($counts['bewertet'] ?? 0) + ($counts['abgerechnet'] ?? 0);
+$openCount = ($counts['vorlaeufig'] ?? 0) + ($counts['gemeldet'] ?? 0) + ($counts['bewertet'] ?? 0) + ($counts['abgerechnet'] ?? 0);
 ?>
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -28,6 +30,8 @@ $openCount = ($counts['gemeldet'] ?? 0) + ($counts['bewertet'] ?? 0) + ($counts[
     foreach (DamageStatus::cases() as $status) {
         $chips[$status->value] = $status->label() . ' (' . ($counts[$status->value] ?? 0) . ')';
     }
+    // Missing accessories (migration 209): provisional damages past the deadline for the late delivery.
+    $chips['nachlieferung-ueberfaellig'] = 'Nachlieferung überfällig (' . $overdueAccessoryReturns . ')';
     $chips['alle'] = 'Alle';
     ?>
     <?php foreach ($chips as $value => $label): ?>

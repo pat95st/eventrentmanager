@@ -24,12 +24,16 @@ use DateTimeImmutable;
  *    the damage invoice was cancelled or deleted (the link is removed);
  *  - bewertet/abgerechnet → erledigt; erledigt → back to the previous step;
  *  - gemeldet/bewertet → verworfen with a reason; verworfen → gemeldet.
+ *  - Missing accessories (migration 209): vorläufig → gemeldet/bewertet
+ *    (confirm) or verworfen; an accessory damage that is not billed can be
+ *    made provisional again (gemeldet/bewertet → vorläufig).
  */
 final class ChangeDamageStatusHandler implements CommandHandlerInterface
 {
     public function __construct(
         private readonly DamageRepositoryInterface $damages,
         private readonly InvoiceRepositoryInterface $invoices,
+        private readonly ?\App\Domain\Damage\DamageSettingsRepositoryInterface $settings = null,
     ) {
     }
 
@@ -59,6 +63,10 @@ final class ChangeDamageStatusHandler implements CommandHandlerInterface
         if ($damage->status === DamageStatus::Abgerechnet && $target === DamageStatus::Bewertet) {
             $damage->invoiceId = null;
         }
+        if ($target === DamageStatus::Vorlaeufig && $damage->accessoryReturnDeadline === null) {
+            $days = max(0, $this->settings?->get()->accessoryReturnDays ?? 14);
+            $damage->accessoryReturnDeadline = (new DateTimeImmutable('today'))->modify('+' . $days . ' days');
+        }
 
         $damage->status = $target;
         $damage->updatedAt = new DateTimeImmutable();
@@ -73,7 +81,7 @@ final class ChangeDamageStatusHandler implements CommandHandlerInterface
 
         return match ($target) {
             DamageStatus::Bewertet => match (true) {
-                $from === DamageStatus::Gemeldet => $damage->liability === DamageLiability::Kunde && $damage->billableAmount() === null
+                $from === DamageStatus::Gemeldet || $from === DamageStatus::Vorlaeufig => $damage->liability === DamageLiability::Kunde && $damage->billableAmount() === null
                     ? 'Bitte zuerst einen geschätzten oder tatsächlichen Betrag eintragen.'
                     : null,
                 $from === DamageStatus::Abgerechnet => $this->invoiceIsGone($damage)
@@ -82,7 +90,11 @@ final class ChangeDamageStatusHandler implements CommandHandlerInterface
                 $from === DamageStatus::Erledigt => $damage->invoiceId === null ? null : 'Der Schaden ist abgerechnet und kann nur auf „Abgerechnet“ zurückgesetzt werden.',
                 default => 'Dieser Statuswechsel ist nicht möglich.',
             },
-            DamageStatus::Gemeldet => in_array($from, [DamageStatus::Bewertet, DamageStatus::Verworfen], true)
+            DamageStatus::Vorlaeufig => $damage->isAccessoryDamage() && $damage->invoiceId === null
+                && in_array($from, [DamageStatus::Gemeldet, DamageStatus::Bewertet], true)
+                ? null
+                : 'Nur nicht abgerechnete Schäden für fehlendes Zubehör können vorläufig sein.',
+            DamageStatus::Gemeldet => in_array($from, [DamageStatus::Vorlaeufig, DamageStatus::Bewertet, DamageStatus::Verworfen], true)
                 ? null
                 : 'Dieser Statuswechsel ist nicht möglich.',
             DamageStatus::Abgerechnet => $from === DamageStatus::Erledigt && $damage->invoiceId !== null
@@ -92,7 +104,7 @@ final class ChangeDamageStatusHandler implements CommandHandlerInterface
                 ? null
                 : 'Erst bewertete oder abgerechnete Schäden können erledigt werden.',
             DamageStatus::Verworfen => match (true) {
-                !in_array($from, [DamageStatus::Gemeldet, DamageStatus::Bewertet], true) => 'Abgerechnete oder erledigte Schäden können nicht verworfen werden.',
+                !in_array($from, [DamageStatus::Vorlaeufig, DamageStatus::Gemeldet, DamageStatus::Bewertet], true) => 'Abgerechnete oder erledigte Schäden können nicht verworfen werden.',
                 trim((string) $reason) === '' => 'Bitte einen Grund angeben, warum der Schaden verworfen wird.',
                 default => null,
             },

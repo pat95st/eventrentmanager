@@ -16,6 +16,9 @@ interface DamageRepositoryInterface
     /** @return Damage[] newest first */
     public function findByInventoryNumber(string $inventoryNumberId): array;
 
+    /** @return Damage[] damages reported on this entry of the return checklist */
+    public function findByIssuedItem(string $issuedItemId): array;
+
     /** @return Damage[] damages on this invoice */
     public function findByInvoice(string $invoiceId): array;
 

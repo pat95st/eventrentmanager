@@ -471,7 +471,7 @@ final class ArticleController
         }
         foreach ($source->accessories as $accessory) {
             try {
-                $this->commands->dispatch(new AddArticleAccessory($targetId, (string) $accessory->quantity, $accessory->description));
+                $this->commands->dispatch(new AddArticleAccessory($targetId, (string) $accessory->quantity, $accessory->description, $accessory->replacementValue));
             } catch (ValidationException) {
             }
         }
@@ -1318,7 +1318,7 @@ final class ArticleController
         $description = $request->input('description', '') ?? '';
 
         try {
-            $this->commands->dispatch(new AddArticleAccessory($articleId, $quantity, $description));
+            $this->commands->dispatch(new AddArticleAccessory($articleId, $quantity, $description, $request->input('replacement_value')));
             Flash::success('Zubehör wurde hinzugefügt.');
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));
@@ -1339,7 +1339,7 @@ final class ArticleController
         $description = $request->input('description', '') ?? '';
 
         try {
-            $this->commands->dispatch(new UpdateArticleAccessory($accessoryId, $quantity, $description));
+            $this->commands->dispatch(new UpdateArticleAccessory($accessoryId, $quantity, $description, $request->input('replacement_value')));
             Flash::success('Zubehör wurde aktualisiert.');
         } catch (ValidationException $e) {
             Flash::error(implode(' ', $e->errors()));

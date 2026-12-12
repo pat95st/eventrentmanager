@@ -58,6 +58,7 @@ final class ConfirmCatalog
         'deposits.transaction.reverse' => ['Veranstaltungen', 'Kautionsbuchung stornieren', false],
         'deposits.online.release' => ['Veranstaltungen', 'PayPal-Kaution freigeben', false],
         'deposits.online.refund' => ['Veranstaltungen', 'Online-Kaution erstatten', false],
+        'deposits.refund.open_damages' => ['Veranstaltungen', 'Kaution erstatten, obwohl noch Schäden offen sind', false],
         'deposits.link.renew' => ['Veranstaltungen', 'Neuen Kautions-Zahlungslink erzeugen', false],
         'inventory.retire' => ['Artikel & Lager', 'Exemplar ausmustern', false],
         'inventory_count.close' => ['Artikel & Lager', 'Inventur abschließen', false],

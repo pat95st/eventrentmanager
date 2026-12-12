@@ -464,6 +464,9 @@ return [
     'articles.show.accessories_none' => 'Noch kein Zubehör hinterlegt.',
     'articles.show.accessory_quantity' => 'Anzahl',
     'articles.show.accessory_description' => 'Bezeichnung',
+    'articles.show.accessory_replacement_value' => 'Ersatzwert je Stück (€)',
+    'articles.show.accessory_replacement_value_short' => 'Ersatzwert {amount}/Stück',
+    'articles.show.accessory_replacement_value_hint' => 'Wird bei der Rückgabe als Betrag vorgeschlagen, wenn Stücke fehlen.',
     'articles.show.confirm_delete_accessory' => 'Dieses Zubehör löschen?',
 
     'articles.show.pre_issue_checks_title' => 'Vor-Ausgabe-Checks',

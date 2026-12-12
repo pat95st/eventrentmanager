@@ -17,6 +17,9 @@ final class DamageFilter
         public readonly ?string $rentalId = null,
         public readonly ?string $inventoryNumberId = null,
         public readonly ?string $searchTerm = null,
+        // Missing accessories (migration 209): only provisional damages whose
+        // deadline for the late delivery is before this day.
+        public readonly ?\DateTimeImmutable $returnOverdueOn = null,
     ) {
     }
 }

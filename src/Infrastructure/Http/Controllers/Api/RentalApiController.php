@@ -345,7 +345,9 @@ final class RentalApiController extends ApiController
      * POST /rentals/{id}/returns {issued_item_id | number, function_test_passed}:
      * records the return of an issued unit (Rückgabe-Checkliste). A failed
      * function test reports a damage (optional damage_description) and opens
-     * an RMA for the unit unless create_rma is false.
+     * an RMA for the unit unless create_rma is false. Missing accessories
+     * (migration 209): "accessories" lists the returned pieces per accessory
+     * line; missing ones become damages with the replacement value.
      */
     public function returnUnit(ApiRequest $request): ApiResponse
     {
@@ -371,6 +373,7 @@ final class RentalApiController extends ApiController
         // with the damage module (migration 192) it also reports a damage.
         $createRma = !in_array($request->input('create_rma', true), [false, 0, '0', 'false', 'no', 'nein'], true);
         $description = $request->input('damage_description');
+        $accessoryRmaKind = $request->input('accessories_rma_kind');
         $damageId = $this->dispatch(new ReturnRentalItem(
             $issued->id,
             $passed,
@@ -379,13 +382,51 @@ final class RentalApiController extends ApiController
             // Routine maintenance (migration 208): hour counter readings at return.
             counterReadings: RoutineMaintenanceApiController::readingInput($request->input('counter_readings')),
             confirmImplausibleReadings: RoutineMaintenanceApiController::truthy($request->input('confirm_implausible_readings', false)),
+            accessoryReturns: self::accessoryInput($request->input('accessories')),
+            accessoryProvisional: RoutineMaintenanceApiController::truthy($request->input('accessories_provisional', true)),
+            accessoryBlockUnit: RoutineMaintenanceApiController::truthy($request->input('accessories_block_unit', false)),
+            accessoryRmaKind: is_string($accessoryRmaKind) && $accessoryRmaKind !== '' ? $accessoryRmaKind : null,
+        ));
+        $accessoryDamageIds = array_values(array_map(
+            static fn ($d) => $d->id,
+            array_filter(
+                \App\Infrastructure\Http\DamageLookup::forRental($rentalId),
+                static fn ($d) => $d->issuedItemId === $issued->id && $d->isAccessoryDamage() && $d->status->isOpen(),
+            ),
         ));
 
         return ApiResponse::data($this->issuedItemResource($issued->id) + [
             'rma_created' => !$passed && $createRma,
             'damage_id' => is_string($damageId) ? $damageId : null,
+            'accessory_damage_ids' => $accessoryDamageIds,
             'maintenance_notices' => $this->routineMaintenance?->pullNotices() ?? [],
         ]);
+    }
+
+    /**
+     * Missing accessories (migration 209): [{accessory_id, returned, replacement_value?}]
+     * to the input of ReturnRentalItem.
+     *
+     * @return array<string, array{returned: string, unit_value: string}>
+     */
+    private static function accessoryInput(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+        $input = [];
+        foreach ($raw as $row) {
+            if (!is_array($row) || !is_string($row['accessory_id'] ?? null) || !is_scalar($row['returned'] ?? null)) {
+                throw new ValidationException(['accessories' => 'Jeder Eintrag braucht accessory_id und returned.']);
+            }
+            $value = $row['replacement_value'] ?? null;
+            $input[$row['accessory_id']] = [
+                'returned' => (string) $row['returned'],
+                'unit_value' => is_scalar($value) ? (string) $value : '',
+            ];
+        }
+
+        return $input;
     }
 
     /** POST /issued-items/{id}/undo-return: the unit counts as issued again. */
